@@ -185,8 +185,8 @@ function AddRight({ rights, onAdd, disabled }: { rights: Rights; onAdd: (d: Diff
           </select>
         )}
       </div>
-      {kind === 'stage' && rights.flow && (
-        <p className={s.note}>{tr('Нэг аккаунт зөвхөн нэг шат барина — өөр шат нэмбэл одоогийн шат солигдоно.')}</p>
+      {kind === 'stage' && rights.flows.length > 0 && (
+        <p className={s.note}>{tr('Нэг аккаунт хэд хэдэн шатанд томилогдож болно — өөр шат нэмбэл одоогийн шат хэвээр үлдэнэ.')}</p>
       )}
       {kind === 'view' && autoHugatsaa(rights) && (
         <p className={s.note}>{tr('«{0}» — «Гүйцэтгэл»-ээс автоматаар нээлттэй.', viewTitle(AUTO_VIEW))}</p>

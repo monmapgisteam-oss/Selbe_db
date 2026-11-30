@@ -44,13 +44,13 @@ export function workflowRows(u: UserErh): WfRow[] {
   /** Хуваарилалтаар тайлбарлагдсан эрхүүд */
   const explained = new Set<CapKey>();
 
-  if (u.flow) {
+  for (const f of u.flows) {
     push('guitsetgel', {
-      sys: 'flow', role: u.flow.stage, bagts: u.flow.bagts, cap: null, granted: true,
-      ...(u.flow.viewOnly ? { viewOnly: true } : {}),
+      sys: 'flow', role: f.stage, bagts: f.bagts, cap: null, granted: true,
+      ...(f.viewOnly ? { viewOnly: true } : {}),
     });
   }
-  if (u.viewRole && !u.flow) {
+  if (u.viewRole && !u.flows.length) {
     push('guitsetgel', { sys: 'type', role: 'zahiral', bagts: null, cap: null, granted: true, viewOnly: true });
   }
   for (const sys of SCOPED_SYSTEMS) {

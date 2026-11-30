@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSyncRef } from '@/lib/useSyncRef';
 import { isTopFocusTrap, pushFocusTrap } from '@/lib/useFocusTrap';
 import { t as tr } from '@/lib/i18nCore';
-import { AUTH, VIEWS, isCodeSuper, roleForUser, type Role, type ViewKey } from '@/lib/services';
+import { AUTH, ROLE_STAGE, VIEWS, isCodeSuper, roleForUser, type Role, type ViewKey } from '@/lib/services';
 import { arcgisPost } from '@/lib/query';
 import { authToken } from '@/lib/authToken';
 import { currentUser } from '@/lib/who';
@@ -53,7 +53,7 @@ import { listAjilAssigns, purgeAjilAssign, subscribeAjilAcl } from '@/lib/ajilAc
 import { listButetsAssigns, purgeButetsAssign, subscribeButetsAcl } from '@/lib/butetsAcl';
 import { listHabeaAssigns, purgeHabeaAssign, subscribeHabeaAcl } from '@/lib/habeaAcl';
 import {
-  purgeAssign, stageOfUser, subscribeAcl,
+  purgeAssign, stageOfUser, stagesOfUser, subscribeAcl,
 } from '@/lib/guitsetgelAcl';
 import {
   allAclReady, flowWaitingFor, flowWaitingText, heldByText, pendingHeldBy, removalBlockingText, setAclDrafts, subscribeAclPending,
@@ -765,7 +765,8 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
       rowKey: key,
       d,
       dirty: drafts.has(key),
-      st: stageOfUser(u.username),
+      /* 2026-11-30: олон шаттай аккаунт — төрлийн шат нь аль нэг шат нь бол түүнийг (зөрөө биш), эс бөгөөс эхний шат */
+      st: ((sts, want) => (want && sts.includes(want) ? want : sts[0] ?? null))(stagesOfUser(u.username), d.role ? ROLE_STAGE[d.role] : undefined),
       expanded: openRows.has(key),
       on: ALL_KEYS.filter(opened).length,
       capViews,

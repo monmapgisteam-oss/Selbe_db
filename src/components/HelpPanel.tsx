@@ -168,7 +168,8 @@ export function HelpPanel({
     { id: 'other', title: tr('Бусад'), views: [...shown].filter((k) => !covered.has(k)) },
   ].filter((g) => g.views.length > 0);
   const howto = HOWTO.filter((h) => shown.has(h.view));
-  const fullFlow = resolveFlowStage(user, roleForUser(user)).stage !== 'company';
+  /* 2026-11-30: олон шаттай аккаунт — гүйцэтгэгчээс өөр шат байвал бүтэн урсгал */
+  const fullFlow = ((f) => (f.stages ?? [f.stage]).some((st) => st !== 'company'))(resolveFlowStage(user, roleForUser(user)));
 
   return (
     <div className={s.backdrop} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

@@ -1128,6 +1128,7 @@ async function isZahiralUser(me: string): Promise<boolean> {
   return roleOf(me) === 'zahiral';
 }
 const ZAHIRAL_DENY = () => tr('Ерөнхий захирал гүйцэтгэлийг зөвхөн ХАРНА — бөглөх, илгээх боломжгүй.');
+const VIEW_ONLY_DENY = () => tr('Танд зөвхөн ХАРАХ эрх олгогдсон — гүйцэтгэл илгээх боломжгүй.');
 
 export async function companyDeny(group: string, allowChief = false): Promise<string | null> {
   if (typeof window === 'undefined') return null;
@@ -1137,14 +1138,13 @@ export async function companyDeny(group: string, allowChief = false): Promise<st
   if (!AUTH.appId) return null;
   const me = currentUser();
   if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
-  if (isViewOnly(me)) return tr('Танд зөвхөн ХАРАХ эрх олгогдсон — гүйцэтгэл илгээх боломжгүй.');
+  if (isViewOnly(me)) return VIEW_ONLY_DENY();
   if (await isZahiralUser(me)) return ZAHIRAL_DENY();
-  const cb = bagtsFor(me, 'company');
-  if (scopeHas(cb, group)) return null;
-  if (allowChief) {
-    const ch = bagtsFor(me, 'chief');
-    if (scopeHas(ch, group)) return null;
-  }
+  /* 2026-11-30: аккаунт олон шатанд — «Зөвхөн харна» нь шат бүрийнх */
+  const holds = (st: 'company' | 'chief') => scopeHas(bagtsFor(me, st), group);
+  const can = (st: 'company' | 'chief') => holds(st) && !isViewOnly(me, st);
+  if (can('company') || (allowChief && can('chief'))) return null;
+  if (holds('company') || (allowChief && holds('chief'))) return VIEW_ONLY_DENY();
   return tr('Та «{0}» багцын гүйцэтгэгчээр томилогдоогүй тул гүйцэтгэл илгээх эрхгүй.', group);
 }
 
@@ -1160,10 +1160,10 @@ export async function chiefDeny(group: string): Promise<string | null> {
   if (!AUTH.appId) return null;
   const me = currentUser();
   if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
-  if (isViewOnly(me)) return tr('Танд зөвхөн ХАРАХ эрх олгогдсон — гүйцэтгэл илгээх боломжгүй.');
+  if (isViewOnly(me)) return VIEW_ONLY_DENY();
   if (await isZahiralUser(me)) return ZAHIRAL_DENY();
   const ch = bagtsFor(me, 'chief');
-  if (scopeHas(ch, group)) return null;
+  if (scopeHas(ch, group)) return isViewOnly(me, 'chief') ? VIEW_ONLY_DENY() : null;
   return tr('Та «{0}» багцын эцсийн шатны батлагчаар томилогдоогүй тул үлдэгдэл илгээлт бичих эрхгүй.', group);
 }
 

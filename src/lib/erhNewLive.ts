@@ -49,17 +49,18 @@ async function settle(w: Write): Promise<boolean> {
   return a !== false && b !== false;
 }
 
-/** Урсгал: нэг шат · багц · «зөвхөн харна» — эрх дагуулахгүй (толгойн тайлбар) */
+/** Урсгал: НЭГ шатны мөр · багц · «зөвхөн харна» — эрх дагуулахгүй (толгойн тайлбар). Бусад шат хөндөгдөхгүй (2026-11-30). */
 async function writeFlow(u: string, step: Extract<Step, { kind: 'flow' }>): Promise<boolean> {
-  const cur = listAssigns().find((a) => a.user === u) ?? null;
+  const st = step.stage;
+  const cur = listAssigns().find((a) => a.user === u && a.stage === st) ?? null;
   const want = step.flow;
-  if (!want) return cur ? removeAssign(u, cur.stage, false).sync : true;
-  const sameBagts = !!cur && cur.bagts.length === want.bagts.length && want.bagts.every((b) => cur.bagts.includes(b));
-  if (!cur || cur.stage !== want.stage || !sameBagts) {
-    if (!(await settle(setAssign(u, want.stage, [...want.bagts], false)))) return false;
+  if (!want) return cur ? removeAssign(u, st, false).sync : true;
+  const sameBagts = !!cur && cur.bagts.length === want.bagts.length && want.bagts.every((b: string) => cur.bagts.includes(b));
+  if (!cur || !sameBagts) {
+    if (!(await settle(setAssign(u, st, [...want.bagts], false)))) return false;
   }
-  const row = listAssigns().find((a) => a.user === u);
-  if (row && (row.viewOnly === true) !== want.viewOnly) return settle(setViewOnly(u, want.viewOnly));
+  const row = listAssigns().find((a) => a.user === u && a.stage === st);
+  if (row && (row.viewOnly === true) !== want.viewOnly) return settle(setViewOnly(u, want.viewOnly, st));
   return true;
 }
 

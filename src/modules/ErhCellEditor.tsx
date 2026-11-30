@@ -10,7 +10,7 @@ import { isTopFocusTrap, useFocusTrap } from '@/lib/useFocusTrap';
 import { useSyncRef } from '@/lib/useSyncRef';
 import { listUsers, roleOf } from '@/lib/permissions';
 import { isCodeSuper, roleForUser } from '@/lib/services';
-import { stageOfUser } from '@/lib/guitsetgelAcl';
+import { stagesOfUser } from '@/lib/guitsetgelAcl';
 import { portalMissing } from '@/lib/portalPresence';
 import { STAGE_LABEL } from '@/lib/hyanaltGroup';
 import type { Stage } from '@/lib/hyanalt';
@@ -86,8 +86,8 @@ export function ErhCellEditor({
   const optLabel = (a: string): string => {
     const name = roleForUser(a) === 'super' ? `${a} (${tr('админ')})` : a;
     if (col.sys !== 'flow') return name;
-    const st = stageOfUser(a);
-    return st ? `${name} (${STAGE_LABEL[st]})` : name;
+    const sts = stagesOfUser(a);
+    return sts.length ? `${name} (${sts.map((st) => STAGE_LABEL[st]).join(", ")})` : name;
   };
 
   const off = locked || busy;

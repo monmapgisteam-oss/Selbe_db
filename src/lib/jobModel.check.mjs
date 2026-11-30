@@ -48,6 +48,8 @@ const keyOf = (r) => JSON.stringify(normRights(r));
 const tplViews = (role) => _defaultTpl(role).on.filter((x) => x.startsWith('view:')).map((x) => x.slice(5))
   .filter((v) => !WORKFLOW_VIEWS.includes(v));
 const sorted = (a) => [...a].sort();
+/** Нэг шатны мөр (`Rights.flows`-оос) — олдохгүй бол `undefined` */
+const flowOf = (r, st) => r.flows.find((f) => f.stage === st);
 
 /* ══════════════════════ 1. JOB_DEFS ══════════════════════ */
 
@@ -184,7 +186,8 @@ ok('Дэд бүтцийн хос — `huvaariView.ownPkgScope`-ийн дүрэм
   const lone = BUTETS_PACKS.filter((p) => !PKG_GROUPS.some((g) => bagtsKey(g) === p.key)).map((p) => p.key);
   assert.ok(lone.includes('БАГЦ1ХОЛБОО'));
   const c = compile({ user: 'x', job: 'guitsetgegch', bagts: ['БАГЦ1ХОЛБОО', 'Багц-1'], add: [], remove: [] });
-  assert.deepEqual(c.flow.bagts, ['Багц-1'], 'урсгалд хүчингүй багц тооцогдохгүй');
+  assert.equal(c.flows.length, 1);
+  assert.deepEqual(flowOf(c, 'company').bagts, ['Багц-1'], 'урсгалд хүчингүй багц тооцогдохгүй');
   const b = compile({ user: 'x', job: 'butets', bagts: ['БАГЦ1ХОЛБОО', 'Багц-5.1', 'Багц-1'], add: [], remove: [] });
   assert.deepEqual(b.acl.butets, [{ role: 'editor', bagts: ['БАГЦ51', 'БАГЦ1ХОЛБОО'].sort((x, y) => BUTETS_PACKS.findIndex((p) => p.key === x) - BUTETS_PACKS.findIndex((p) => p.key === y)) }]);
   /* ХАБЭА — Багц 5.1-ээс хойш хүчингүй */
@@ -192,11 +195,13 @@ ok('Дэд бүтцийн хос — `huvaariView.ownPkgScope`-ийн дүрэм
   assert.deepEqual(h.acl.habea, [{ role: 'viewer', bagts: ['Багц-1', 'Багц-4.2'] }]);
   /* бичлэгийн зөрүү нэг болно */
   const v = compile({ user: 'x', job: 'injener', bagts: ['Багц 5.1', 'багц-5.1', ' Багц-5.1 '], add: [], remove: [] });
-  assert.deepEqual(v.flow.bagts, ['Багц-5.1']);
+  assert.equal(v.flows.length, 1);
+  assert.deepEqual(flowOf(v, 'engineer').bagts, ['Багц-5.1']);
   assert.deepEqual(normRights({ acl: { butets: [{ role: 'editor', bagts: ['Багц-5.1'] }] } }).acl.butets[0].bagts, ['БАГЦ51']);
   /* «бүх багц» бүх системд `*` */
   const all = compile({ user: 'x', job: 'guitsetgegch', bagts: ['Багц-1', '*'], add: [], remove: [] });
-  assert.deepEqual(all.flow.bagts, [ALL]);
+  assert.equal(all.flows.length, 1);
+  assert.deepEqual(flowOf(all, 'company').bagts, [ALL]);
   assert.deepEqual(all.acl.huvaari, [{ role: 'author', bagts: [ALL] }]);
 });
 
@@ -333,9 +338,13 @@ function genRights(def) {
     const r = JSON.parse(JSON.stringify(base));
     if (chance(0.5)) r.views = [...r.views, ...some(VIEW_KEYS, 2)].filter(() => !chance(0.1));
     if (chance(0.3)) r.docs = !r.docs;
-    if (r.flow && chance(0.3)) r.flow.bagts = [...r.flow.bagts, ...some(HOT, 2)].filter(() => !chance(0.3));
-    if (r.flow && chance(0.2)) r.flow.viewOnly = true;
-    if (chance(0.15)) r.flow = { stage: pick(STAGE_ORDER), bagts: listFor('flow'), viewOnly: chance(0.3) };
+    for (const f of r.flows) {
+      if (chance(0.3)) f.bagts = [...f.bagts, ...some(HOT, 2)].filter(() => !chance(0.3));
+      if (chance(0.2)) f.viewOnly = true;
+    }
+    /* шатыг солих (суурийнхыг хасна) эсвэл НЭМЭХ — нэг аккаунт олон шатанд */
+    if (chance(0.15)) r.flows = [{ stage: pick(STAGE_ORDER), bagts: listFor('flow'), viewOnly: chance(0.3) }];
+    if (chance(0.2)) r.flows = [...r.flows, { stage: pick(STAGE_ORDER), bagts: listFor('flow'), viewOnly: chance(0.3) }];
     for (const sys of SCOPED_SYSTEMS) {
       if (chance(0.3)) {
         r.acl[sys] = [...(r.acl[sys] ?? []), { role: pick(Object.keys(ROLE_CAPS[sys])), bagts: listFor(sys) }];
@@ -349,7 +358,10 @@ function genRights(def) {
   const r = { role: def ? def.key : (chance(0.5) ? null : pick(ROLES)) };
   r.views = chance(0.05) ? 'all' : some(VIEW_KEYS, 12);
   r.docs = chance(0.5);
-  if (chance(0.6)) r.flow = { stage: pick(STAGE_ORDER), bagts: listFor('flow'), ...(chance(0.25) ? { viewOnly: true } : {}) };
+  /* хуучин ганц `flow` ба шинэ `flows` (0–3 шат, давхардаж болно) — normRights хоёуланг нэгтгэнэ */
+  const flowRow = () => ({ stage: pick(STAGE_ORDER), bagts: listFor('flow'), ...(chance(0.25) ? { viewOnly: true } : {}) });
+  if (chance(0.4)) r.flow = flowRow();
+  if (chance(0.4)) r.flows = Array.from({ length: 1 + Math.floor(R() * 3) }, flowRow);
   r.acl = {};
   for (const sys of SCOPED_SYSTEMS) {
     if (!chance(0.45)) continue;
@@ -361,7 +373,7 @@ function genRights(def) {
 
 const CASES = 1500;
 ok(`compile(decompile(x)) = x — ${CASES} тохиолдол`, () => {
-  let withDiffs = 0, noJob = 0, allPkgs = 0, otherStage = 0, viewOnly = 0;
+  let withDiffs = 0, noJob = 0, allPkgs = 0, otherStage = 0, viewOnly = 0, multiStage = 0;
   for (let i = 0; i < CASES; i += 1) {
     const def = chance(0.85) ? pick(JOB_DEFS) : null;
     const actual = genRights(def);
@@ -392,12 +404,16 @@ ok(`compile(decompile(x)) = x — ${CASES} тохиолдол`, () => {
     if (!p.job) noJob += 1;
     if (JSON.stringify(n).includes('"*"')) allPkgs += 1;
     const d = findDef(JOB_DEFS, n.role);
-    if (n.flow && d && d.stage && d.stage !== n.flow.stage) otherStage += 1;
-    if (n.flow?.viewOnly) viewOnly += 1;
+    if (d && d.stage && n.flows.some((f) => f.stage !== d.stage)) otherStage += 1;
+    if (n.flows.some((f) => f.viewOnly)) viewOnly += 1;
+    if (n.flows.length > 1) multiStage += 1;
+    /* шат бүр нэг мөр, `STAGE_ORDER`-оор */
+    const sts = n.flows.map((f) => f.stage);
+    assert.deepEqual(sts, STAGE_ORDER.filter((st) => sts.includes(st)), `#${i}: шатын дараалал/давхардал`);
   }
   /* үүсгэгч хүссэн бүх төрлийг хамарсан эсэх */
-  assert.ok(withDiffs > 300 && noJob > 20 && allPkgs > 100 && otherStage > 50 && viewOnly > 100,
-    `хамрах хүрээ: ${JSON.stringify({ withDiffs, noJob, allPkgs, otherStage, viewOnly })}`);
+  assert.ok(withDiffs > 300 && noJob > 20 && allPkgs > 100 && otherStage > 50 && viewOnly > 100 && multiStage > 100,
+    `хамрах хүрээ: ${JSON.stringify({ withDiffs, noJob, allPkgs, otherStage, viewOnly, multiStage })}`);
 });
 
 ok('Ялгаатай багцын жагсаалт ба өөр шат — гараар', () => {
@@ -442,6 +458,14 @@ ok('rightsDiff — баталгаажуулах жагсаалтын өгүүл�
   assert.deepEqual(bt.map((c) => c.text), [`Нэмнэ — Багц-5.1: ${capLabel('butets')}`]);
   const back = rightsDiff({}, ADMIN);
   assert.ok(back.every((c) => c.op === 'remove' && c.text.startsWith('Хасна — ')));
+  /* олон шат — шат бүрээр тусдаа: нэмсэн шат л «нэмнэ», хуучин шат хөндөгдөхгүй */
+  const plus = rightsDiff({ ...ENGINEER, flow: undefined, flows: [ENGINEER.flow, { stage: 'manager', bagts: ['Багц-5.1'] }] }, ENGINEER);
+  assert.deepEqual(plus.map((c) => `${c.op}:${c.what.kind}:${c.what.stage}`), ['add:stage:manager']);
+  assert.ok(plus[0].text.includes('2-р шатанд'));
+  /* хоёр шаттай — нэгд багц нэмж, нөгөөг хасвал тус бүрдээ (`STAGE_ORDER`-оор) */
+  const two = { ...ENGINEER, flow: undefined, flows: [ENGINEER.flow, { stage: 'manager', bagts: ['Багц-5.1'] }] };
+  const per = rightsDiff({ ...two, flows: [{ stage: 'engineer', bagts: ['Багц-5.1', 'Багц-10'] }] }, two);
+  assert.deepEqual(per.map((c) => `${c.op}:${c.what.stage}:${c.what.bagts.join(',')}`), ['add:engineer:Багц-10', 'remove:manager:Багц-5.1']);
 });
 
 /* ══════════════════════ validate ══════════════════════ */
@@ -451,15 +475,27 @@ const codes = (ps) => ps.map((x) => x.code).sort();
 
 ok('validate — дүрмийн зөрчлийг ХЭЛНЭ', () => {
   assert.deepEqual(codes(validate(P({ job: 'injener', bagts: ['Багц-1'] }))), []);
-  /* нэг аккаунт = нэг шат */
-  const two = validate(P({ job: 'injener', bagts: ['Багц-1'], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }] }));
-  assert.deepEqual(codes(two), ['twoStages']);
-  assert.equal(two[0].level, 'error');
-  /* хуучин шатыг бүрэн хассан бол зөрчил биш */
+  /* нэг аккаунт олон шатанд (2026-11-30) — өөр шат нэмэх нь зөрчил биш, хоёр шат хоёулаа үлдэнэ */
+  const twoP = P({ job: 'injener', bagts: ['Багц-1'], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }] });
+  assert.deepEqual(codes(validate(twoP)), []);
+  assert.deepEqual(compile(twoP).flows, [
+    { stage: 'engineer', bagts: ['Багц-1'], viewOnly: false },
+    { stage: 'manager', bagts: ['Багц-1'], viewOnly: false },
+  ]);
+  /* «нэмсэн» хоёр шат — суурийнхтай нийт гурав, зөрчилгүй */
   assert.deepEqual(codes(validate(P({
     job: 'injener', bagts: ['Багц-1'],
-    remove: [{ kind: 'stage', stage: 'engineer', bagts: ['Багц-1'] }], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }],
+    add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }, { kind: 'stage', stage: 'chief', bagts: ['*'] }],
   }))), []);
+  /* хуучин шатыг бүрэн хассан бол зөвхөн шинэ шат үлдэнэ */
+  const moveP = P({
+    job: 'injener', bagts: ['Багц-1'],
+    remove: [{ kind: 'stage', stage: 'engineer', bagts: ['Багц-1'] }], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }],
+  });
+  assert.deepEqual(codes(validate(moveP)), []);
+  assert.deepEqual(compile(moveP).flows.map((f) => f.stage), ['manager']);
+  /* байхгүй шатыг хасах — хоосон хасалт */
+  assert.deepEqual(codes(validate(P({ job: 'injener', bagts: ['Багц-1'], remove: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }] }))), ['noopRemove']);
   /* Ерөнхий захирал шат барихгүй */
   assert.deepEqual(codes(validate(P({ job: 'zahiral', add: [{ kind: 'stage', stage: 'chief', bagts: ['*'] }] }))), ['zahiralStage']);
   /* хуваарилалтаас гардаг эрхийг шууд нэмэхгүй */
@@ -481,9 +517,57 @@ ok('validate — дүрмийн зөрчлийг ХЭЛНЭ', () => {
   assert.deepEqual(codes(validate(P({ job: 'injener', bagts: ['Багц-1', 'Багц-999'] }))), ['unknownPkg']);
   assert.deepEqual(codes(validate(P({ job: 'injener', bagts: ['Багц-1'], remove: [{ kind: 'cap', cap: 'gazar' }] }))), ['noopRemove']);
   assert.deepEqual(codes(validate(P({ job: 'injener', bagts: ['Багц-1'], add: [{ kind: 'role', sys: 'obyem', role: 'boss', bagts: ['*'] }] }))), ['unknownRole']);
-  for (const x of validate(P({ job: 'injener', bagts: ['Багц-1'], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }] }))) {
+  const many = validate(P({ job: 'zahiral', bagts: ['Багц-999'], add: [{ kind: 'stage', stage: 'manager', bagts: ['Багц-1'] }, { kind: 'cap', cap: 'plan' }] }));
+  assert.ok(many.length >= 2, codes(many).join(','));
+  for (const x of many) {
     assert.ok(typeof x.text === 'string' && x.text.length > 10);
   }
+});
+
+ok('Олон шат — нэг аккаунт хэд хэдэн (бүх) шатанд', () => {
+  /* compile: өөр шатын хоёр «нэмсэн» ялгаа хоёулаа үлдэнэ (солигдохгүй) */
+  const p = P({
+    job: 'injener', bagts: ['Багц-1'],
+    add: [{ kind: 'stage', stage: 'chief', bagts: ['Багц-2'] }, { kind: 'stage', stage: 'company', bagts: ['Багц-1'], viewOnly: true }],
+  });
+  const c = compile(p);
+  assert.deepEqual(c.flows, [
+    { stage: 'company', bagts: ['Багц-1'], viewOnly: true },
+    { stage: 'engineer', bagts: ['Багц-1'], viewOnly: false },
+    { stage: 'chief', bagts: ['Багц-2'], viewOnly: false },
+  ], 'STAGE_ORDER-оор эрэмбэлэгдэнэ');
+  /* нэг шатыг хасах нь бусдыг хөндөхгүй */
+  const r = compile({ ...p, remove: [{ kind: 'stage', stage: 'engineer', bagts: ['Багц-1'] }] });
+  assert.deepEqual(r.flows.map((f) => f.stage), ['company', 'chief']);
+  /* ижил шатыг дахин нэмбэл багц нэгдэнэ */
+  const same = compile(P({ job: 'injener', bagts: ['Багц-1'], add: [{ kind: 'stage', stage: 'engineer', bagts: ['Багц-2'] }] }));
+  assert.deepEqual(same.flows, [{ stage: 'engineer', bagts: ['Багц-1', 'Багц-2'], viewOnly: false }]);
+  /* normRights: хуучин `flow` + шинэ `flows` нэгдэнэ, давхардсан шат нэг мөр, хоосон багцтай хаягдана */
+  const n = normRights({
+    flow: { stage: 'manager', bagts: ['Багц-1'] },
+    flows: [{ stage: 'company', bagts: ['Багц-2'] }, { stage: 'manager', bagts: ['Багц-2'] }, { stage: 'head', bagts: [] }, { stage: 'nope', bagts: ['*'] }],
+  });
+  assert.deepEqual(n.flows, [
+    { stage: 'company', bagts: ['Багц-2'], viewOnly: false },
+    { stage: 'manager', bagts: ['Багц-1', 'Багц-2'], viewOnly: false },
+  ]);
+  assert.deepEqual(normRights({}).flows, [], 'шатгүй = хоосон жагсаалт');
+  /* бүх долоон шат — decompile/compile буцаад ижил */
+  const allSt = { role: 'injener', flows: STAGE_ORDER.map((st) => ({ stage: st, bagts: ['Багц-1'] })) };
+  const pa = decompile('all', allSt);
+  assert.ok(pa.add.filter((d) => d.kind === 'stage').length >= STAGE_ORDER.length - 1, 'суурийн шатаас бусад нь «нэмсэн»');
+  assert.ok(sameRights(compile(pa), allSt));
+  assert.deepEqual(compile(pa).flows.map((f) => f.stage), STAGE_ORDER);
+  assert.deepEqual(validate(pa).filter((x) => x.level === 'error'), [], 'долоон шат — алдаагүй');
+  /* whoCan · canDo — шат бүрийг тооцно */
+  const people = [{ user: 'multi', rights: allSt }];
+  for (const st of STAGE_ORDER) assert.deepEqual(whoCan({ stage: st, bagts: 'Багц-1' }, people), ['multi'], st);
+  assert.equal(canDo(allSt).filter((x) => x.startsWith('Багц-1: гүйцэтгэл')).length, STAGE_ORDER.length);
+  /* coverage — нэг хүн бүх шатны эзэн */
+  const [cv] = coverage(people, JOB_DEFS, ['Багц-1']);
+  for (const st of STAGE_ORDER) assert.deepEqual(cv.flow[st], ['multi'], st);
+  /* Ерөнхий захирал — олон шат ч зөрчил хэвээр */
+  assert.deepEqual(codes(validate(P({ job: 'zahiral', add: [{ kind: 'stage', stage: 'chief', bagts: ['*'] }, { kind: 'stage', stage: 'head', bagts: ['*'] }] }))), ['zahiralStage']);
 });
 
 /* ══════════════════════ coverage ══════════════════════ */

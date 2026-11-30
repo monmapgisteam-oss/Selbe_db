@@ -81,10 +81,10 @@ const afterGrants = (sys: ScopedSys, u: string, grants: Grant<string>[] | null):
   return { ...src, [sys]: grants && grants.length ? [...rows, { user: u, grants }] : rows } as ErhSource;
 };
 
-/** Урсгалын мөрийг сольсон/хассан зураг (`null` = томилгоогүй) */
-const afterFlow = (u: string, row: { stage: Stage; bagts: string[]; viewOnly?: boolean } | null): After => (src) => {
-  const rows = src.flow.filter((r) => r.user.trim().toLowerCase() !== u);
-  return { ...src, flow: row ? [...rows, { user: u, ...row }] : rows };
+/** Урсгалын (аккаунт, шат) мөрийг сольсон/хассан зураг (`null` = тэр шатанд томилгоогүй; бусад шат хэвээр, 2026-11-30) */
+const afterFlow = (u: string, stage: Stage, row: { bagts: string[]; viewOnly?: boolean } | null): After => (src) => {
+  const rows = src.flow.filter((r) => !(r.user.trim().toLowerCase() === u && r.stage === stage));
+  return { ...src, flow: row ? [...rows, { user: u, stage, ...row }] : rows };
 };
 
 /* ══════════════════════ Явагдаж буй бичилт (2026-09-25) ══════════════════════ */
@@ -482,38 +482,44 @@ export function scopedCellOp(
 
 /* ══════════════════════ Гүйцэтгэлийн урсгал (шаттай) ══════════════════════ */
 
-const flowRow = (u: string) => listAssigns().find((a) => a.user === u);
+/** Аккаунтын тэр шатны мөр (2026-11-30: нэг аккаунт олон шатанд) */
+const flowRow = (u: string, st: Stage) => listAssigns().find((a) => a.user === u && a.stage === st);
+/** Аккаунтын бүх шатны мөр */
+const flowRows = (u: string) => listAssigns().filter((a) => a.user === u);
 
 /** `removeAssign` нь `{ sync }` л буцаадаг — `Write` болгоно */
 const asWrite = (r: { sync: Promise<boolean> }): Write => ({ ok: true, sync: r.sync });
 
-/** «бүх багц» / багцын нэр — шилжүүлэх асуултад */
+/** «бүх багц» / багцын нэр — асуултад */
 const scopeText = (pkg: string): string => (pkg === ALL_BAGTS ? tr('бүх багц') : pkg);
 
-const moveMsg = (u: string, from: Stage, to: Stage, pkg: string): string =>
-  tr('«{0}»-г {1} шатнаас {2} шат руу шилжүүлэх үү? Нэг аккаунт зөвхөн нэг шатанд байна — хуучин багцууд ба «Зөвхөн харна» тохиргоо арилж, шинэ шатанд «{3}» хүрээгээр томилогдоно.',
-    u, STAGE_LABEL[from], STAGE_LABEL[to], scopeText(pkg));
-
-/** Томилгооноос хасах — `GuitsetgelAcl`-ийн ✕ (устгагдсан аккаунтад `revoke=false`, асуухгүй) */
-export function flowDropOp(user: string): AclOp {
-  return asFlow(flowDropOpRaw(user));
+/**
+ * Томилгооноос хасах — `GuitsetgelAcl`-ийн ✕ (устгагдсан аккаунтад `revoke=false`, асуухгүй).
+ * `stage` өгвөл тэр шатнаас л, өгөхгүй бол аккаунтын БҮХ шатнаас (2026-11-30).
+ */
+export function flowDropOp(user: string, stage?: Stage): AclOp {
+  return asFlow(flowDropOpRaw(user, stage));
 }
-function flowDropOpRaw(user: string): AclOp {
+function flowDropOpRaw(user: string, stage?: Stage): AclOp {
   const u = norm(user);
-  const cur = flowRow(u);
-  if (!cur) return null;
-  if (isCleanup(u)) return { user: u, run: () => asWrite(removeAssign(u, cur.stage, false)) };
+  const rows = flowRows(u).filter((a) => !stage || a.stage === stage);
+  if (!rows.length) return null;
+  const run = (revoke: boolean) => () => combine(rows.map((a) => asWrite(removeAssign(u, a.stage, revoke))));
+  if (isCleanup(u)) return { user: u, run: run(false) };
+  const last = rows.length === flowRows(u).length;
+  const labels = rows.map((a) => STAGE_LABEL[a.stage]).join(', ');
   return {
     user: u,
-    confirm: [tr('«{0}»-г {1} шатнаас хасах уу? Олгогдсон үүрэг ба «Гүйцэтгэлийн хяналт» харагдац нь мөн буцаагдана.', u, STAGE_LABEL[cur.stage])],
-    after: afterFlow(u, null),
-    run: () => asWrite(removeAssign(u, cur.stage)),
+    confirm: [last
+      ? tr('«{0}»-г {1} шатнаас хасах уу? Олгогдсон үүрэг ба «Гүйцэтгэлийн хяналт» харагдац нь мөн буцаагдана.', u, labels)
+      : tr('«{0}»-г {1} шатнаас хасах уу? Бусад шатны томилгоо нь хэвээр үлдэнэ.', u, labels)],
+    after: rows.reduce<After>((f, a) => (src) => afterFlow(u, a.stage, null)(f(src)), (src) => src),
+    run: run(true),
   };
 }
 
 /**
- * ШАТ СОНГОХ (хуучин карт). `null` = томилгооноос хасах. Шинэ томилгоо «бүх багц»;
- * өөр шатанд байвал шилжүүлэхийг асууна.
+ * ШАТ НЭМЭХ (хуучин карт). `null` = бүх шатнаас хасах. Шинэ шат «бүх багц»-аар нэмэгдэнэ — бусад шат хэвээр (2026-11-30).
  */
 export function flowStageOp(user: string, stage: Stage | null): AclOp {
   return asFlow(flowStageOpRaw(user, stage));
@@ -521,23 +527,17 @@ export function flowStageOp(user: string, stage: Stage | null): AclOp {
 function flowStageOpRaw(user: string, stage: Stage | null): AclOp {
   const u = norm(user);
   if (!u) return null;
-  const cur = flowRow(u);
-  if (stage === null) return cur ? flowDropOp(u) : null;
-  if (!cur) return { user: u, run: () => setAssign(u, stage, [ALL_BAGTS]) };
-  if (cur.stage === stage) return null;
-  return {
-    user: u, confirm: [moveMsg(u, cur.stage, stage, ALL_BAGTS)],
-    after: afterFlow(u, { stage, bagts: [ALL_BAGTS] }),
-    run: () => setAssign(u, stage, [ALL_BAGTS]),
-  };
+  if (stage === null) return flowRows(u).length ? flowDropOp(u) : null;
+  if (flowRow(u, stage)) return null;
+  return { user: u, run: () => setAssign(u, stage, [ALL_BAGTS]) };
 }
 
-/** «Зөвхөн харна» туг — эрх хөндөхгүй (`setViewOnly`) */
-export function flowViewOnlyOp(user: string, on: boolean): AclOp {
+/** «Зөвхөн харна» туг — эрх хөндөхгүй (`setViewOnly`). `stage` өгвөл тэр шатных, өгөхгүй бол бүх шатных. */
+export function flowViewOnlyOp(user: string, on: boolean, stage?: Stage): AclOp {
   const u = norm(user);
-  const cur = flowRow(u);
-  if (!cur || (cur.viewOnly === true) === on) return null;
-  return { user: u, run: () => setViewOnly(u, on) };
+  const rows = flowRows(u).filter((a) => !stage || a.stage === stage);
+  if (!rows.length || rows.every((a) => (a.viewOnly === true) === on)) return null;
+  return { user: u, run: () => setViewOnly(u, on, stage) };
 }
 
 /**
@@ -549,22 +549,17 @@ export function flowCellOp(user: string, stage: Stage, pkg: string, add: boolean
 function flowCellOpRaw(user: string, stage: Stage, pkg: string, add: boolean): AclOp {
   const u = norm(user);
   if (!u) return null;
-  const cur = flowRow(u);
+  const cur = flowRow(u, stage);
   const p = add ? planCellAdd(cur, stage, pkg) : planCellRemove(cur, stage, pkg, PKG_GROUPS);
-  if (!add && p.kind !== 'none' && isCleanup(u)) return flowDropOp(u);
+  if (!add && p.kind !== 'none' && isCleanup(u)) return flowDropOp(u, stage);
   switch (p.kind) {
     case 'none': return null;
     case 'create': return { user: u, run: () => setAssign(u, p.stage, p.bagts) };
-    case 'move': return {
-      user: u, confirm: [moveMsg(u, p.from, p.stage, pkg)],
-      after: afterFlow(u, { stage: p.stage, bagts: p.bagts }),
-      run: () => setAssign(u, p.stage, p.bagts),
-    };
     case 'set': return add
       ? { user: u, run: () => setAssign(u, p.stage, p.bagts, false) }
       : {
         user: u,
-        after: afterFlow(u, { stage: p.stage, bagts: p.bagts, viewOnly: cur?.viewOnly === true }),
+        after: afterFlow(u, p.stage, { bagts: p.bagts, viewOnly: cur?.viewOnly === true }),
         undo: () => flowCellOp(user, p.stage, pkg, true),
         done: tr('«{0}» {1} шатны «{2}»-оос хасагдлаа.', u, STAGE_LABEL[p.stage], scopeText(pkg)),
         run: () => setAssign(u, p.stage, p.bagts, false),
@@ -573,10 +568,10 @@ function flowCellOpRaw(user: string, stage: Stage, pkg: string, add: boolean): A
       user: u,
       confirm: [tr('«{0}» нь {1} шатанд БҮХ багцад томилогдсон. «{2}»-оос хасвал бусад {3} багцын ил жагсаалт болно (шинэ багц нэмэгдэхэд автоматаар хамрахгүй). Үргэлжлүүлэх үү?',
         u, STAGE_LABEL[p.stage], pkg, p.bagts.length)],
-      after: afterFlow(u, { stage: p.stage, bagts: p.bagts, viewOnly: cur?.viewOnly === true }),
+      after: afterFlow(u, p.stage, { bagts: p.bagts, viewOnly: cur?.viewOnly === true }),
       run: () => setAssign(u, p.stage, p.bagts, false),
     };
-    case 'drop': return flowDropOp(u);
+    case 'drop': return flowDropOp(u, p.stage);
   }
 }
 
@@ -706,8 +701,9 @@ export function goneCleanupOp(sys: RepairSys | null, caps: readonly CapKey[], us
       let w: Write = { ok: true, sync: Promise.resolve(true) };
       if (item.row && sys) {
         if (sys === 'flow') {
-          const cur = flowRow(u);
-          if (cur) w = asWrite(removeAssign(u, cur.stage, false));
+          /* 2026-11-30: аккаунтын БҮХ шатны мөр */
+          const rows = flowRows(u);
+          if (rows.length) w = combine(rows.map((a) => asWrite(removeAssign(u, a.stage, false))));
         } else w = SCOPED_SYS[sys].removeNoRevoke(u);
       }
       if (!w.ok) return w;

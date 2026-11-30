@@ -79,13 +79,17 @@ export type Diff =
 export type Person = { user: string; job: Role | null; bagts: string[]; add: Diff[]; remove: Diff[] };
 
 export type Grant = { role: string; bagts: string[] };
+/** Нэг шатны урсгалын томилгоо */
+export type FlowRight = { stage: Stage; bagts: string[]; viewOnly: boolean };
+type FlowIn = { stage: string; bagts: readonly string[]; viewOnly?: boolean };
 /** НЭГ хэрэглэгчийн бодит мөрүүд, нормчилсон */
 export type Rights = {
   role: Role | null;
   /** Урсгалын бус харагдацууд (урсгалтайг ажиллах үед хуваарилалтаас нээнэ — `permissions.workflowViewsOf`) */
   views: ViewKey[];
   docs: boolean;
-  flow: { stage: Stage; bagts: string[]; viewOnly: boolean } | null;
+  /** Урсгалын шатууд — `STAGE_ORDER`-оор, шат бүр нэг мөр (2026-11-30: нэг аккаунт олон шатанд) */
+  flows: FlowRight[];
   acl: Partial<Record<Sys, Grant[]>>;
   /** ЗӨВХӨН энгийн эрх */
   caps: CapKey[];
@@ -96,7 +100,9 @@ export type RightsInput = {
   role?: Role | null;
   views?: readonly string[] | 'all';
   docs?: boolean;
-  flow?: { stage: string; bagts: readonly string[]; viewOnly?: boolean } | null;
+  /** Нэг шат (хуучин дуудлага) — `flows`-тэй нэгдэнэ */
+  flow?: FlowIn | null;
+  flows?: readonly FlowIn[];
   acl?: Partial<Record<Sys, readonly { role: string; bagts: readonly string[] }[]>>;
   caps?: readonly string[];
 };
@@ -107,7 +113,7 @@ export type Change = { op: 'add' | 'remove'; what: ChangeWhat; text: string };
 export type Problem = {
   code:
     | 'noJob' | 'noDef' | 'noPackages' | 'bagtsIgnored' | 'unknownPkg' | 'unknownRole' | 'unknownCap' | 'derivedCap'
-    | 'twoStages' | 'zahiralStage' | 'adminWork' | 'noopRemove';
+    | 'zahiralStage' | 'adminWork' | 'noopRemove';
   level: 'error' | 'warn';
   text: string;
 };
@@ -401,7 +407,19 @@ export function mergeDefs(builtin: readonly JobDef[], stored: unknown): JobDef[]
 
 /* ══════════════════════ Нормчлол ══════════════════════ */
 
-const EMPTY: Rights = { role: null, views: [], docs: false, flow: null, acl: {}, caps: [] };
+const EMPTY: Rights = { role: null, views: [], docs: false, flows: [], acl: {}, caps: [] };
+
+/** Шатны мөрүүдийг нормчилно — шат бүр нэг мөр (давхардвал багц нэгдэж, «зөвхөн харна» сүүлийнх), хоосон багцтай хаягдана */
+function normFlows(list: readonly FlowIn[], ix: Ix): FlowRight[] {
+  const by = new Map<Stage, FlowRight>();
+  for (const f of list) {
+    if (!f || !isStage(f.stage)) continue;
+    const cur = by.get(f.stage);
+    const bagts = normList('flow', [...(cur?.bagts ?? []), ...(Array.isArray(f.bagts) ? f.bagts : [])], ix);
+    if (bagts.length) by.set(f.stage, { stage: f.stage, bagts, viewOnly: f.viewOnly === true });
+  }
+  return STAGE_ORDER.flatMap((st) => { const f = by.get(st); return f ? [f] : []; });
+}
 
 /**
  * Бодит мөрүүдийг нормчилно: эрэмбэлсэн · давхардалгүй · `['*']` ганцаараа.
@@ -414,11 +432,7 @@ export function normRights(r: RightsInput, cat: Catalog = CATALOG): Rights {
   const rawViews: readonly unknown[] = r.views === 'all' ? VIEWS.map((v) => v.key) : (r.views ?? []);
   const views = sortViews(rawViews.filter(isTplView));
   const caps = uniq((r.caps ?? []).filter(isPlain)).sort((a, b) => (PLAIN_IX.get(a) ?? 0) - (PLAIN_IX.get(b) ?? 0));
-  let flow: Rights['flow'] = null;
-  if (r.flow && isStage(r.flow.stage)) {
-    const bagts = normList('flow', r.flow.bagts, ix);
-    if (bagts.length) flow = { stage: r.flow.stage, bagts, viewOnly: r.flow.viewOnly === true };
-  }
+  const flows = normFlows([...(r.flow ? [r.flow] : []), ...(r.flows ?? [])], ix);
   const acl: Rights['acl'] = {};
   for (const sys of SCOPED_SYSTEMS) {
     const rows = r.acl?.[sys];
@@ -430,7 +444,7 @@ export function normRights(r: RightsInput, cat: Catalog = CATALOG): Rights {
     }
     if (grants.length) acl[sys] = grants;
   }
-  return { role: r.role ?? null, views, docs: r.docs === true, flow, acl, caps };
+  return { role: r.role ?? null, views, docs: r.docs === true, flows, acl, caps };
 }
 
 /** Хоёр эрх нормчилсны дараа ижил үү */
@@ -447,21 +461,21 @@ function baseOf(jobKey: Role | null, bagts: readonly string[], defs: readonly Jo
   if (!def) return { ...EMPTY, role: jobKey };
   const ix = indexOf(cat);
   const tokens = def.scope === 'all' ? [ALL] : def.scope === 'packages' ? normTokens(bagts, ix) : [];
-  const flow = def.stage
-    ? { stage: def.stage, bagts: spread('flow', tokens, ix), viewOnly: def.stageViewOnly === true }
-    : null;
+  const flows = def.stage
+    ? [{ stage: def.stage, bagts: spread('flow', tokens, ix), viewOnly: def.stageViewOnly === true }]
+    : [];
   const acl: Partial<Record<Sys, Grant[]>> = {};
   for (const p of def.pkgRoles) {
     if (!isSys(p.sys) || !isRole(p.sys, p.role)) continue;
     acl[p.sys] = [...(acl[p.sys] ?? []), { role: p.role, bagts: spread(p.sys, tokens, ix) }];
   }
-  return normRights({ role: jobKey, views: def.views, docs: def.docs, flow, acl, caps: def.caps }, cat);
+  return normRights({ role: jobKey, views: def.views, docs: def.docs, flows, acl, caps: def.caps }, cat);
 }
 
 /**
  * ХҮН → БОДИТ МӨРҮҮД. Дараалал: албан үүргийн суурь → «хассан» ялгаанууд → «нэмсэн» ялгаанууд.
- *   · шат: «хассан» нь суурийн шатны багцаас хасна (өөр шат бол үл тооно); «нэмсэн» нь ижил шатанд багц нэмнэ, ӨӨР шат бол
- *     урсгалын мөрийг бүхэлд нь солино (нэг аккаунт = нэг шат).
+ *   · шат: «хассан» нь тэр шатны багцаас хасна (шат байхгүй бол үл тооно); «нэмсэн» нь тэр шатанд багц нэмнэ, шат байхгүй бол
+ *     шинэ шатыг НЭМНЭ (2026-11-30: нэг аккаунт олон шатанд — бусад шат хэвээр).
  *   · хуваарилалтаас гардаг эрх · танигдахгүй түлхүүртэй ялгаа үл тооно — `validate` хэлнэ, энд чимээгүй засахгүй.
  */
 export function compile(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog = CATALOG): Rights {
@@ -470,7 +484,7 @@ export function compile(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cata
   const views = new Set<ViewKey>(base.views);
   const caps = new Set<CapKey>(base.caps);
   let docs = base.docs;
-  let flow = base.flow ? { ...base.flow } : null;
+  const flows = new Map<Stage, FlowRight>(base.flows.map((f) => [f.stage, { ...f }]));
   const acl = new Map<string, { sys: Sys; role: string; bagts: string[] }>();
   for (const sys of SCOPED_SYSTEMS) for (const g of base.acl[sys] ?? []) acl.set(`${sys}:${g.role}`, { sys, role: g.role, bagts: g.bagts });
 
@@ -479,9 +493,10 @@ export function compile(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cata
     else if (d.kind === 'cap') caps.delete(d.cap);
     else if (d.kind === 'docs') docs = false;
     else if (d.kind === 'stage') {
-      if (flow && flow.stage === d.stage) {
-        const bagts = minus('flow', flow.bagts, normList('flow', d.bagts, ix), ix);
-        flow = bagts.length ? { ...flow, bagts } : null;
+      const f = isStage(d.stage) ? flows.get(d.stage) : undefined;
+      if (f) {
+        const bagts = minus('flow', f.bagts, normList('flow', d.bagts, ix), ix);
+        if (bagts.length) flows.set(f.stage, { ...f, bagts }); else flows.delete(f.stage);
       }
     } else if (d.kind === 'role') {
       const cur = acl.get(`${d.sys}:${d.role}`);
@@ -498,8 +513,9 @@ export function compile(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cata
     } else if (d.kind === 'stage') {
       if (!isStage(d.stage)) continue;
       const bagts = normList('flow', d.bagts, ix);
-      if (!flow || flow.stage !== d.stage) flow = { stage: d.stage, bagts, viewOnly: d.viewOnly === true };
-      else flow = { stage: flow.stage, bagts: plus(flow.bagts, bagts), viewOnly: d.viewOnly === undefined ? flow.viewOnly : d.viewOnly };
+      const f = flows.get(d.stage);
+      if (!f) flows.set(d.stage, { stage: d.stage, bagts, viewOnly: d.viewOnly === true });
+      else flows.set(d.stage, { stage: f.stage, bagts: plus(f.bagts, bagts), viewOnly: d.viewOnly === undefined ? f.viewOnly : d.viewOnly });
     } else if (d.kind === 'role') {
       if (!isSys(d.sys) || !isRole(d.sys, d.role)) continue;
       const k = `${d.sys}:${d.role}`;
@@ -511,7 +527,7 @@ export function compile(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cata
   }
   const outAcl: Partial<Record<Sys, Grant[]>> = {};
   for (const g of acl.values()) outAcl[g.sys] = [...(outAcl[g.sys] ?? []), { role: g.role, bagts: g.bagts }];
-  return normRights({ role: p.job, views: [...views], docs, flow, acl: outAcl, caps: [...caps] }, cat);
+  return normRights({ role: p.job, views: [...views], docs, flows: [...flows.values()], acl: outAcl, caps: [...caps] }, cat);
 }
 
 /* ══════════════════════ Бодит мөр → хүн (decompile) ══════════════════════ */
@@ -526,18 +542,19 @@ function diffOf(base: Rights, act: Rights): { add: Diff[]; remove: Diff[] } {
   for (const c of base.caps) if (!act.caps.includes(c)) remove.push({ kind: 'cap', cap: c });
   for (const c of act.caps) if (!base.caps.includes(c)) add.push({ kind: 'cap', cap: c });
 
-  const b = base.flow, a = act.flow;
-  if (b && !a) {
-    remove.push({ kind: 'stage', stage: b.stage, bagts: [...b.bagts] });
-  } else if (a && (!b || b.stage !== a.stage)) {
-    if (b) remove.push({ kind: 'stage', stage: b.stage, bagts: [...b.bagts] });
-    add.push({ kind: 'stage', stage: a.stage, bagts: [...a.bagts], ...(a.viewOnly ? { viewOnly: true } : {}) });
-  } else if (a && b) {
+  for (const st of STAGE_ORDER) {
+    const b = base.flows.find((f) => f.stage === st), a = act.flows.find((f) => f.stage === st);
+    if (b && !a) {
+      remove.push({ kind: 'stage', stage: b.stage, bagts: [...b.bagts] });
+    } else if (a && !b) {
+      add.push({ kind: 'stage', stage: a.stage, bagts: [...a.bagts], ...(a.viewOnly ? { viewOnly: true } : {}) });
+    } else if (a && b) {
     const d = listDiff(b.bagts, a.bagts);
     if (d.del.length) remove.push({ kind: 'stage', stage: b.stage, bagts: d.del });
     /* сууринд багц үлдвэл «зөвхөн харна» нь суурийнхаас зөрсөн үед л; үлдэхгүй бол мөр шинээр үүсэх тул `true` үед л */
     const vo = d.keep ? (a.viewOnly !== b.viewOnly ? a.viewOnly : undefined) : (a.viewOnly ? true : undefined);
     if (d.add.length || vo !== undefined) add.push({ kind: 'stage', stage: a.stage, bagts: d.add, ...(vo !== undefined ? { viewOnly: vo } : {}) });
+    }
   }
 
   for (const sys of SCOPED_SYSTEMS) {
@@ -573,7 +590,7 @@ function chooseBagts(act: Rights, jobKey: Role | null, defs: readonly JobDef[], 
   if (!def || def.scope !== 'packages') return [];
   const ix = indexOf(cat);
   const slots: { space: Space; list: string[] }[] = [];
-  if (def.stage) slots.push({ space: 'flow', list: act.flow && act.flow.stage === def.stage ? act.flow.bagts : [] });
+  if (def.stage) slots.push({ space: 'flow', list: act.flows.find((f) => f.stage === def.stage)?.bagts ?? [] });
   const seen = new Set<string>();
   for (const p of def.pkgRoles) {
     if (!isSys(p.sys) || !isRole(p.sys, p.role) || seen.has(`${p.sys}:${p.role}`)) continue;
@@ -741,14 +758,16 @@ export function rightsDiff(
     if (h.role) push('remove', { kind: 'job', job: h.role });
     if (w.role) push('add', { kind: 'job', job: w.role });
   }
-  const hf = h.flow, wf = w.flow;
-  if (hf && wf && hf.stage === wf.stage && hf.viewOnly === wf.viewOnly) {
-    const d = listDiff(hf.bagts, wf.bagts);
-    if (d.del.length) push('remove', { kind: 'stage', stage: hf.stage, bagts: d.del, ...(hf.viewOnly ? { viewOnly: true } : {}) });
-    if (d.add.length) push('add', { kind: 'stage', stage: wf.stage, bagts: d.add, ...(wf.viewOnly ? { viewOnly: true } : {}) });
-  } else {
-    if (hf) push('remove', { kind: 'stage', stage: hf.stage, bagts: [...hf.bagts], ...(hf.viewOnly ? { viewOnly: true } : {}) });
-    if (wf) push('add', { kind: 'stage', stage: wf.stage, bagts: [...wf.bagts], ...(wf.viewOnly ? { viewOnly: true } : {}) });
+  for (const st of STAGE_ORDER) {
+    const hf = h.flows.find((f) => f.stage === st), wf = w.flows.find((f) => f.stage === st);
+    if (hf && wf && hf.viewOnly === wf.viewOnly) {
+      const d = listDiff(hf.bagts, wf.bagts);
+      if (d.del.length) push('remove', { kind: 'stage', stage: hf.stage, bagts: d.del, ...(hf.viewOnly ? { viewOnly: true } : {}) });
+      if (d.add.length) push('add', { kind: 'stage', stage: wf.stage, bagts: d.add, ...(wf.viewOnly ? { viewOnly: true } : {}) });
+    } else {
+      if (hf) push('remove', { kind: 'stage', stage: hf.stage, bagts: [...hf.bagts], ...(hf.viewOnly ? { viewOnly: true } : {}) });
+      if (wf) push('add', { kind: 'stage', stage: wf.stage, bagts: [...wf.bagts], ...(wf.viewOnly ? { viewOnly: true } : {}) });
+    }
   }
   for (const sys of SCOPED_SYSTEMS) {
     for (const role of rolesOf(sys)) {
@@ -779,8 +798,8 @@ export function canDo(rights: RightsInput, defs: readonly JobDef[] = JOB_DEFS, c
   const def = findDef(defs, r.role);
   const out: string[] = [];
   if (def?.admin) out.push(tr('Хэрэглэгчийн эрх удирдах (админ самбар)'));
-  if (r.flow) out.push(`${pkgText('flow', r.flow.bagts, ix)}: ${stageText(r.flow.stage, r.flow.viewOnly || r.role === 'zahiral')}`);
-  else if (r.role === 'zahiral') out.push(`${bagtsText(null)}: ${tr('гүйцэтгэлийг зөвхөн харна ({0})', typeLabel('zahiral'))}`);
+  for (const f of r.flows) out.push(`${pkgText('flow', f.bagts, ix)}: ${stageText(f.stage, f.viewOnly || r.role === 'zahiral')}`);
+  if (!r.flows.length && r.role === 'zahiral') out.push(`${bagtsText(null)}: ${tr('гүйцэтгэлийг зөвхөн харна ({0})', typeLabel('zahiral'))}`);
   for (const sys of SCOPED_SYSTEMS) {
     for (const g of r.acl[sys] ?? []) out.push(`${pkgText(sys, g.bagts, ix)}: ${roleText(sys, g.role)}`);
   }
@@ -797,7 +816,7 @@ export function canDo(rights: RightsInput, defs: readonly JobDef[] = JOB_DEFS, c
 
 /**
  * ДҮРМИЙН ЗӨРЧЛИЙГ ХЭЛНЭ — чимээгүй засахгүй. Домайн кодын дүрмүүд:
- *   · нэг аккаунт = нэг шат (`guitsetgelAcl.setAssign` өөр шатыг арилгадаг)
+ *   · нэг аккаунт олон шатанд томилогдож болно (2026-11-30) — шатны тоонд хязгаар үгүй
  *   · Ерөнхий захирал шат барихгүй (`guitsetgelAcl` — `ZAHIRAL_NO_FLOW`)
  *   · хуваарилалтаас гардаг эрхийг шууд нэмэхгүй/хасахгүй (`aclRoleCaps.isDerivedCap`)
  *   · админ ажлын эрхгүй — зөвхөн хүн бүрийн ИЛ «нэмсэн» ялгаагаар (тодорхойлолтод байж болохгүй)
@@ -857,20 +876,12 @@ export function validate(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cat
       if (removed && !bagtsOfRole(base, d.sys, d.role).length) noop(d);
     } else if (d.kind === 'stage') {
       badPkg('flow', d.bagts);
-      if (removed && base.flow?.stage !== d.stage) noop(d);
+      if (removed && !base.flows.some((f) => f.stage === d.stage)) noop(d);
     }
   }
 
-  /* Нэг аккаунт = нэг шат: «нэмсэн» шатууд хоорондоо, мөн хассаны дараа үлдсэн суурийн шаттай */
-  const kept = compile({ ...p, add: [] }, defs, cat).flow;
-  const stages = uniq([
-    ...(kept ? [kept.stage] : []),
-    ...(p.add ?? []).flatMap((d) => (d.kind === 'stage' && isStage(d.stage) ? [d.stage] : [])),
-  ]);
-  if (stages.length > 1) {
-    push('twoStages', 'error', tr('Нэг аккаунт зөвхөн нэг шат барина: {0}. Сүүлд нэмсэн шат л үлдэнэ.', stages.map((s) => STAGE_LABEL[s]).join(', ')));
-  }
-  if (p.job === 'zahiral' && compile(p, defs, cat).flow) {
+  /* 2026-11-30: нэг аккаунт олон шатанд томилогдож болно — «нэг шат» шалгуур хасагдсан */
+  if (p.job === 'zahiral' && compile(p, defs, cat).flows.length) {
     push('zahiralStage', 'error', tr('Ерөнхий захирал урсгалын шатанд томилогдохгүй — бүх багцыг зөвхөн харна.'));
   }
   return out;
@@ -963,8 +974,8 @@ export function coverage(
     const packKey = tokenTo('butets', bagts, ix);
     const stageMap = (viewers: boolean): Record<Stage, string[]> => Object.fromEntries(STAGE_ORDER.map((st) => [
       st,
-      list.filter((p) => p.r.flow?.stage === st && covers(p.r.flow.bagts, bagts)
-        && (p.r.flow.viewOnly || p.r.role === 'zahiral') === viewers).map((p) => p.user).sort(),
+      list.filter((p) => p.r.flows.some((f) => f.stage === st && covers(f.bagts, bagts)
+        && (f.viewOnly || p.r.role === 'zahiral') === viewers)).map((p) => p.user).sort(),
     ])) as Record<Stage, string[]>;
     const byRole = (sys: Sys): Record<string, string[]> => {
       const out: Record<string, string[]> = {};
@@ -1070,9 +1081,9 @@ export function whoCan(
         : r.caps.includes(cap);
     }
     if (q.sys) ok &&= hasRole(r, q.sys, q.role ? [q.role] : rolesOf(q.sys));
-    if (q.stage) ok &&= !!r.flow && r.flow.stage === q.stage && !r.flow.viewOnly && r.role !== 'zahiral' && on('flow', r.flow.bagts);
+    if (q.stage) ok &&= r.role !== 'zahiral' && r.flows.some((f) => f.stage === q.stage && !f.viewOnly && on('flow', f.bagts));
     if (!q.cap && !q.sys && !q.stage) {
-      ok = g !== null && ((!!r.flow && on('flow', r.flow.bagts)) || SCOPED_SYSTEMS.some((s) => hasRole(r, s, rolesOf(s))));
+      ok = g !== null && (r.flows.some((f) => on('flow', f.bagts)) || SCOPED_SYSTEMS.some((s) => hasRole(r, s, rolesOf(s))));
     }
     if (ok) out.push(lc(p.user));
   }

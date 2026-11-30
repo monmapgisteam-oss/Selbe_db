@@ -8,7 +8,8 @@
  * ХЭСГҮҮД (даалгаврын дугаараар):
  *   §7  түгжээ — remote уншигдаагүй үед op татгалзана (эхэнд, `initRemote`-оос өмнө)
  *   §1  «бүх багц» / ил жагсаалт / сүүлийн багц — 5 систем × үүрэг бүр · 6 шат (2026-10-23: QAQC хасагдсан)
- *   §2  нэмэх — шинэ · байгаа · «бүх багц» (no-op) · шат шилжүүлэх · super татгалзал
+ *   §2  нэмэх — шинэ · байгаа · «бүх багц» (no-op) · олон шат (2026-11-30: шилжүүлэхгүй, нэмнэ) · super татгалзал
+ *   §2b нэг аккаунт олон шатанд — эрхийн төрөл · хуучин шатгүй `__flow__:<нэр>` мөрийн уншилт ба шилжилт
  *   §3  нэг системд олон үүрэг · §4 хуваалцсан `chanarReview`
  *   §5  энгийн эрх (`capDirectOp`) · super-ийн хязгаарлалт · өнчин эрх
  *   §6  хэрэглэгчийн карт — үүрэг/харагдац · «Төрлөөр тохируулах» · устгах · сэргээх
@@ -109,6 +110,16 @@ function rowGone(sys, u, tag) {
   ok(!SYS[sys].list().some((a) => a.user === u), `${tag} ${sys} ${u}: локал мөр хасагдах ёстой`);
   eq(fake.find(SYS[sys].prefix + u), [], `${tag} ${sys} ${u}: ArcGIS мөр хасагдах ёстой`);
 }
+/**
+ * Аккаунтын БҮХ урсгалын ArcGIS мөр (2026-11-30: нэг аккаунт олон шатанд) — хуучин шатгүй `__flow__:<нэр>` ба
+ * шинэ `__flow__:<нэр>#<шат>` хоёуланг.
+ */
+const flowRowsOf = (u) => {
+  const p = `__flow__:${u.toLowerCase()}`;
+  return fake.rows.filter((r) => { const k = r.username.toLowerCase(); return k === p || k.startsWith(`${p}#`); });
+};
+/** (аккаунт, шат)-ын ArcGIS урсгалын мөрийн `views` JSON (`__flow__:<нэр>#<шат>`) */
+const flowJson = (u, st) => fake.json('__flow__:', `${u}#${st}`);
 /** Эрх — `capsOf` (туг) ба ArcGIS `__cap__:` мөр */
 function capIs(u, cap, on, tag) {
   eq(CAPS.capsOf(u).includes(cap), on, `${tag} ${u}: эрх ${cap} ${on ? 'байх' : 'хасагдах'} ёстой`);
@@ -228,14 +239,16 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   const px = PKG_GROUPS[2];
   const rest = PKG_GROUPS.filter((x) => x !== px);
   const fIs = (u, stage, want, t) => {
-    const local = FL.listAssigns().find((a) => a.user === u);
-    const remote = fake.json('__flow__:', u);
+    const local = FL.listAssigns().find((a) => a.user === u && a.stage === stage);
+    const remote = flowJson(u, stage);
     if (want === null) {
-      eq(local, undefined, `${t} ${u}: локал томилгоо алга`);
-      eq(remote, undefined, `${t} ${u}: ArcGIS томилгоо алга`);
+      eq(FL.listAssigns().filter((a) => a.user === u), [], `${t} ${u}: локал томилгоо алга`);
+      eq(flowRowsOf(u), [], `${t} ${u}: ArcGIS томилгоо алга`);
       eq(FL.stageOfUser(u), null, `${t}: шатгүй`);
       return;
     }
+    eq(FL.stagesOfUser(u), [stage], `${t}: ганц шат`);
+    eq(flowRowsOf(u).map((r) => r.username), [`__flow__:${u}#${stage}`], `${t}: ArcGIS-т зөвхөн шаттай түлхүүр`);
     eq(local?.stage, stage, `${t}: локал шат`);
     eq(remote?.stage, stage, `${t}: ArcGIS шат`);
     eq(sorted(local.bagts), sorted(want), `${t}: локал багц`);
@@ -288,25 +301,73 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await run(OPS.setRoleAllOp('huvaari', ua, 'approver'));
   eq(OPS.scopedCellOp('huvaari', ua, 'approver', p3, true), null, `${tag}: «бүх багц»-тай → null`);
   grantIs('huvaari', ua, 'approver', '*', tag);
-  /* урсгал: өөр шатанд байгаа → шилжүүлэх асуулт, хуучин багц ба «Зөвхөн харна» арилна */
+  /* урсгал (2026-11-30: нэг аккаунт ОЛОН шатанд): өөр шатанд нэмэхэд асуулгагүй НЭМЭГДЭНЭ — хуучин шатны багц ба «Зөвхөн харна» ХЭВЭЭР */
+  const guits = (u) => { const a = P.resolveAccess(u); return !!a && (a.views === 'all' || a.views.includes('guitsetgel')); };
   const uf = mkUser();
   await run(OPS.flowCellOp(uf, 'engineer', p1, true));
   await run(OPS.flowCellOp(uf, 'engineer', p2, true));
   r = await run(OPS.flowViewOnlyOp(uf, true));
-  ok(r.ok && FL.isViewOnly(uf) && fake.json('__flow__:', uf).viewOnly === true, `${tag}: «Зөвхөн харна» ArcGIS-т`);
+  ok(r.ok && FL.isViewOnly(uf) && flowJson(uf, 'engineer').viewOnly === true, `${tag}: «Зөвхөн харна» ArcGIS-т`);
   r = await run(OPS.flowCellOp(uf, 'manager', p3, true));
-  ok(r.ok && r.confirms.length === 1 && /шилжүүлэх/.test(r.confirms[0]), `${tag}: шат шилжүүлэх асуулт`);
+  ok(r.ok && r.confirms.length === 0, `${tag}: өөр шат нэмэх — шилжүүлэх асуултгүй (${r.confirms})`);
   await both((w) => {
-    eq(FL.stageOfUser(uf), 'manager', `${tag} ${w}: шинэ шат`);
-    eq(FL.bagtsFor(uf, 'manager'), [p3], `${tag} ${w}: зөвхөн шинэ багц`);
-    eq(FL.bagtsFor(uf, 'engineer'), [], `${tag} ${w}: хуучин шатны багц арилна`);
-    eq(FL.isViewOnly(uf), false, `${tag} ${w}: «Зөвхөн харна» арилна`);
+    eq(FL.stagesOfUser(uf), ['engineer', 'manager'], `${tag} ${w}: хоёр шат`);
+    eq(FL.stageOfUser(uf), 'engineer', `${tag} ${w}: эхний шат (STAGE_ORDER)`);
+    eq(FL.bagtsFor(uf, 'manager'), [p3], `${tag} ${w}: шинэ шатны багц`);
+    eq(sorted(FL.bagtsFor(uf, 'engineer')), sorted([p1, p2]), `${tag} ${w}: хуучин шатны багц хэвээр`);
+    eq(FL.isViewOnly(uf, 'engineer'), true, `${tag} ${w}: хуучин шатны «Зөвхөн харна» хэвээр`);
+    eq(FL.isViewOnly(uf, 'manager'), false, `${tag} ${w}: шинэ шат шийдвэрлэнэ`);
+    eq(FL.isViewOnly(uf), false, `${tag} ${w}: нэг шат шийдвэрлэдэг тул бүхэлдээ «Зөвхөн харна» биш`);
+    /* ArcGIS: (аккаунт, шат) бүр тусдаа мөр, хуучин шатгүй мөр алга */
+    eq(sorted(flowRowsOf(uf).map((x) => x.username)), [`__flow__:${uf}#engineer`, `__flow__:${uf}#manager`], `${tag} ${w}: ArcGIS-т хоёр мөр`);
+    eq(sorted(flowJson(uf, 'engineer').bagts), sorted([p1, p2]), `${tag} ${w}: ArcGIS инженерийн багц`);
+    eq(flowJson(uf, 'engineer').viewOnly, true, `${tag} ${w}: ArcGIS инженерийн «Зөвхөн харна»`);
+    eq(flowJson(uf, 'manager'), { stage: 'manager', bagts: [p3] }, `${tag} ${w}: ArcGIS менежерийн мөр («Зөвхөн харна»-гүй)`);
+    ok(guits(uf), `${tag} ${w}: «Гүйцэтгэл» нээлттэй`);
   });
-  /* «Цуцлах» → шилжихгүй */
+  /* «Цуцлах» → нэг шатнаас хасахгүй, ArcGIS хөндөхгүй */
+  let e0 = fake.edits;
+  setConfirmAnswer(false);
+  r = await run(OPS.flowDropOp(uf, 'manager'));
+  setConfirmAnswer(true);
+  ok(!r.ok && r.confirms.length === 1 && fake.edits === e0, `${tag}: цуцалбал бичихгүй`);
+  eq(FL.stagesOfUser(uf), ['engineer', 'manager'], `${tag}: цуцалбал шатууд хэвээр`);
+  /* гурав дахь шат — асуулт огт гарахгүй («Цуцлах» хариу нөлөөлөхгүй) */
   setConfirmAnswer(false);
   r = await run(OPS.flowCellOp(uf, 'director', p1, true));
   setConfirmAnswer(true);
-  ok(!r.ok && FL.stageOfUser(uf) === 'manager', `${tag}: цуцалбал шат хэвээр`);
+  ok(r.ok && r.confirms.length === 0, `${tag}: гурав дахь шат асуулгагүй нэмэгдэнэ («${r.err}»)`);
+  eq(FL.stagesOfUser(uf), ['engineer', 'manager', 'director'], `${tag}: гурван шат`);
+  /* нэг шатнаас хасах — бусад шат, «Зөвхөн харна», «Гүйцэтгэл» хэвээр */
+  r = await run(OPS.flowDropOp(uf, 'manager'));
+  ok(r.ok && r.confirms.length === 1 && /Бусад шат/.test(r.confirms[0]), `${tag}: нэг шатнаас хасах асуулт («${r.confirms}»)`);
+  await both((w) => {
+    eq(FL.stagesOfUser(uf), ['engineer', 'director'], `${tag} ${w}: зөвхөн менежер хасагдав`);
+    eq(flowJson(uf, 'manager'), undefined, `${tag} ${w}: ArcGIS менежерийн мөр устав`);
+    eq(flowJson(uf, 'director')?.bagts, [p1], `${tag} ${w}: ArcGIS захирлын мөр хэвээр`);
+    eq(FL.isViewOnly(uf, 'engineer'), true, `${tag} ${w}: инженерийн «Зөвхөн харна» хэвээр`);
+    ok(guits(uf), `${tag} ${w}: «Гүйцэтгэл» хэвээр (бусад шат үлдсэн)`);
+  });
+  /* «Зөвхөн харна» шат бүрээр — нөгөө шат хөндөгдөхгүй */
+  r = await run(OPS.flowViewOnlyOp(uf, true, 'director'));
+  ok(r.ok, `${tag}: захирлын шатанд «Зөвхөн харна» («${r.err}»)`);
+  eq(FL.isViewOnly(uf), true, `${tag}: бүх шат тугтай → бүхэлдээ «Зөвхөн харна»`);
+  r = await run(OPS.flowViewOnlyOp(uf, false, 'engineer'));
+  ok(r.ok, `${tag}: инженерийн «Зөвхөн харна» унтраах («${r.err}»)`);
+  await both((w) => {
+    eq(FL.isViewOnly(uf, 'engineer'), false, `${tag} ${w}: инженер шийдвэрлэнэ`);
+    eq(FL.isViewOnly(uf, 'director'), true, `${tag} ${w}: захирлын туг хэвээр`);
+    eq(flowJson(uf, 'engineer').viewOnly, undefined, `${tag} ${w}: ArcGIS инженерийн туг арилав`);
+    eq(flowJson(uf, 'director').viewOnly, true, `${tag} ${w}: ArcGIS захирлын туг хэвээр`);
+  });
+  /* бүх шатнаас хасах (`stage`-гүй) — сүүлийнх тул эрх буцаах асуулт, ArcGIS-т мөр үлдэхгүй */
+  r = await run(OPS.flowDropOp(uf));
+  ok(r.ok && r.confirms.length === 1 && /буцаагдана/.test(r.confirms[0]), `${tag}: бүх шатнаас хасах («${r.confirms}»)`);
+  await both((w) => {
+    eq(FL.stagesOfUser(uf), [], `${tag} ${w}: шатгүй`);
+    eq(flowRowsOf(uf), [], `${tag} ${w}: ArcGIS урсгалын мөр алга`);
+    ok(!guits(uf), `${tag} ${w}: «Гүйцэтгэл» хаагдав`);
+  });
   /* урсгал: «бүх багц»-тай шатанд нэмэх → null */
   const ufa = mkUser();
   await run(OPS.flowStageOp(ufa, 'director'));
@@ -320,7 +381,84 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     ok(!r.ok && /super/i.test(r.err), `${tag}: super-т хуваарилахгүй («${r.err}»)`);
   }
   ok(!CH.listChanarAssigns().some((a) => a.user === SUPER.toLowerCase()), `${tag}: super мөр үүсээгүй`);
-  console.log('✅ §2 нэмэх: шинэ (эрх+харагдац) · байгаа · «бүх багц» no-op · шат шилжүүлэх (асуулт, «Зөвхөн харна» арилна) · super татгалзал');
+  console.log('✅ §2 нэмэх: шинэ (эрх+харагдац) · байгаа · «бүх багц» no-op · олон шат (асуулгагүй, хуучин шат ба «Зөвхөн харна» хэвээр, шатаар хасах) · super татгалзал');
+}
+
+/* ══════════ §2b. НЭГ АККАУНТ ОЛОН ШАТАНД — эрхийн төрөл · хуучин шатгүй мөр (2026-11-30) ══════════
+ * Эрхийн төрөл = ЭХНИЙ шатных (`STAGE_ORDER`), харагдац = шатны загваруудын нэгдэл; нэг шатнаас хасахад автомат төрөл
+ * үлдсэн эхний шатных болно. Хуучин `__flow__:<нэр>` мөр тэр шат гэж уншигдаж, дараагийн бичилтээр `#<шат>` мөр болж устана. */
+{
+  const tag = '§2b';
+  const WHO = await import('@/lib/who.ts');
+  const [p1, p2, p3] = PKG_GROUPS;
+  WHO.setCurrentUser(SUPER);
+  const SR = SV.STAGE_ROLE;
+  /* (а) урсгалын төрөлтэй (менежер) аккаунт — менежер шат → инженер шат нэмэх → төрөл инженерийнх, харагдац нэгдэл */
+  const M = mkUser();
+  let res = await RTA.applyType(M, SR.manager); await settle();
+  ok(res.ok, `${tag}: M төрөл (${res.errors})`);
+  let r = await run(OPS.flowCellOp(M, 'manager', p1, true));
+  ok(r.ok, `${tag}: M менежер («${r.err}»)`);
+  eq(P.roleOf(M), SR.manager, `${tag}: ганц шат — төрөл тэр шатных`);
+  r = await run(OPS.flowCellOp(M, 'engineer', p2, true));
+  ok(r.ok && r.confirms.length === 0, `${tag}: M инженер нэмэх асуулгагүй («${r.err}»)`);
+  const tplViews = (role) => { const v = RT.roleAccess(role).views; return v === 'all' ? [] : v; };
+  await both((w) => {
+    eq(FL.stagesOfUser(M), ['engineer', 'manager'], `${tag} ${w}: хоёр шат`);
+    eq(P.roleOf(M), SR.engineer, `${tag} ${w}: төрөл = эхний (инженер) шатных`);
+    const v = P.resolveAccess(M).views;
+    for (const x of [...tplViews(SR.engineer), ...tplViews(SR.manager), 'guitsetgel']) {
+      ok(v === 'all' || v.includes(x), `${tag} ${w}: шатны загваруудын нэгдэлд «${x}»`);
+    }
+    eq(sorted(flowRowsOf(M).map((x) => x.username)), [`__flow__:${M}#engineer`, `__flow__:${M}#manager`], `${tag} ${w}: ArcGIS-т хоёр мөр`);
+  });
+  /* инженер шатнаас хасах — менежер үлдэнэ, автомат төрөл менежерийнх болно, «Гүйцэтгэл» хэвээр */
+  r = await run(OPS.flowCellOp(M, 'engineer', p2, false));
+  ok(r.ok && r.confirms.length === 1 && /Бусад шат/.test(r.confirms[0]), `${tag}: инженерээс хасах («${r.confirms}»)`);
+  await both((w) => {
+    eq(FL.stagesOfUser(M), ['manager'], `${tag} ${w}: менежер үлдэв`);
+    eq(FL.bagtsFor(M, 'manager'), [p1], `${tag} ${w}: менежерийн багц хэвээр`);
+    eq(P.roleOf(M), SR.manager, `${tag} ${w}: автомат төрөл үлдсэн шатных`);
+    ok(P.resolveAccess(M).views.includes('guitsetgel'), `${tag} ${w}: «Гүйцэтгэл» хэвээр`);
+    eq(flowRowsOf(M).map((x) => x.username), [`__flow__:${M}#manager`], `${tag} ${w}: ArcGIS-т менежерийн мөр л`);
+  });
+
+  /* (б) хуучин шатгүй мөр → тэр шат; ӨӨР шат нэмэхэд (`setAssign`) хоёр шинэ мөр, хуучин мөр устана */
+  const L = mkUser();
+  fake.seed([{ username: `__flow__:${L}`, views: JSON.stringify({ stage: 'engineer', bagts: [p1] }) }]);
+  await roundTrip();
+  eq(FL.stagesOfUser(L), ['engineer'], `${tag}: хуучин мөр инженер шат гэж уншигдав`);
+  eq(FL.bagtsFor(L, 'engineer'), [p1], `${tag}: хуучин мөрийн багц`);
+  const sa = FL.setAssign(L, 'manager', [p2]);
+  ok(sa.ok, `${tag}: setAssign (${sa.error})`);
+  ok(await sa.sync, `${tag}: setAssign бичигдэв`);
+  await settle();
+  await both((w) => {
+    eq(fake.find(`__flow__:${L}`), [], `${tag} ${w}: хуучин шатгүй мөр устав`);
+    eq(sorted(flowRowsOf(L).map((x) => x.username)), [`__flow__:${L}#engineer`, `__flow__:${L}#manager`], `${tag} ${w}: ArcGIS-т хоёр шинэ мөр`);
+    eq(flowJson(L, 'engineer'), { stage: 'engineer', bagts: [p1] }, `${tag} ${w}: хуучин шат шинэ хэлбэрт алдагдалгүй`);
+    eq(flowJson(L, 'manager')?.bagts, [p2], `${tag} ${w}: шинэ шатны мөр`);
+    eq(FL.stagesOfUser(L), ['engineer', 'manager'], `${tag} ${w}: хоёр шат`);
+    eq(FL.bagtsFor(L, 'engineer'), [p1], `${tag} ${w}: инженерийн багц хэвээр`);
+  });
+
+  /* (в) хуучин ба шинэ мөр ИЖИЛ шатанд зэрэг — шинэ нь ялна; дараагийн бичилт хуучныг устгана */
+  const L2 = mkUser();
+  fake.seed([
+    { username: `__flow__:${L2}#engineer`, views: JSON.stringify({ stage: 'engineer', bagts: [p2] }) },
+    { username: `__flow__:${L2}`, views: JSON.stringify({ stage: 'engineer', bagts: [p1] }) },
+  ]);
+  await roundTrip();
+  eq(FL.stagesOfUser(L2), ['engineer'], `${tag}: давхар мөр — ганц шат`);
+  eq(FL.bagtsFor(L2, 'engineer'), [p2], `${tag}: шинэ хэлбэрийн мөр ялав`);
+  r = await run(OPS.flowCellOp(L2, 'engineer', p3, true));
+  ok(r.ok, `${tag}: L2 багц нэмэх («${r.err}»)`);
+  await both((w) => {
+    eq(fake.find(`__flow__:${L2}`), [], `${tag} ${w}: хуучин мөр устав`);
+    eq(sorted(flowJson(L2, 'engineer').bagts), sorted([p2, p3]), `${tag} ${w}: шинэ мөрөнд нэмэгдэв (хуучны багц нэгдээгүй)`);
+  });
+  WHO.setCurrentUser(null);
+  console.log('✅ §2b олон шат: төрөл эхний шатных · харагдац нэгдэл · шатаар хасахад төрөл дахин бодогдоно · хуучин мөр уншигдаж шинэ хэлбэрт шилжинэ');
 }
 
 /* ══════════ §3. НЭГ СИСТЕМД ОЛОН ҮҮРЭГ ══════════ */
@@ -452,9 +590,11 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await run(OPS.scopedCellOp('huvaari', u, 'author', p1, true));
   await run(OPS.scopedCellOp('butets', u, 'editor', BUTETS_PACKS[0].key, true));
   await run(OPS.capDirectOp(u, 'gazar', true));
-  const acl = () => fake.rows.filter((r) => r.username.startsWith('__') && r.username.endsWith(`:${u}`))
+  /* 2026-11-30: урсгалын мөр `__flow__:<нэр>#<шат>` — тэр хэлбэрийг ч тооцно */
+  const acl = () => fake.rows.filter((r) => r.username.startsWith('__') && (r.username.endsWith(`:${u}`) || r.username.includes(`:${u}#`)))
     .map((r) => `${r.username}=${r.views}`).sort();
   const aclBefore = acl();
+  ok(aclBefore.some((x) => x.startsWith(`__flow__:${u}#engineer=`)), `${tag}: урсгалын мөр acl()-д орсон`);
   const capsBefore = sorted(CAPS.capsOf(u));
   const stored = () => P.listUsers().find((x) => x.username.toLowerCase() === u).views;
   ok(stored().includes('guitsetgel'), `${tag}: урсгалын шат «Гүйцэтгэл»-ийг хадгалсан`);
@@ -631,7 +771,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     rowGone('huvaari', ghost, `${tag} ${w}`);
     rowGone('obyem', ghost, `${tag} ${w}`);
     eq(FL.stageOfUser(ghost), null, `${tag} ${w}: ghost урсгалгүй`);
-    eq(fake.find(`__flow__:${ghost}`), [], `${tag} ${w}: ghost урсгалын ArcGIS мөр алга`);
+    eq(flowRowsOf(ghost), [], `${tag} ${w}: ghost урсгалын ArcGIS мөр (хуучин ба шаттай) алга`);
     noGhostCaps(w);
   });
 
@@ -646,7 +786,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await both((w) => {
     rowGone('huvaari', S2, `${tag} ${w}`);
     rowGone('obyem', S2, `${tag} ${w}`);
-    eq(fake.find(`__flow__:${S2}`), [], `${tag} ${w}: super урсгалын мөр алга`);
+    eq(flowRowsOf(S2), [], `${tag} ${w}: super урсгалын мөр (хуучин ба шаттай) алга`);
     eq(sorted(CAPS.capsStored(S2)), sorted(directCaps), `${tag} ${w}: super-ийн хадгалагдсан __cap__ хэвээр`);
     eq(sorted(fake.json('__cap__:', S2)), sorted(directCaps), `${tag} ${w}: ArcGIS __cap__ хэвээр`);
     /* 2026-11-20: super — ЗӨВХӨН хадгалсан эрх (бүх эрх автоматаар биш) */
@@ -722,6 +862,8 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     { username: `__cap__:${byAdmin}`, views: JSON.stringify(['finEdit']), last_edited_user: SUPER },
     { username: `__cap__:${noEditor}`, views: JSON.stringify(['finEdit']) },
     { username: `__flow__:${flowU}`, views: JSON.stringify({ stage: 'chief', bagts: ['*'] }), last_edited_user: plain },
+    /* 2026-11-30: шинэ (шаттай) түлхүүр ч мөн адил */
+    { username: `__flow__:${flowU}#head`, views: JSON.stringify({ stage: 'head', bagts: ['*'] }), last_edited_user: plain },
     { username: '__type__:gazar', views: JSON.stringify({ on: ['view:gdash', 'view:finance'], home: 'gdash' }), last_edited_user: plain },
     { username: '__sys__:maintenance', views: JSON.stringify({ on: true, note: 'хуучин', by: 'old', at: 1 }), last_edited_user: plain },
   ]);
@@ -732,16 +874,16 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   ok(!CAPS.capsOf(byPlain).includes('finEdit'), `${tag}: админ биш хүний бичсэн нэмэлт эрх хэрэгсэгдэх ёстой`);
   ok(CAPS.capsOf(byAdmin).includes('finEdit'), `${tag}: админы бичсэн нэмэлт эрх хүчинтэй`);
   ok(CAPS.capsOf(noEditor).includes('finEdit'), `${tag}: бичсэн хүн тодорхойгүй — итгэнэ (урьдын дүрэм)`);
-  eq(FL.stageOfUser(flowU), null, `${tag}: админ биш хүний бичсэн урсгалын томилгоо хэрэгсэгдэх ёстой`);
+  eq(FL.stagesOfUser(flowU), [], `${tag}: админ биш хүний бичсэн урсгалын томилгоо (хуучин ба шаттай) хэрэгсэгдэх ёстой`);
   ok(!RT.roleAccess('gazar').views.includes('finance'), `${tag}: админ биш хүний бичсэн эрхийн төрөл хэрэгсэгдэх ёстой`);
   ok(P.hasAccess(tomb) && !P.listRemoved().includes(tomb), `${tag}: админ биш хүний бичсэн устгалын тэмдэг аккаунтыг устгах ёсгүй`);
   const bad = P.remoteMalformed().filter((m) => m.reason === 'untrusted').map((m) => m.key);
-  for (const k of [`__cap__:${byPlain}`, `__flow__:${flowU}`, '__type__:gazar', tomb]) ok(bad.includes(k), `${tag}: «${k}» итгэмжлэгдээгүй жагсаалтад`);
+  for (const k of [`__cap__:${byPlain}`, `__flow__:${flowU}`, `__flow__:${flowU}#head`, '__type__:gazar', tomb]) ok(bad.includes(k), `${tag}: «${k}» итгэмжлэгдээгүй жагсаалтад`);
   ok(!P.remoteMalformed().some((m) => m.key.startsWith('__sys__')), `${tag}: хуучин __sys__:maintenance мөр эвдэрсэн гэж тоологдов`);
   ok(!P.listUsers().some((u) => u.username.toLowerCase().startsWith('__sys__')), `${tag}: __sys__ мөр хий хэрэглэгч болов`);
   ok(!('closedFor' in P) && !('setSystemClosed' in P), `${tag}: «Систем түр хаах» хасагдсан`);
   /* цэвэрлэнэ — дараагийн хэсгүүдэд нөлөөлөхгүй */
-  fake.rows = fake.rows.filter((r) => ![`__cap__:${byPlain}`, `__cap__:${byAdmin}`, `__cap__:${noEditor}`, `__flow__:${flowU}`, '__type__:gazar', '__sys__:maintenance'].includes(r.username));
+  fake.rows = fake.rows.filter((r) => ![`__cap__:${byPlain}`, `__cap__:${byAdmin}`, `__cap__:${noEditor}`, `__flow__:${flowU}`, `__flow__:${flowU}#head`, '__type__:gazar', '__sys__:maintenance'].includes(r.username));
   fake.rows = fake.rows.filter((r) => r !== tRow);
   await roundTrip();
   console.log('✅ §11 зөвхөн админы бичсэн эрхийн мөр хүчинтэй (нэмэлт эрх · урсгал · төрөл · устгалын тэмдэг) · хуучин хаалтын мөр хэрэгсэхгүй');
@@ -766,7 +908,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   const adm2 = mkUser();
   const stage = STAGE_ORDER[0];
   const [p1, p2] = PKG_GROUPS;
-  const cleanup = [vGhost, `__cap__:${vCap}`, `__cap__:${vCapOk}`, `__cap__:${vCapAdm2}`, `__huvaari__:${vSc}`, `__flow__:${vFlow}`, adm2, vLock];
+  const cleanup = [vGhost, `__cap__:${vCap}`, `__cap__:${vCapOk}`, `__cap__:${vCapAdm2}`, `__huvaari__:${vSc}`, `__flow__:${vFlow}`, `__flow__:${vFlow}#${stage}`, adm2, vLock];
   const baseOids = new Set(fake.rows.map((r) => r.objectid));
   fake.seed([
     /* итгэмжлэгдсэн (үндсэн админы томилсон) хоёр дахь админ — харагдац нь хязгаартай */
@@ -780,6 +922,8 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     { username: `__cap__:${vCap}`, views: JSON.stringify(['finEdit', 'ipcApprove']), last_edited_user: plain },
     { username: `__huvaari__:${vSc}`, views: JSON.stringify({ grants: [{ role: 'approver', bagts: ['*'] }] }), last_edited_user: plain },
     { username: `__flow__:${vFlow}`, views: JSON.stringify({ stage, bagts: ['*'] }), last_edited_user: plain },
+    /* 2026-11-30: шаттай түлхүүрээр тарьсан мөр — админы `flowRead(нэр, шат)` нэгтгэлд орох ёсгүй */
+    { username: `__flow__:${vFlow}#${stage}`, views: JSON.stringify({ stage, bagts: ['*'] }), last_edited_user: plain },
     /* хүчинтэй мөрүүд — үндсэн админ ба хоёр дахь админы бичсэн */
     { username: `__cap__:${vCapOk}`, views: JSON.stringify(['finEdit']), last_edited_user: SUPER },
     { username: `__cap__:${vCapAdm2}`, views: JSON.stringify(['finEdit']), last_edited_user: adm2 },
@@ -845,8 +989,10 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
 
   /* урсгал: админ ижил шатанд нэг багц томилов — тарьсан «бүх багц» үлдэх ёсгүй */
   ok((await run(OPS.flowCellOp(vFlow, stage, p2, true))).ok, `${tag}: админ урсгалд томилно`);
-  eq(fake.json('__flow__:', vFlow), { stage, bagts: [p2] }, `${tag}: тарьсан урсгалын «бүх багц» админы нэрээр бичигдэх ёсгүй`);
-  eq(editorOf(`__flow__:${vFlow}`), [SUPER], `${tag}: урсгалын мөрийг админ бичсэн`);
+  eq(flowJson(vFlow, stage), { stage, bagts: [p2] }, `${tag}: тарьсан урсгалын «бүх багц» админы нэрээр бичигдэх ёсгүй`);
+  eq(editorOf(`__flow__:${vFlow}#${stage}`), [SUPER], `${tag}: урсгалын мөрийг админ бичсэн`);
+  /* тарьсан хуучин (шатгүй) мөр админы нэрээр «шилжүүлэгдэх» ёсгүй — итгэмжлэгдээгүй хэвээр */
+  ok(fake.find(`__flow__:${vFlow}`).every((x) => x.last_edited_user === plain), `${tag}: тарьсан хуучин мөр админы нэрээр бичигдсэнгүй`);
 
   await roundTrip();
   ok(P.roleOf(vUser) !== 'super' && P.roleOf(vGhost) !== 'super', `${tag} remote: тарьсан super хүчинтэй болоогүй`);
@@ -860,6 +1006,39 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   for (const r of fake.rows) delete r.last_edited_user;
   await roundTrip();
   console.log('✅ §11b тарьсан мөр админы хадгалалтаар хүчинтэй болохгүй (үүрэг/харагдац · нэмэлт эрх · хуваарилалт · урсгал) · super мөр мөр бүрээр · хүчинтэй мөр хэвээр нэгтгэгдэнэ');
+}
+
+/* ══════════ §11c. АДМИНЫ ШАТТАЙ УРСГАЛЫН МӨР — зөвхөн үндсэн админы бичсэн нь хүчинтэй (2026-11-30) ══════════
+ * `trustRules.targetOf` нь `__flow__:<нэр>#<шат>`-аас НЭРИЙГ гаргана: админы тухай мөрийг өөр админ (үндсэн бус) ч,
+ * энгийн хэрэглэгч ч бичсэн бол хэрэгсэнэ. Шатыг нэрэнд наасан түлхүүр «өөр хүн» болж итгэлийн дүрмийг тойрох ёсгүй. */
+{
+  const tag = '§11c';
+  const adm3 = mkUser();
+  const plain = mkUser();
+  const [p1] = PKG_GROUPS;
+  /* анхны (`taniltsah`) мөрийг үндсэн админы бичсэн super мөрөөр солино */
+  fake.rows = fake.rows.filter((r) => r.username !== adm3);
+  const keys = { byAdm: `__flow__:${adm3}#manager`, byPlain: `__flow__:${adm3}#director`, byRoot: `__flow__:${adm3}#engineer` };
+  fake.seed([
+    { username: adm3, role: 'super', views: JSON.stringify(['gdash']), last_edited_user: SUPER },
+    { username: keys.byAdm, views: JSON.stringify({ stage: 'manager', bagts: ['*'] }), last_edited_user: adm3 },
+    { username: keys.byPlain, views: JSON.stringify({ stage: 'director', bagts: ['*'] }), last_edited_user: plain },
+    { username: keys.byRoot, views: JSON.stringify({ stage: 'engineer', bagts: [p1] }), last_edited_user: SUPER },
+  ]);
+  await roundTrip();
+  eq(P.roleOf(adm3), 'super', `${tag}: үндсэн админы томилсон админ`);
+  eq(FL.stagesOfUser(adm3), ['engineer'], `${tag}: админы урсгалын мөрөөс зөвхөн үндсэн админы бичсэн нь хүчинтэй`);
+  eq(FL.bagtsFor(adm3, 'engineer'), [p1], `${tag}: хүчинтэй мөрийн багц`);
+  const bad = P.remoteMalformed().filter((m) => m.reason === 'untrusted').map((m) => m.key);
+  ok(bad.includes(keys.byAdm), `${tag}: админы тухай мөрийг үндсэн бус админ (өөрөө) бичсэн — итгэмжлэгдээгүй (${bad})`);
+  ok(bad.includes(keys.byPlain), `${tag}: админы тухай мөрийг энгийн хэрэглэгч бичсэн — итгэмжлэгдээгүй`);
+  ok(!bad.includes(keys.byRoot), `${tag}: үндсэн админы бичсэн мөр итгэмжлэгдсэн`);
+  /* цэвэрлэнэ */
+  fake.rows = fake.rows.filter((r) => r.username !== adm3 && !Object.values(keys).includes(r.username));
+  for (const r of fake.rows) delete r.last_edited_user;
+  await roundTrip();
+  eq(FL.stagesOfUser(adm3), [], `${tag}: цэвэрлэсний дараа урсгалгүй`);
+  console.log('✅ §11c админы шаттай урсгалын мөр: үндсэн бус админ ба энгийн хэрэглэгчийн бичсэн нь хэрэгсэгдэнэ, үндсэн админых хүчинтэй');
 }
 
 /* ══════════ §9b. ХҮСНЭГТИЙН SUPER-ИЙН МӨР — энгийн мөр (2026-10-21, аудит) ══════════
@@ -1051,14 +1230,14 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   OPS.setAclDrafts([]);
   r = await run(OPS.flowCellOp(N, 'engineer', p1, true));
   ok(r.ok, `${tag}: ноорог алга — урсгал бичигдэнэ («${r.err}»)`);
-  eq(fake.json('__flow__:', N)?.autoRole, undefined, `${tag}: урсгалын бус төрөл (taniltsah) — автомат төрөл БИШ`);
+  eq(flowJson(N, 'engineer')?.autoRole, undefined, `${tag}: урсгалын бус төрөл (taniltsah) — автомат төрөл БИШ`);
   /* (б) ил төрөл (injener) → инженер шат → хасах: төрөл ҮЛДЭНЭ */
   const X = mkUser();
   let res = await RTA.applyType(X, 'injener'); await settle();
   ok(res.ok, `${tag}: ил төрөл (${res.errors})`);
   r = await run(OPS.flowCellOp(X, 'engineer', p1, true));
   ok(r.ok, `${tag}: X томилох («${r.err}»)`);
-  eq(fake.json('__flow__:', X)?.autoRole, undefined, `${tag}: ил төрөлтэй — autoRole тугагүй`);
+  eq(flowJson(X, 'engineer')?.autoRole, undefined, `${tag}: ил төрөлтэй — autoRole тугагүй`);
   r = await run(OPS.flowCellOp(X, 'engineer', p1, false));
   ok(r.ok, `${tag}: X хасах («${r.err}»)`);
   await both((w) => eq(P.roleOf(X), 'injener', `${tag} ${w}: админы ил төрөл шатнаас хасахад хэвээр`));
@@ -1070,7 +1249,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   ok(r.ok, `${tag}: Z томилох («${r.err}»)`);
   await both((w) => {
     eq(P.roleOf(Z), 'injener', `${tag} ${w}: томилгоо төрлийг автоматаар солив`);
-    eq(fake.json('__flow__:', Z)?.autoRole, true, `${tag} ${w}: autoRole туг ArcGIS-т`);
+    eq(flowJson(Z, 'engineer')?.autoRole, true, `${tag} ${w}: autoRole туг ArcGIS-т`);
     eq(FL.listAssigns().find((a) => a.user === Z)?.autoRole, true, `${tag} ${w}: autoRole туг локалд`);
   });
   r = await run(OPS.flowCellOp(Z, 'engineer', p1, false));
@@ -1155,7 +1334,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   const w = FL.setAssign(Z, 'engineer', [p1]);
   ok(!w.ok && /Ерөнхий захирал/.test(w.error ?? ''), `${tag}: захиралыг урсгалд томилохгүй («${w.error}»)`);
   await settle();
-  ok(!FL.listAssigns().some((a) => a.user === Z) && fake.find('__flow__:' + Z).length === 0, `${tag}: локал/ArcGIS-т урсгалын мөр үүсээгүй`);
+  ok(!FL.listAssigns().some((a) => a.user === Z) && flowRowsOf(Z).length === 0, `${tag}: локал/ArcGIS-т урсгалын мөр үүсээгүй`);
   const Y = mkUser();
   let r = await run(OPS.flowCellOp(Y, 'engineer', p1, true));
   ok(r.ok, `${tag}: Y томилох («${r.err}»)`);
@@ -1201,10 +1380,13 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   const V = mkUser();
   r = await run(OPS.flowCellOp(V, 'engineer', p1, true));
   ok(r.ok, `${tag}: V томилох («${r.err}»)`);
-  const fr = fake.find('__flow__:' + V)[0];
-  fr.views = JSON.stringify({ ...JSON.parse(fr.views), stage: 'future_stage' });
+  /* 2026-11-30: шинэ build-ийн шат өөрийн `#<шат>` мөрөнд — хуучирсан клиентийн өөр шатны хасалт түүнийг хөндөхгүй */
+  fake.seed([{ username: `__flow__:${V}#future_stage`, views: JSON.stringify({ stage: 'future_stage', bagts: [p1] }) }]);
+  await roundTrip();
+  eq(FL.stagesOfUser(V), ['engineer'], `${tag}: танигдахгүй шат уншихад алгасагдана (fail-closed)`);
   await FL.removeAssign(V, 'engineer', false).sync; await settle();
-  eq(fake.json('__flow__:', V)?.stage, 'future_stage', `${tag}: шинэ шатны томилгоо хуучирсан клиентийн хасалтаар устсангүй`);
+  eq(flowJson(V, 'engineer'), undefined, `${tag}: хассан шатны мөр устав`);
+  eq(flowJson(V, 'future_stage')?.stage, 'future_stage', `${tag}: шинэ шатны томилгоо хуучирсан клиентийн хасалтаар устсангүй`);
   /* (г) UserAdmin: хадгалаагүй шинэ аккаунтыг «устгах» = ноорог хаях (tombstone бичихгүй) — эх код */
   const UA = (await import('node:fs')).readFileSync('src/components/UserAdmin.tsx', 'utf8');
   const fr2 = UA.slice(UA.indexOf('const flipRemove = (u: UserPerm) => {'), UA.indexOf('putDraft(u, { ...d, remove: !d.remove });'));

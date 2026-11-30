@@ -8,7 +8,7 @@
  *   · «Багц 3.1-ийг хэн хариуцаж байна?» — мөн адил.
  */
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { initRemote } from '@/lib/permissions';
 import { t as tr } from '@/lib/i18nCore';
 import { askConfirm } from '@/lib/confirm';
@@ -108,10 +108,10 @@ export function ErhOverview({
           {absent.map((u) => (
             <div key={`a-${u.user}`} className={s.aclErr} role="alert">
               {tr('«{0}»: Enterprise порталд бүртгэлгүй — нэвтэрч чадахгүй тул түүний хуваарилалт ажил гүйцэтгэхгүй (гацааны шалгуурт тоологдохгүй). Хуваарилалтыг нь өөр хүнд шилжүүлэх, эсвэл аккаунтыг устгана уу.', u.user)}
-              {u.flow && <> {tr('Урсгал: {0} · {1}.', STAGE_LABEL[u.flow.stage], bagtsText(u.flow.bagts))}</>}
+              {u.flows.map((f) => <Fragment key={f.stage}> {tr('Урсгал: {0} · {1}.', STAGE_LABEL[f.stage], bagtsText(f.bagts))}</Fragment>)}
               {' '}
               <button type="button" className={s.aclPkg} onClick={() => onOpenUser(u.user)}>{tr('Карт')}</button>
-              {u.flow && (
+              {u.flows.length > 0 && (
                 <>
                   {' '}
                   <button type="button" className={s.aclPkg} onClick={() => onGo('guits')}>{tr('Гүйцэтгэлийн урсгал')}</button>
@@ -237,13 +237,15 @@ export function ErhOverview({
                 <div className={s.aclErr} role="alert">{tr('Танигдаагүй багц: {0}', u.unknownBagts.join(', '))}</div>
               )}
 
-              {u.flow && (
+              {u.flows.length > 0 && (
                 <div className={s.aclRole}>
                   <div className={s.aclRoleHead}>{tr('Гүйцэтгэлийн урсгал')}</div>
-                  <div className={s.aclName}>
-                    {STAGE_LABEL[u.flow.stage]} · {bagtsText(u.flow.bagts)}
-                    {u.flow.viewOnly && <> · <em className={s.aclEmpty}>{tr('зөвхөн харна')}</em></>}
-                  </div>
+                  {u.flows.map((f) => (
+                    <div key={f.stage} className={s.aclName}>
+                      {STAGE_LABEL[f.stage]} · {bagtsText(f.bagts)}
+                      {f.viewOnly && <> · <em className={s.aclEmpty}>{tr('зөвхөн харна')}</em></>}
+                    </div>
+                  ))}
                 </div>
               )}
 

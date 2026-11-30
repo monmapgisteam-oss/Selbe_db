@@ -46,7 +46,7 @@ const empty = () => ({
   const src = { ...empty(), users: ['hen_ch'] };
   const u = userErh(src, 'hen_ch');
   assert.equal(u.any, false, 'эрхгүй хүн any:true гарав');
-  assert.equal(u.flow, null);
+  assert.deepEqual(u.flows, []);
   assert.deepEqual(u.huvaari, []);
   assert.deepEqual(u.caps, []);
 }
@@ -162,10 +162,45 @@ console.log('✅ урсгалын цоорхой — бүгд хоосон нь 
   const gap = p.issues.find((i) => i.key === 'flowGap');
   assert.ok(gap, 'зөвхөн харагчтай шат цоорхой гэж тоологдсонгүй');
   assert.equal(gap.args[1], String(STAGE_ORDER.length - 1));
-  assert.equal(userErh(src, 'v').flow.viewOnly, true);
-  assert.equal(userErh(src, 'a').flow.viewOnly, false);
+  assert.deepEqual(userErh(src, 'v').flows.map((f) => f.viewOnly), [true]);
+  assert.deepEqual(userErh(src, 'a').flows.map((f) => f.viewOnly), [false]);
 }
 console.log('✅ viewOnly — эзэн биш, хүний картад туг');
+
+/* ── 5b2. Олон шат — нэг аккаунт хэд хэдэн (бүх) шатанд (2026-11-30) ── */
+{
+  const src = {
+    ...empty(),
+    users: ['m', 'all7'],
+    /* дэлгүүрийн дараалал шатны дараалалтай таарахгүй — `STAGE_ORDER`-оор эрэмбэлэгдэнэ (нэрийн том/жижиг үсэг нэгдэнэ) */
+    flow: [
+      { user: 'm', stage: STAGE_ORDER[3], bagts: [G1, 'Багц 99 (хуучин)'], viewOnly: true },
+      { user: 'M', stage: STAGE_ORDER[1], bagts: ['*'] },
+      ...STAGE_ORDER.map((st) => ({ user: 'all7', stage: st, bagts: [G0] })),
+    ],
+  };
+  const u = userErh(src, 'm');
+  assert.deepEqual(u.flows, [
+    { stage: STAGE_ORDER[1], bagts: null, viewOnly: false },
+    { stage: STAGE_ORDER[3], bagts: [G1, 'Багц 99 (хуучин)'], viewOnly: true },
+  ], 'хоёр шат хоёулаа, `STAGE_ORDER`-оор, «*» → null');
+  assert.equal(u.any, true);
+  assert.deepEqual(u.unknownBagts, ['Багц 99 (хуучин)'], 'бүх шатны багц шалгагдана');
+  assert.deepEqual(userErh(src, 'all7').flows.map((f) => f.stage), STAGE_ORDER);
+  /* нэг хүн бүх шатны эзэн — цоорхойгүй */
+  const p = pkgErh(src, G0);
+  for (const st of STAGE_ORDER) assert.ok(p.flow[st].includes('all7'), st);
+  assert.ok(!p.issues.some((i) => i.key === 'flowGap'), 'бүх шатанд нэг хүн — цоорхой биш');
+  /* зөвхөн харагч шат — тэр шатанд л эзэн биш; бусад шатанд эзэн */
+  const q = pkgErh(src, G1);
+  const has = (st) => q.flow[st].some((x) => x.toLowerCase() === 'm');
+  assert.ok(has(STAGE_ORDER[1]), '«*» шатанд эзэн');
+  assert.ok(!has(STAGE_ORDER[3]), 'зөвхөн харагч шатанд эзэн биш');
+  assert.ok(q.flowViewers[STAGE_ORDER[3]].includes('m'), 'зөвхөн харагч шатанд харагч');
+  /* төрлийн шат нь эхний шат бол зөрөө биш */
+  assert.deepEqual(typeStageGaps({ ...src, typeStage: { m: STAGE_ORDER[1] } }), []);
+}
+console.log('✅ олон шат — нэг аккаунт хэд хэдэн шатанд, шат бүр тусдаа');
 
 /* ── 5c. Хатуу super — «эрх олгоогүй» БИШ (2026-09-24) ── */
 {

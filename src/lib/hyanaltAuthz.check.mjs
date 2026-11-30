@@ -92,12 +92,27 @@ ok('`u`-гүй лог (R5): доод шатуудын дэлгэцийн нэр�
   ok('authz: «Ерөнхий захирал» шийдвэр гаргахгүй (томилгоотой байсан ч) — 2026-10-23', () => {
     const az = S.slice(S.indexOf('function authz('), S.indexOf('const SAME_ROUND_MSG'));
     assert.ok(az.includes("if (roleOf(u) === 'zahiral') return tr("), 'authz-д захиралын хориг алга');
-    assert.ok(az.indexOf("roleOf(u) === 'zahiral'") < az.indexOf('stageOfUser(u) !== stage'), 'хориг томилгооны шалгалтаас ӨМНӨ байх ёстой');
+    const zi = az.indexOf("roleOf(u) === 'zahiral'");
+    const si = az.indexOf('if (!stagesOfUser(u).includes(stage)) {');
+    assert.ok(si > 0, 'authz: олон шатны томилгооны шалгалт (stagesOfUser) алга');
+    assert.ok(zi > 0 && zi < si, 'хориг томилгооны шалгалтаас ӨМНӨ байх ёстой');
   });
-  ok('countReviewPending: захирал 0 · 2026-11-20: super-т ч томилсон багц л', () => {
-    const fn = S.slice(S.indexOf('export async function countReviewPending('), S.indexOf('const blocked = await selfBlocks(ws, me, stage);'));
+  ok('authz: 2026-11-30 — нэг аккаунт олон шатанд: «Зөвхөн харна» ТЭР шатных, шат нь өөрийн шатуудын нэг', () => {
+    const az = S.slice(S.indexOf('function authz('), S.indexOf('const SAME_ROUND_MSG'));
+    const vi = az.indexOf('if (isViewOnly(u, stage)) return tr(');
+    assert.ok(vi > 0, 'authz: харагчийн туг шатаар шалгагдаагүй — нэг шатны туг бусад шатны шийдвэрийг хаана / нээнэ');
+    assert.ok(vi < az.indexOf("roleOf(u) === 'zahiral'"), 'authz: харагчийн шалгалт захиралын хоригоос ӨМНӨ (урьдын дараалал)');
+    assert.ok(!az.includes('stageOfUser(u) !== stage'), 'authz: нэг шатны хуучин шалгалт буцаж ирэв — 2 дахь шатанд шийдвэр гаргаж чадахгүй');
+    assert.ok(az.indexOf('const sc = bagtsFor(u, stage);') > az.indexOf('if (!stagesOfUser(u).includes(stage)) {'), 'authz: багцын хүрээ ТЭР шатных, томилгооны шалгалтын дараа');
+    assert.ok(az.includes('return selfApprovalDeny(stage, u, hist, same, submitters);'), 'authz: өөрийгөө батлах дүрэм (нэг илгээлтийг хоёр шатанд) хэвээр байх ёстой');
+  });
+  ok('countReviewPending: захирал 0 · 2026-11-20: super-т ч томилсон багц л · 2026-11-30: шат бүрээр', () => {
+    const fn = S.slice(S.indexOf('export async function countReviewPending('), S.indexOf('const blocked = await selfBlocks(ws, me, st);'));
+    assert.ok(fn.length > 0 && fn.includes('const stages = stagesOfUser(me);'), 'countReviewPending: аккаунтын БҮХ шатыг тоолох ёстой');
     assert.ok(/if \(role === 'zahiral'\) return 0;/.test(fn), 'захиралыг батлагчаар тоолж байна');
-    assert.ok(fn.includes('const sc = bagtsFor(me, stage);') && !fn.includes("=== 'super'"), 'super-т хязгааргүй хүрээ буцаж ирэв');
+    assert.ok(fn.includes('.filter((st) => !isViewOnly(me, st))'), 'countReviewPending: харагч шатыг тоолж байна');
+    assert.ok(fn.includes('.map((st) => ({ st, sc: bagtsFor(me, st) }))') && !fn.includes("=== 'super'"), 'super-т хязгааргүй хүрээ буцаж ирэв');
+    assert.ok(fn.includes('w.owner === st') && fn.includes('scopeHas(sc, w.bagts)'), 'countReviewPending: шат бүр өөрийн багцаар шүүгдэх ёстой');
   });
   const SUB = (await import('node:fs')).readFileSync('src/lib/submission.ts', 'utf8').replace(/\r\n/g, '\n');
   ok('companyDeny · chiefDeny: «Ерөнхий захирал» илгээхгүй (томилгоотой байсан ч) — 2026-10-23', () => {

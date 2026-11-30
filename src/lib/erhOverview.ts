@@ -69,8 +69,8 @@ export type RoleLine = {
 /** Нэг хүний БҮРЭН эрхийн зураг */
 export type UserErh = {
   user: string;
-  /** Урсгалын шат (`null` = томилогдоогүй) ба багцууд; `viewOnly` = зөвхөн харна */
-  flow: { stage: Stage; bagts: string[] | null; viewOnly: boolean } | null;
+  /** Урсгалын шатууд (хоосон = томилогдоогүй) ба багцууд; `viewOnly` = зөвхөн харна. 2026-11-30: нэг аккаунт олон шатанд — `STAGE_ORDER`-оор */
+  flows: { stage: Stage; bagts: string[] | null; viewOnly: boolean }[];
   /** Хатуу super — бүх багц, бүх шат; хуваарилалт түүнд үйлчилдэггүй */
   superUser: boolean;
   codeSuper: boolean;
@@ -109,7 +109,8 @@ const unknownOf = (lists: (readonly string[] | null | undefined)[]): string[] =>
 /** Нэг хүний бүх эрхийг цуглуулна */
 export function userErh(src: ErhSource, user: string): UserErh {
   const k = norm(user);
-  const f = src.flow.find((x) => norm(x.user) === k);
+  const fs = src.flow.filter((x) => norm(x.user) === k)
+    .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
 
   const lines = (rows: ScopedRow[]): RoleLine[] => {
     const r = rows.find((x) => norm(x.user) === k);
@@ -133,13 +134,13 @@ export function userErh(src: ErhSource, user: string): UserErh {
     return [...(r.grants ?? []).map((g) => g.bagts), ...(Array.isArray(r.bagts) ? [r.bagts] : [])];
   };
   const unknownBagts = unknownOf([
-    f?.bagts,
+    ...fs.map((f) => f.bagts),
     ...rawGrants(src.huvaari), ...rawGrants(src.obyem), ...rawGrants(src.chanar), ...rawGrants(src.ajil ?? []), ...rawGrants(src.habea ?? []),
   ]);
 
   return {
     user,
-    flow: f ? { stage: f.stage, bagts: bagtsOf(f.bagts), viewOnly: f.viewOnly === true } : null,
+    flows: fs.map((f) => ({ stage: f.stage, bagts: bagtsOf(f.bagts), viewOnly: f.viewOnly === true })),
     superUser,
     codeSuper,
     huvaari,
@@ -150,7 +151,7 @@ export function userErh(src: ErhSource, user: string): UserErh {
     habea,
     caps,
     views,
-    any: superUser || !!f || huvaari.length > 0 || obyem.length > 0 || chanar.length > 0
+    any: superUser || fs.length > 0 || huvaari.length > 0 || obyem.length > 0 || chanar.length > 0
       || ajil.length > 0 || butets.length > 0 || habea.length > 0 || caps.length > 0,
     unknownBagts,
     hvType: src.hvType?.[k] ?? null,
@@ -162,19 +163,24 @@ export function userErh(src: ErhSource, user: string): UserErh {
  * ТӨРӨЛ ↔ УРСГАЛЫН ШАТ ЗӨРӨӨ — 2026-10-22 (аудит).
  */
 export type TypeStageGap = { user: string; want: Stage | null; have: Stage | null };
+/** Аккаунтын ЭХНИЙ шат (`STAGE_ORDER`) — зөрөөний «одоо байгаа» шат болгож харуулна (2026-11-30) */
+const firstStageOf = (src: ErhSource, key: string): Stage | null =>
+  STAGE_ORDER.find((st) => src.flow.some((x) => norm(x.user) === key && x.stage === st)) ?? null;
 export function typeStageGaps(src: ErhSource): TypeStageGap[] {
   const skip = new Set([...(src.gone ?? []), ...(src.absent ?? []), ...(src.supers ?? [])].map(norm));
   const out: TypeStageGap[] = [];
   for (const k of src.viewRoles ?? []) {
     const key = norm(k);
     if (skip.has(key)) continue;
-    const have = src.flow.find((x) => norm(x.user) === key)?.stage ?? null;
+    const have = firstStageOf(src, key);
     if (have) out.push({ user: src.users.find((u) => norm(u) === key) ?? key, want: null, have });
   }
   for (const [k, want] of Object.entries(src.typeStage ?? {})) {
     const key = norm(k);
     if (skip.has(key)) continue;
-    const have = src.flow.find((x) => norm(x.user) === key)?.stage ?? null;
+    /* Олон шаттай аккаунт: төрлийн шат нь аль нэг шат нь бол зөрөөгүй */
+    const holds = src.flow.some((x) => norm(x.user) === key && x.stage === want);
+    const have = holds ? want : firstStageOf(src, key);
     if (have !== want) out.push({ user: src.users.find((u) => norm(u) === key) ?? key, want, have });
   }
   return out.sort((a, b) => a.user.localeCompare(b.user));

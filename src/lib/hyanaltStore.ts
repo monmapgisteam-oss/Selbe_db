@@ -125,7 +125,7 @@ function meOf(passed: string | undefined): string {
   return (typeof window !== 'undefined' ? currentUser() ?? '' : passed ?? '').trim().toLowerCase();
 }
 import {
-  bagtsFor, flowAclReady, isViewOnly, stageOfUser,
+  bagtsFor, flowAclReady, isViewOnly, stagesOfUser,
 } from './guitsetgelAcl';
 import { appendHistory, type HistEntry } from './hyanaltHistory';
 import { encodeOkCells } from './hyanaltOkCells';
@@ -209,9 +209,10 @@ function authz(
   }
   if (by) return null;
   if (!u) return tr('Нэвтрээгүй байна — шийдвэр бүртгэгдэхгүй.');
-  if (isViewOnly(u)) return tr('Танд зөвхөн ХАРАХ эрх олгогдсон — шийдвэр гаргах боломжгүй.');
+  if (isViewOnly(u, stage)) return tr('Танд зөвхөн ХАРАХ эрх олгогдсон — шийдвэр гаргах боломжгүй.');
   if (roleOf(u) === 'zahiral') return tr('Ерөнхий захирал гүйцэтгэлийг зөвхөн ХАРНА — шийдвэр гаргах боломжгүй.');
-  if (stageOfUser(u) !== stage) {
+  /* 2026-11-30: аккаунт олон шатанд томилогдож болно — энэ шат нь тэдгээрийн нэг бол хангалттай */
+  if (!stagesOfUser(u).includes(stage)) {
     return tr('Та энэ шатны хянагчаар томилогдоогүй байна.');
   }
   const sc = bagtsFor(u, stage);
@@ -628,22 +629,29 @@ export async function countReviewPending(username: string | null | undefined): P
   try {
     const me = (username ?? '').trim().toLowerCase();
     if (!me || !flowAclReady()) return null;
-    const stage = stageOfUser(me);
-    if (!stage) return null;
-    if (isViewOnly(me)) return 0;
+    /* 2026-11-30: аккаунт олон шатанд байж болно — шийдвэрлэх шат бүрийн хүлээлтийг нэмнэ */
+    const stages = stagesOfUser(me);
+    if (!stages.length) return null;
     const role = roleOf(me);
     if (role === 'zahiral') return 0;
-    const sc = bagtsFor(me, stage);
-    if (Array.isArray(sc) && sc.length === 0) return 0;
+    const live = stages
+      .filter((st) => !isViewOnly(me, st))
+      .map((st) => ({ st, sc: bagtsFor(me, st) }))
+      .filter((x) => !(Array.isArray(x.sc) && x.sc.length === 0));
+    if (!live.length) return 0;
     let rows: Row[];
     if (loaded) rows = ROWS;
     else if (badgeRows && Date.now() - badgeRows.at < POLL_MS) rows = badgeRows.rows;
     else { rows = (await queryAll()).map(toRow); badgeRows = { at: Date.now(), rows }; }
     const { groupWorks } = await import('./hyanaltGroup');
-    const ws = groupWorks(rows).filter((w) => w.owner === stage && w.status !== STATUS.transferred
-      && scopeHas(sc, w.bagts));
-    const blocked = await selfBlocks(ws, me, stage);
-    return ws.filter((w) => !blocked.has(w.key)).length;
+    const all = groupWorks(rows);
+    let n = 0;
+    for (const { st, sc } of live) {
+      const ws = all.filter((w) => w.owner === st && w.status !== STATUS.transferred && scopeHas(sc, w.bagts));
+      const blocked = await selfBlocks(ws, me, st);
+      n += ws.filter((w) => !blocked.has(w.key)).length;
+    }
+    return n;
   } catch {
     return null;
   }

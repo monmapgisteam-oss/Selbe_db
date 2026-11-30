@@ -33,7 +33,11 @@ async function isZahiralNow(u: string): Promise<boolean> {
   }
 }
 
-/** Нэг томилгоо: нэг аккаунт, нэг шат, багцуудын жагсаалт */
+/**
+ * Нэг томилгоо: нэг аккаунт, нэг шат, багцуудын жагсаалт. 2026-11-30 (хэрэглэгч: «нэг аккаунтыг бүх шатанд тохируулах»):
+ * нэг аккаунт ОЛОН шатанд томилогдож болно — мөр бүр нэг (аккаунт, шат) хос, шат бүр өөрийн багц ба «Зөвхөн харна»-тай.
+ * «Өөрийн илгээснийг хянахгүй», «нэг илгээлтийг хоёр шатанд батлахгүй» дүрэм (`hyanaltStore.selfApprovalDeny`) хэвээр.
+ */
 export type Assign = {
   /** ArcGIS-ийн хэрэглэгчийн нэр (ЖИЖИГ үсгээр хадгална) */
   user: string;
@@ -69,7 +73,7 @@ function load(): Assign[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]') as unknown;
-    cache = Array.isArray(raw) ? raw.flatMap((a): Assign[] => {
+    cache = Array.isArray(raw) ? uniqRows(raw.flatMap((a): Assign[] => {
       if (!a || typeof a !== 'object') return [];
       const r = a as { user?: unknown; stage?: unknown; bagts?: unknown; viewOnly?: unknown; autoRole?: unknown };
       if (typeof r.user !== 'string' || !r.user.trim() || typeof r.stage !== 'string' || !STAGES.has(r.stage)) return [];
@@ -81,11 +85,38 @@ function load(): Assign[] {
         ...(r.viewOnly === true ? { viewOnly: true as const } : {}),
         ...(r.autoRole === true ? { autoRole: true as const } : {}),
       }];
-    }) : [];
+    })) : [];
   } catch {
     cache = [];
   }
   return cache;
+}
+
+/** (аккаунт, шат) хос давхардвал сүүлийнх үлдэнэ */
+function uniqRows(list: Assign[]): Assign[] {
+  const m = new Map<string, Assign>();
+  for (const a of list) m.set(`${a.user}#${a.stage}`, a);
+  return [...m.values()];
+}
+
+/** Аккаунтын тэр шатны мөр (байхгүй бол `null`) */
+const rowIn = (list: readonly Assign[], u: string, st: Stage): Assign | null =>
+  list.find((a) => a.user === u && a.stage === st) ?? null;
+
+/** Аккаунтын шатууд — `STAGE_ORDER`-ийн дарааллаар */
+const stagesIn = (list: readonly Assign[], u: string): Stage[] =>
+  STAGE_ORDER.filter((st) => list.some((a) => a.user === u && a.stage === st));
+
+/** Remote мөр → томилгоо (шат танигдахгүй бол `null`) */
+function toAssign(user: string, r: { stage: string; bagts: string[]; viewOnly?: boolean; autoRole?: boolean }): Assign | null {
+  if (!STAGES.has(r.stage)) return null;
+  return {
+    user,
+    stage: r.stage as Stage,
+    bagts: (Array.isArray(r.bagts) ? r.bagts : []).filter((b) => typeof b === 'string'),
+    ...(r.viewOnly === true ? { viewOnly: true as const } : {}),
+    ...(r.autoRole === true ? { autoRole: true as const } : {}),
+  };
 }
 
 function notify(): void {
@@ -110,30 +141,23 @@ const STAGES = new Set<string>(STAGE_ORDER);
 export function _syncRemoteAssigns(
   rows: { user: string; stage: string; bagts: string[]; viewOnly?: boolean; autoRole?: boolean }[],
 ): void {
-  const byUser = new Map<string, Assign>();
+  let out: Assign[] = [];
   for (const r of rows) {
-    if (!r.user || !STAGES.has(r.stage)) continue;
-    const user = r.user.trim().toLowerCase();
-    byUser.set(user, {
-      user,
-      stage: r.stage as Stage,
-      bagts: (Array.isArray(r.bagts) ? r.bagts : []).filter((b) => typeof b === 'string'),
-      ...(r.viewOnly === true ? { viewOnly: true as const } : {}),
-      ...(r.autoRole === true ? { autoRole: true as const } : {}),
-    });
+    if (!r.user) continue;
+    const a = toAssign(r.user.trim().toLowerCase(), r);
+    if (a) out.push(a);
   }
+  out = uniqRows(out);
   const keep = new Set<string>(failed);
   for (const u of chain.keys()) keep.add(u);
   for (const [u, t] of touched) if (_newerThanSnapshot(t)) keep.add(u);
   if (keep.size) {
-    const local = new Map(load().map((a) => [a.user, a] as const));
-    for (const u of keep) {
-      const loc = local.get(u);
-      if (loc) byUser.set(u, loc); else byUser.delete(u);
-    }
+    /* Бичилт явагдаж буй / унасан аккаунтын БҮХ шатны мөр локалаас */
+    const local = load();
+    out = [...out.filter((a) => !keep.has(a.user)), ...local.filter((a) => keep.has(a.user))];
   }
   remoteSynced = true;
-  save([...byUser.values()]);
+  save(out);
 }
 
 export const listAssigns = (): Assign[] => effective();
@@ -181,34 +205,47 @@ function enqueue<T>(u: string, fn: () => Promise<T>): Promise<T> {
 /**
  * Томилгоог remote руу бичих — унавал `false` (панел анхааруулга харуулна).
  */
-async function pushFlow(user: string, delta?: FlowDelta): Promise<boolean> {
+async function pushFlow(user: string, stage?: Stage, delta?: FlowDelta): Promise<boolean> {
   try {
     const m = await import('./permsRemote');
+    const write = (a: Assign) => m.flowUpsert(a.user, a.stage, a.bagts, a.viewOnly === true, a.autoRole === true);
+    /** Нэг шатны мөрийг локалын дагуу бичнэ / арилгана */
+    const syncStage = (st: Stage): Promise<boolean> => {
+      const a = rowIn(load(), user, st);
+      return a ? write(a) : m.flowRemove(user, st);
+    };
+    /* ХУУЧИН шатгүй мөр (`__flow__:<нэр>`, 2026-11-30-аас өмнөх) — энэ бичилтээр шинэ хэлбэрт шилжүүлж устгана */
+    const leg = await m.flowRead(user);
+    if (!leg) return false;
+    const legStage = leg.row && STAGES.has(leg.row.stage) ? leg.row.stage as Stage : null;
+    /* Танигдахгүй шаттай хуучин мөрийг (шинэ хувилбарын) шилжүүлж чадахгүй тул устгахгүй — бүрэн хасалтаас бусад үед */
+    const dropLegacy = (): Promise<boolean> => (leg.row && legStage ? m.flowRemove(user) : Promise.resolve(true));
+
+    if (!stage) {
+      for (const st of STAGE_ORDER) if (!(await syncStage(st))) return false;
+      const purge = !load().some((a) => a.user === user);
+      return await (purge && leg.row ? m.flowRemove(user) : dropLegacy());
+    }
+    /* Хуучин мөр ӨӨР шатных бол түүний локал мөрийг шинэ хэлбэрээр бичнэ — хуучныг устгахад алдагдахгүй */
+    if (legStage && legStage !== stage) {
+      const lr = rowIn(load(), user, legStage);
+      if (lr && !(await write(lr))) return false;
+    }
     if (delta && !failed.has(user)) {
-      const fresh = await m.flowRead(user);
+      const fresh = await m.flowRead(user, stage);
       if (!fresh) return false;
-      const fr = fresh.row && STAGES.has(fresh.row.stage)
-        ? {
-          user,
-          stage: fresh.row.stage as Stage,
-          bagts: fresh.row.bagts.filter((b) => typeof b === 'string'),
-          ...(fresh.row.viewOnly === true ? { viewOnly: true as const } : {}),
-          ...(fresh.row.autoRole === true ? { autoRole: true as const } : {}),
-        }
-        : null;
-      if (!delta.next && fresh.row && !fr) {
-        save(load().filter((x) => x.user !== user));
-        return true;
-      }
+      const src = fresh.row ?? (legStage === stage ? leg.row : null);
+      const fr = src ? toAssign(user, src) : null;
       const merged = mergeFlowDelta(delta.base, delta.next, fr);
       const cur = load();
+      const had = rowIn(cur, user, stage);
       /* Байрлалыг хадгална — нэгтгэсэн мөр жагсаалтын төгсгөл рүү үсрэхгүй */
       save(merged
-        ? (cur.some((x) => x.user === user) ? cur.map((x) => (x.user === user ? merged : x)) : [...cur, merged])
-        : cur.filter((x) => x.user !== user));
+        ? (had ? cur.map((x) => (x === had ? merged : x)) : [...cur, merged])
+        : cur.filter((x) => x !== had));
     }
-    const a = load().find((x) => x.user === user);
-    return a ? m.flowUpsert(a.user, a.stage, a.bagts, a.viewOnly === true, a.autoRole === true) : m.flowRemove(user);
+    if (!(await syncStage(stage))) return false;
+    return await dropLegacy();
   } catch {
     return false;
   }
@@ -220,11 +257,11 @@ type FlowDelta = { base: Assign | null; next: Assign | null };
 /**
  * УРСГАЛЫН ТОМИЛГООНЫ ӨӨРЧЛӨЛТИЙГ ШИНЭ МӨР ДЭЭР ДАВХАРЛАНА — цэвэр (2026-10-05).
  * `base` → `next` нь ЭНЭ админы ганц өөрчлөлт; `fresh` нь remote-оос дөнгөж уншсан мөр.
+ * 2026-11-30: мөр бүр нэг (аккаунт, шат) — гурвуулаа ИЖИЛ шатных тул доорх «өөр шат» салбарууд зөвхөн хуучин дуудлагад.
  *
  *   · Хасалт (`next === null`): `fresh` ӨӨР шатанд байвал (нөгөө админ дөнгөж шилжүүлсэн)
  *     түүнийг ХЭВЭЭР үлдээнэ — `removeAssign(u, stage)` зөвхөн ТЭР шатнаас хасдаг дүрэмтэй ижил.
- *   · Шат СОЛИГДСОН / шинэ томилгоо, эсвэл `fresh` өөр шатанд: `next`-ийг БҮТНЭЭР нь —
- *     «нэг аккаунт нэг шатанд» (шат солих нь хуучин багцыг САНААТАЙ арилгадаг).
+ *   · Шинэ томилгоо (`base === null`), эсвэл `fresh` өөр шатанд: `next`-ийг БҮТНЭЭР нь.
  *   · Ижил шатанд багц солих: `next − base` = нэмсэн, `base − next` = хассан → `fresh` дээр.
  *     «Бүх багц» байвал зөвхөн `[ALL_BAGTS]`. Үр дүн ХООСОН гарвал (`fresh`-д өөр багц
  *     үлдээгүй) `next`-ийн багц — хоосон мөр бичихгүй.
@@ -272,12 +309,12 @@ export function setAssign(
   if (roleReader?.(u) === 'zahiral') return { ok: false, error: ZAHIRAL_NO_FLOW() };
 
   const list = load();
-  const base = list.find((a) => a.user === u) ?? null;
-  const exists = list.some((a) => a.stage === stage && a.user === u);
-  const cleaned = list.filter((a) => !(a.user === u && a.stage !== stage));
-  const next = exists
-    ? cleaned.map((a) => (a.stage === stage && a.user === u ? { ...a, bagts } : a))
-    : [...cleaned, { user: u, stage, bagts }];
+  /* 2026-11-30: бусад шатны мөр ХЭВЭЭР — нэг аккаунт олон шатанд */
+  const base = rowIn(list, u, stage);
+  const prevAuto = list.some((a) => a.user === u && a.autoRole === true);
+  const next = base
+    ? list.map((a) => (a === base ? { ...a, bagts } : a))
+    : [...list, { user: u, stage, bagts }];
   save(next);
 
   /*
@@ -292,13 +329,13 @@ export function setAssign(
       return { ok: false, g: false };
     }
     if (!roleReader && (await isZahiralNow(u))) {
-      const rest = load().filter((a) => a.user !== u);
+      const rest = load().filter((a) => !(a.user === u && a.stage === stage));
       save(base ? [...rest, base] : rest);
       return { ok: false, g: false };
     }
-    let mine = next.find((a) => a.user === u) ?? null;
+    let mine = rowIn(next, u, stage);
     if (grant && mine) {
-      const auto = await autoRoleFor(u, stage, base);
+      const auto = await autoRoleFor(u, prevAuto);
       if ((mine.autoRole === true) !== auto) {
         const row: Assign = { ...mine };
         if (auto) row.autoRole = true; else delete row.autoRole;
@@ -306,7 +343,7 @@ export function setAssign(
         mine = row;
       }
     }
-    const ok = await pushFlow(u, { base, next: mine });
+    const ok = await pushFlow(u, stage, { base, next: mine });
     const g = grant ? await grantFlowAccess(u, stage) : true;
     return { ok, g };
   });
@@ -329,12 +366,12 @@ export function removeAssign(user: string, stage: Stage, revoke = true): { sync:
   const u = user.trim().toLowerCase();
   if (!u) return { sync: Promise.resolve(false) };
   const before = load();
-  const base = before.find((a) => a.user === u) ?? null;
+  const base = rowIn(before, u, stage);
   const after = before.filter((a) => !(a.stage === stage && a.user === u));
   save(after);
   const sync = enqueue(u, async () => {
     // Жагсаалтад байхгүй → flowRemove; хооронд нь дахин нэмэгдсэн бол upsert
-    const ok = await pushFlow(u, { base, next: after.find((a) => a.user === u) ?? null });
+    const ok = await pushFlow(u, stage, { base, next: rowIn(after, u, stage) });
     /*
      *    `enqueue` нь ЗӨВХӨН энэ хөтчийн дуудлагуудыг цувуулдаг. Гэтэл шатын
      *    өөрчлөлт АЛСААС ч ирдэг: өөр админ, эсвэл `permissions.initRemote`
@@ -350,11 +387,27 @@ export function removeAssign(user: string, stage: Stage, revoke = true): { sync:
      *    ДАХИН уншина. Хэрэглэгч ямар нэг шатанд байвал (өөр шат ч бай)
      *    түүний эрхийг нь тэр томилгоо хариуцна, энд буцааж авахгүй.
      */
-    const g = revoke && !stageOfUser(u) ? await revokeFlowAccess(u, stage, base?.autoRole === true).catch(() => false) : true;
+    const g = revoke && !stageOfUser(u) ? await revokeFlowAccess(u, stage, base?.autoRole === true).catch(() => false)
+      : revoke && base?.autoRole === true ? await regrantAfterDrop(u, stage) : true;
     markResult(u, ok && g);
     return ok && g;
   });
   return { sync };
+}
+
+/**
+ * Нэг шатнаас хасагдсан ч ӨӨР шатанд үлдсэн аккаунт (2026-11-30): АВТОМАТААР тавигдсан (`autoRole`) эрхийн төрөл нь хасагдсан
+ * шатных байсан бол үлдсэн эхний шатных болгоно (`grantFlowAccess` дахин бодно). Админы ил сонгосон төрөлд хүрэхгүй.
+ */
+async function regrantAfterDrop(user: string, stage: Stage): Promise<boolean> {
+  try {
+    const { roleOf } = await import('./permissions');
+    if (roleOf(user) !== STAGE_ROLE[stage]) return true;
+    const rest = stagesIn(load(), user);
+    return rest.length ? await grantFlowAccess(user, rest[0]) : true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -384,8 +437,8 @@ export function retryFlow(user: string, grant = true): { sync: Promise<boolean> 
   if (!u) return { sync: Promise.resolve(false) };
   const sync = enqueue(u, async () => {
     const ok = await pushFlow(u);
-    const a = load().find((x) => x.user === u);
-    const g = grant && a ? await grantFlowAccess(u, a.stage) : true;
+    const st = stagesIn(load(), u)[0];
+    const g = grant && st ? await grantFlowAccess(u, st) : true;
     markResult(u, ok && g);
     return ok && g;
   });
@@ -396,23 +449,28 @@ export function retryFlow(user: string, grant = true): { sync: Promise<boolean> 
  * ХӨНДЛӨНГИЙН ХЯНАЛТЫН тугийг асаах / унтраах (2026-09-09).
  */
 export function setViewOnly(
-  user: string, viewOnly: boolean,
+  user: string, viewOnly: boolean, stage?: Stage,
 ): { ok: boolean; error?: string; sync?: Promise<boolean> } {
   /* 2026-11-23 (засвар): админы шалгуур ОГТ байгаагүй — нэвтэрсэн хэн ч энэ функцийг шууд дуудаж чаддаг байв (`scopedAcl`-ийн ижил үйлдэл шалгадаг) */
   try { requireSuper(); requireRootForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
   const u = user.trim().toLowerCase();
   if (!u) return { ok: false, error: tr('Аккаунтын нэрээ бичнэ үү') };
   const list = load();
-  const cur = list.find((a) => a.user === u);
-  if (!cur) {
+  /* 2026-11-30: `stage` өгвөл тэр шатны мөр, өгөхгүй бол аккаунтын БҮХ шатны мөр */
+  const curs = list.filter((a) => a.user === u && (!stage || a.stage === stage));
+  if (!curs.length) {
     return { ok: false, error: tr('Эхлээд шатанд томилно уу — хөндлөнгийн хяналт нь томилгоон дээр тавигдана') };
   }
-  const nextRow: Assign = viewOnly
-    ? { ...cur, viewOnly: true }
-    : { user: cur.user, stage: cur.stage, bagts: cur.bagts, ...(cur.autoRole === true ? { autoRole: true as const } : {}) };
-  save(list.map((a) => (a.user === u ? nextRow : a)));
+  const pairs = curs.map((cur) => ({
+    cur,
+    nextRow: viewOnly
+      ? { ...cur, viewOnly: true as const }
+      : { user: cur.user, stage: cur.stage, bagts: cur.bagts, ...(cur.autoRole === true ? { autoRole: true as const } : {}) } as Assign,
+  }));
+  save(list.map((a) => pairs.find((p) => p.cur === a)?.nextRow ?? a));
   const sync = enqueue(u, async () => {
-    const ok = await pushFlow(u, { base: cur, next: nextRow });
+    let ok = true;
+    for (const p of pairs) ok = (await pushFlow(u, p.cur.stage, { base: p.cur, next: p.nextRow })) && ok;
     markResult(u, ok);
     return ok;
   });
@@ -442,32 +500,42 @@ async function isTombstoned(user: string): Promise<boolean> {
  * · аль хэдийн тэр шатны төрөлтэй: өмнөх мөр (ижил хүн) тугтай байсан бол `true` (өмнө нь автоматаар тавигдсан),
  *   эс бөгөөс `false` — админ төрлийг ӨМНӨ нь ил сонгосон.
  */
-async function autoRoleFor(user: string, stage: Stage, prev: Assign | null): Promise<boolean> {
+async function autoRoleFor(user: string, prevAuto: boolean): Promise<boolean> {
   try {
     if (roleForUser(user) === 'super') return false;
     const { roleOf } = await import('./permissions');
     const cur = roleOf(user);
     if (cur == null) return true;
     if (!FLOW_ROLES.has(cur)) return false;
-    if (cur !== STAGE_ROLE[stage]) return true;
-    return prev?.autoRole === true;
+    /* 2026-11-30: олон шаттай аккаунтын төрөл = эхний шатных (`grantFlowAccess`) */
+    const first = stagesIn(load(), user.trim().toLowerCase())[0];
+    if (!first || cur !== STAGE_ROLE[first]) return true;
+    return prevAuto;
   } catch {
     return false;
   }
 }
 
+/**
+ * Урсгалын эрхийг олгоно. 2026-11-30: аккаунт олон шатанд байж болох тул эрхийн төрөл = ЭХНИЙ шатных (`STAGE_ORDER`),
+ * харагдац = БҮХ шатны загварын нэгдэл. `stage` нь локалд мөр байхгүй үеийн нөөц.
+ */
 async function grantFlowAccess(user: string, stage: Stage): Promise<boolean> {
   try {
     if (await isTombstoned(user)) return false;
     if (roleForUser(user) === 'super') return true;
     const { resolveBaseAccess, roleOf, setUser } = await import('./permissions');
-    const role = STAGE_ROLE[stage];
+    const mineSt = stagesIn(load(), user.trim().toLowerCase());
+    const sts = mineSt.length ? mineSt : [stage];
+    const role = STAGE_ROLE[sts[0]];
     const curRole = roleOf(user);
     const cur = resolveBaseAccess(user);
     const pureFlow = curRole == null || FLOW_ROLES.has(curRole);
     const tpl = roleAccess(role);
+    const tplAll = sts.map((st) => roleAccess(STAGE_ROLE[st]).views);
     /* Урсгалын БУС төрөлтэй хүнд загвар НЭМЭХГҮЙ (урьдын дүрэм) — зөвхөн «Гүйцэтгэл» */
-    const tplViews: ViewKey[] | 'all' = pureFlow ? tpl.views : [];
+    const tplViews: ViewKey[] | 'all' = !pureFlow ? []
+      : tplAll.some((v) => v === 'all') ? 'all' : [...new Set(tplAll.flatMap((v) => (v === 'all' ? [] : v)))];
     const views: ViewKey[] | 'all' = tplViews === 'all' || cur?.views === 'all'
       ? 'all'
       : [...new Set<ViewKey>([...(cur?.views ?? []), ...tplViews, 'guitsetgel'])];
@@ -525,19 +593,29 @@ export function regrantFlowAccess(user: string): Promise<boolean> {
   return st ? grantFlowAccess(u, st) : Promise.resolve(true);
 }
 
-/** Аккаунт аль шатанд томилогдсон бэ (томилогдоогүй бол `null`) */
+/**
+ * Аккаунтын ЭХНИЙ шат (`STAGE_ORDER`-оор; томилогдоогүй бол `null`). 2026-11-30: олон шаттай аккаунтад бүх шатыг
+ * `stagesOfUser` өгнө — «томилогдсон уу» гэсэн шалгалтад энэ хангалттай.
+ */
 export function stageOfUser(user?: string | null): Stage | null {
-  if (!user) return null;
-  const a = effective().find((x) => x.user === user.trim().toLowerCase());
-  return a?.stage ?? null;
+  return stagesOfUser(user)[0] ?? null;
+}
+
+/** Аккаунтын БҮХ шат — `STAGE_ORDER`-ийн дарааллаар (2026-11-30) */
+export function stagesOfUser(user?: string | null): Stage[] {
+  if (!user) return [];
+  return stagesIn(effective(), user.trim().toLowerCase());
 }
 
 /**
  * ХӨНДЛӨНГИЙН ХЯНАЛТ уу — ХАРНА, ШИЙДВЭРЛЭХГҮЙ (2026-09-09).
+ * 2026-11-30: `stage` өгвөл тэр шатны мөрийн туг; өгөхгүй бол аккаунт АЛЬ Ч шатанд шийдвэрлэхгүй (бүх мөр нь тугтай) үед үнэн.
  */
-export function isViewOnly(user?: string | null): boolean {
+export function isViewOnly(user?: string | null, stage?: Stage | null): boolean {
   if (!user) return false;
-  return effective().find((x) => x.user === user.trim().toLowerCase())?.viewOnly === true;
+  const k = user.trim().toLowerCase();
+  const rows = effective().filter((x) => x.user === k && (!stage || x.stage === stage));
+  return rows.length > 0 && rows.every((x) => x.viewOnly === true);
 }
 
 /**
@@ -582,6 +660,8 @@ export type FlowStage = {
   /** Багцын хүрээ: `null` = хязгааргүй, `[]` = нэг ч багц */
   scope: string[] | null;
   viewAll?: boolean;
+  /** Олон шатанд томилогдсон аккаунтын шатууд — хуудсанд зөвхөн эдгээрийн хооронд сонгоно (2026-11-30) */
+  stages?: Stage[];
 };
 
 /**
@@ -607,14 +687,16 @@ export function resolveFlowStage(
   if (role === 'zahiral') {
     return { stage: picked ?? 'chief', canReview: false, canPick: false, scope: null, viewAll: true };
   }
-  const st = stageOfUser(user);
-  if (st) {
-    const viewOnly = isViewOnly(user);
+  /* 2026-11-30: олон шаттай бол сонгосон шат (өөрийнх бол), эс бөгөөс эхнийх */
+  const sts = stagesOfUser(user);
+  if (sts.length) {
+    const st = picked && sts.includes(picked) ? picked : sts[0];
     return {
       stage: st,
-      canReview: !viewOnly,
+      canReview: !isViewOnly(user, st),
       canPick: false,
       scope: bagtsFor(user, st),
+      ...(sts.length > 1 ? { stages: sts } : {}),
     };
   }
   const byRole = role ? ROLE_STAGE[role] ?? null : null;

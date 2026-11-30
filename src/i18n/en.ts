@@ -4156,7 +4156,6 @@ const en: Record<string, string> = {
   "хасах": "remove",
   "Хэрэглэгчийн карт — бүх эрх, хуваарилалт нэг дор": "User card — all rights and allocations in one place",
   "«{0}»-ийн энэ үүргийг БҮХ багцаас хасах уу? Өөр үүрэг түүн рүү заагаагүй бол харгалзах эрх нь мөн буцаагдана.": "Remove this role of “{0}” from ALL packages? The matching right is also revoked unless another role maps to it.",
-  "«{0}»-г {1} шатнаас {2} шат руу шилжүүлэх үү? Нэг аккаунт зөвхөн нэг шатанд байна — хуучин багцууд ба «Зөвхөн харна» тохиргоо арилж, шинэ шатанд «{3}» хүрээгээр томилогдоно.": "Move “{0}” from stage {1} to {2}? An account can be in only one stage — the old packages and the “View only” setting are cleared, and the new stage is assigned with scope “{3}”.",
   "Эхлээд хадгална уу — хуваарилалт хадгалагдсан аккаунтад л олгогдоно.": "Save first — allocations can only be given to saved accounts.",
   "Устгахаар тэмдэглэсэн — хуваарилалт засахгүй.": "Marked for deletion — allocations cannot be edited.",
   "Хадгалаагүй ноорогтой — урсгалын томилгоо энэ хүний эрхийн мөрийг бичдэг тул эхлээд «Хадгалах» эсвэл «Болих» дарна уу.": "Unsaved draft — the flow assignment writes this person's permission row, so press “Save” or “Cancel” first.",
@@ -4707,11 +4706,9 @@ const en: Record<string, string> = {
   "Үүрэг сонгох…": "Choose role…",
   "«{0}» нь {1} шатанд БҮХ багцад томилогдсон. «{2}»-оос хасвал бусад {3} багцын ил жагсаалт болно (шинэ багц нэмэгдэхэд автоматаар хамрахгүй). Үргэлжлүүлэх үү?": "“{0}” is assigned to ALL packages at the {1} stage. Removing it from “{2}” turns this into an explicit list of the other {3} packages (packages added later will not be covered automatically). Continue?",
   "Энэ багцын энэ шатанд шийдвэрлэх аккаунт алга — ажил энд гацна": "No deciding account for this package at this stage — work will get stuck here",
-  "{0} (одоо: {1} — шилжинэ)": "{0} (now: {1} — will move)",
   "{0} — {1} шатанд аккаунт нэмэх": "{0} — add an account to {1}",
   "Томилгоо ArcGIS дээрх хуваалцсан хүснэгтэд хадгалагдаж, нэвтрэхэд шууд үйлчилнэ. Томилохын хамт «Гүйцэтгэлийн хяналт» харагдац нээгдэж, хасахад буцаагдана. Шат ба багц нь ЭНЭ томилгооноос гарна — үүргээс биш.": "Assignments are stored in the shared ArcGIS table and apply at the next sign-in. Assigning opens the “Performance review” view; removing takes it back. Stage and packages come from THIS assignment — not from the role.",
   "бүх": "all",
-  "«Зөвхөн харна» ({0}) — асаавал гүйцэтгэлийг ХАРНА, батлах/буцаах товч идэвхгүй. Аккаунтын нэг тохиргоо: энд солиход «{1}»-ийн бүх багцад нэгэн адил үйлчилнэ.": "“View only” ({0}) — when on, the account SEES performance but approve/return buttons are disabled. One setting per account: changing it here applies to all of “{1}”'s packages.",
   "унтраалттай": "off",
   "◉ харна": "◉ view",
   "Энэ багцаас хасах («бүх багц» → бусад багцын жагсаалт болно)": "Remove from this package (“all packages” becomes a list of the other packages)",
@@ -4783,7 +4780,6 @@ const en: Record<string, string> = {
   "Огнооны өөрчлөлт алга": "No date changes",
   "«{0}» нэрээр устгагдсан аккаунтын засах эрх ({1}) үлдсэн байна. Эдгээрийг арилгаад нэмэх үү?": "Edit rights of a deleted account ({1}) remain under the name “{0}”. Remove them and add the account?",
   "«{0}» устгагдсан аккаунт — өөрчлөлт хадгалагдсангүй.": "“{0}” is a deleted account — the change was not saved.",
-  "Мөр = багц, багана = шат. «+»-ээр аккаунт нэмж, ✕-ээр хасна. Нэг аккаунт зөвхөн НЭГ шатанд байна — өөр шатанд нэмбэл шилжүүлэхийг асууна.": "Rows = packages, columns = stages. Add an account with “+”, remove it with ✕. An account belongs to only ONE stage — adding it to another stage asks to move it.",
   "Хадгалаагүй өөрчлөлт байна — хэл солиход алдагдана. Солих уу?": "You have unsaved changes — switching the language will discard them. Switch anyway?",
   "{0}: хадгалаагүй засвар байна. Гарвал алдагдана. Гарах уу?": "{0}: there are unsaved edits. They will be lost if you leave. Leave anyway?",
   "{0}: бичилт явж байна — одоо гарвал дундаа тасарч болзошгүй. Гарах уу?": "{0}: a write is in progress — leaving now may interrupt it midway. Leave anyway?",
@@ -7880,7 +7876,6 @@ const en: Record<string, string> = {
   "Албан үүрэгт байхгүй зүйлийг хассан: {0}": "Removed something the job role does not have: {0}",
   "Танигдахгүй эрх: {0}": "Unknown right: {0}",
   "Танигдахгүй багцын үүрэг: {0}": "Unknown package role: {0}",
-  "Нэг аккаунт зөвхөн нэг шат барина: {0}. Сүүлд нэмсэн шат л үлдэнэ.": "An account holds only one stage: {0}. Only the last added stage is kept.",
   "Ерөнхий захирал урсгалын шатанд томилогдохгүй — бүх багцыг зөвхөн харна.": "The CEO is not assigned to a workflow stage — views all packages only.",
   "{0}: гүйцэтгэгч компани томилогдоогүй — гүйцэтгэлийг хэн ч бөглөж илгээхгүй.": "{0}: no contractor company assigned — nobody fills in and submits execution.",
   "{0}: гүйцэтгэлийн урсгалын {1}-р шат ({2}) томилогдоогүй — илгээлт тэр шатанд зогсоно.": "{0}: execution workflow stage {1} ({2}) is not assigned — submissions stop at that stage.",
@@ -7976,7 +7971,6 @@ const en: Record<string, string> = {
   "Эрх сонгох…": "Pick a right…",
   "Шат сонгох…": "Pick a stage…",
   "Харагдац сонгох…": "Pick a view…",
-  "Нэг аккаунт зөвхөн нэг шат барина — өөр шат нэмбэл одоогийн шат солигдоно.": "One account holds only one stage — adding another stage replaces the current one.",
   "«{0}» — «Гүйцэтгэл»-ээс автоматаар нээлттэй.": "«{0}» — opened automatically by «Performance».",
   "Өөрчлөлт алга — хадгалах зүйлгүй.": "No changes — nothing to save.",
   "«{0}» аккаунтыг хасах уу? Нэвтрэлт нь хаагдаж, гүйцэтгэлийн урсгал, багцын хуваарилалт, эрх бүгд арилна. «Хэрэглэгчдийн эрх удирдах» хуудасны «Буцаах»-аар сэргээж болно (эрх буцахгүй).": "Remove account «{0}»? Sign-in is blocked and the performance flow, package assignments and rights are all cleared. It can be restored with «Restore» on the «Manage user rights» page (rights do not come back).",
@@ -8432,7 +8426,11 @@ const en: Record<string, string> = {
   "«Санхүүжилт»-ээс автоматаар нээлттэй — «Санхүүжилт» нь засах эрхээс ({0}); тухайн эрхийн хуудсаас эрхийг хасахад хаагдана": "Open automatically from «Finance» — «Finance» comes from an edit right ({0}); it closes when that right is removed on its rights page",
   "Энэ зураасны холбоо хуудсан дээр өөрчлөгдсөн байна (өөр хүн зассан) — юу ч нэмээгүй, холбоосыг дахин ачааллаа.": "This line's link has changed on the sheet (someone else edited it) — nothing was added; the links were reloaded.",
   "Хуучин багц хоорондын холбоо уншигдсангүй": "Legacy package links could not be read",
-  "{0} мөр УСТГАГДАНА (буцаах боломжгүй); үлдсэн мөрүүдийн жин хэвээр, нийлбэр нь 100% болж хуваагдана. Хадгалах уу?": "{0} rows will be DELETED (cannot be undone); the remaining rows keep their weights, rescaled to total 100%. Save?"
+  "{0} мөр УСТГАГДАНА (буцаах боломжгүй); үлдсэн мөрүүдийн жин хэвээр, нийлбэр нь 100% болж хуваагдана. Хадгалах уу?": "{0} rows will be DELETED (cannot be undone); the remaining rows keep their weights, rescaled to total 100%. Save?",
+  "«{0}»-г {1} шатнаас хасах уу? Бусад шатны томилгоо нь хэвээр үлдэнэ.": "Remove “{0}” from the {1} stage? Assignments at other stages stay as they are.",
+  "Мөр = багц, багана = шат. «+»-ээр аккаунт нэмж, ✕-ээр хасна. Нэг аккаунтыг хэд хэдэн шатанд (бүх шатанд ч) томилж болно — шат бүр өөрийн багц ба «Зөвхөн харна»-тай. Нэг илгээлтийг нэг хүн хоёр шатанд батлахгүй, өөрийн илгээснийг өөрөө хянахгүй.": "Rows = packages, columns = stages. Add an account with “+”, remove it with ✕. One account can be assigned to several stages (even all of them) — each stage has its own packages and “View only” setting. One person cannot approve the same submission at two stages or review their own submission.",
+  "«Зөвхөн харна» ({0}) — асаавал энэ шатанд гүйцэтгэлийг ХАРНА, батлах/буцаах товч идэвхгүй. Шатны нэг тохиргоо: энд солиход «{1}»-ийн {2} шатны бүх багцад нэгэн адил үйлчилнэ.": "“View only” ({0}) — when on, execution at this stage is VIEW-ONLY and the approve/return buttons are disabled. One setting per stage: changing it here applies to all of “{1}”’s packages at the {2} stage.",
+  "Нэг аккаунт хэд хэдэн шатанд томилогдож болно — өөр шат нэмбэл одоогийн шат хэвээр үлдэнэ.": "One account can be assigned to several stages — adding another stage keeps the current one."
 };
 
 export default en;

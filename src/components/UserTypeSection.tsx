@@ -15,7 +15,7 @@ import { roleForUser, tableSuperUsers } from '@/lib/services';
 import { currentUser } from '@/lib/who';
 import type { CapKey } from '@/lib/caps';
 import { allAclReady, liveErhSource } from '@/lib/aclOps';
-import { listAssigns, removeAssign, setAssign, setViewOnly, stageOfUser } from '@/lib/guitsetgelAcl';
+import { listAssigns, removeAssign, setAssign, setViewOnly, stagesOfUser } from '@/lib/guitsetgelAcl';
 import { userErh } from '@/lib/erhOverview';
 import { STAGE_LABEL } from '@/lib/hyanaltGroup';
 import { capLabelShort } from '@/modules/erhLabels';
@@ -45,7 +45,7 @@ export function superRemainText(user: string): string {
   const e = userErh(liveErhSource(), user);
   const parts: string[] = [];
   if (e.caps.length) parts.push(tr('засах эрх: {0}', (e.caps as CapKey[]).map(capLabelShort).join(', ')));
-  if (e.flow) parts.push(tr('гүйцэтгэлийн шат: {0}{1}', STAGE_LABEL[e.flow.stage], e.flow.viewOnly ? ` (${tr('зөвхөн харна')})` : ''));
+  for (const f of e.flows) parts.push(tr('гүйцэтгэлийн шат: {0}{1}', STAGE_LABEL[f.stage], f.viewOnly ? ` (${tr('зөвхөн харна')})` : ''));
   const panes = ([
     ['huvaari', e.huvaari.length], ['obyem', e.obyem.length], ['ajil', e.ajil.length],
     ['chanar', e.chanar.length], ['butets', e.butets.length], ['habea', e.habea.length],
@@ -101,29 +101,44 @@ export function UserTypeSection({
       : fromSuper
         ? superDemoteMsg(user, typeLabel(type))
         : tr('«{0}»-г «{1}» төрлөөр тохируулах уу? Харагдац нь загварынхаар солигдоно; засах эрх хөндөгдөхгүй.', user, typeLabel(type));
-    const flowSt = type === 'zahiral' ? stageOfUser(user) : null;
+    /* 2026-11-30: аккаунт олон шатанд байж болно — бүгдийг хасаж, алдаа гарвал бүгдийг сэргээнэ */
+    const flowSts = type === 'zahiral' ? stagesOfUser(user) : [];
+    const flowSt = flowSts.length > 0;
     const q2 = flowSt
-      ? q + '\n\n' + tr('Энэ хэрэглэгч гүйцэтгэлийн урсгалын «{0}» шатанд томилгоотой — Ерөнхий захирал бөглөж, батлахгүй тул томилгоо ХАСАГДАНА.', STAGE_LABEL[flowSt])
+      ? q + '\n\n' + tr('Энэ хэрэглэгч гүйцэтгэлийн урсгалын «{0}» шатанд томилгоотой — Ерөнхий захирал бөглөж, батлахгүй тул томилгоо ХАСАГДАНА.', flowSts.map((st) => STAGE_LABEL[st]).join(', '))
       : q;
     if (!(await askConfirm(q2, toSuper || fromSuper || flowSt ? { danger: true, ok: toSuper ? tr('Админ эрх олгох') : fromSuper ? tr('Админ эрх хасах') : tr('Тохируулах') } : { ok: tr('Тохируулах') }))) return;
     setBusy(true); setErr(''); setMsg('');
     try {
       const pre = applyTypePrecheck(user, type, { ignoreFlow: true });
       if (pre) { setErr(pre.errors.join('\n')); return; }
-      const old = flowSt ? listAssigns().find((a) => a.user === user.trim().toLowerCase()) ?? null : null;
-      if (flowSt && !(await removeAssign(user, flowSt, false).sync)) {
+      const old = flowSt ? listAssigns().filter((a) => a.user === user.trim().toLowerCase()) : [];
+      /** Хассан томилгоонуудыг буцаан сэргээнэ — бүгд амжилттай бол үнэн */
+      const restore = async (): Promise<boolean> => {
+        let all = true;
+        for (const o of old) {
+          if (stagesOfUser(user).includes(o.stage)) continue;
+          const back = setAssign(user, o.stage, o.bagts, false);
+          let ok = back.ok && !!(await (back.sync ?? Promise.resolve(false)));
+          if (ok && o.viewOnly) {
+            const vo = setViewOnly(user, true, o.stage);
+            ok = vo.ok && !!(await (vo.sync ?? Promise.resolve(false)));
+          }
+          all = ok && all;
+        }
+        return all;
+      };
+      let dropped = true;
+      for (const st of flowSts) dropped = (await removeAssign(user, st, false).sync) && dropped;
+      if (!dropped) {
+        await restore();
         setErr(tr('Урсгалын томилгоо хасагдсангүй (ArcGIS) — төрөл солигдсонгүй, дахин оролдоно уу.'));
         return;
       }
       const r = await applyType(user, type);
       if (r.ok) setMsg(tr('Тохируулагдлаа.'));
-      else if (flowSt && old) {
-        const back = setAssign(user, old.stage, old.bagts, false);
-        let restored = back.ok && !!(await (back.sync ?? Promise.resolve(false)));
-        if (restored && old.viewOnly) {
-          const vo = setViewOnly(user, true);
-          restored = vo.ok && !!(await (vo.sync ?? Promise.resolve(false)));
-        }
+      else if (flowSt && old.length) {
+        const restored = await restore();
         setErr([...r.errors, restored
           ? tr('Урсгалын томилгоо буцаан сэргээгдлээ.')
           : tr('Урсгалын томилгоо хасагдсан хэвээр — «Гүйцэтгэлийн урсгалын эрх»-ээс дахин томилно уу.')].join('\n'));

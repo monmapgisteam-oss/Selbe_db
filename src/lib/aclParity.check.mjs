@@ -669,8 +669,8 @@ console.log('✅ capText — 9 урсгалын хуудас · эрх бүр н
 
   CAPS._syncRemoteCaps([]);
 
-  /* ── Урсгал: шат шилжүүлэх асууна, багц ба viewOnly арилна ── */
-  const [S0, S1] = STAGE_ORDER;
+  /* ── Урсгал (2026-11-30: нэг аккаунт олон шатанд): өөр шатны нүд → ТЭР шатанд НЭМНЭ, асуухгүй; хуучин шатны багц ба viewOnly ХЭВЭЭР ── */
+  const [S0, S1, S2] = STAGE_ORDER;
   FL._syncRemoteAssigns([
     { user: K[2], stage: S0, bagts: [G0, G1], viewOnly: true },
     { user: K[3], stage: S0, bagts: [G0] },
@@ -678,15 +678,56 @@ console.log('✅ capText — 9 урсгалын хуудас · эрх бүр н
     { user: K[5], stage: S0, bagts: ['*'] },
   ]);
   const mv = OPS.flowCellOp(K[2], S1, G1, true);
-  assert.equal(mv.confirm?.length, 1, 'flowCellOp: өөр шат руу → асуух ёстой');
+  assert.ok(mv, 'flowCellOp: өөр шатны нүд → нэмэх op');
+  assert.equal(mv.confirm, undefined, 'flowCellOp: өөр шат руу НЭМЭХ — шилжүүлэх асуулт байх ёсгүй');
   const wm = mv.run();
-  const moved = FL.listAssigns().find((a) => a.user === K[2]);
-  assert.equal(moved.stage, S1);
-  assert.deepEqual(moved.bagts, [G1], 'flowCellOp: хуучин багцууд арилах ёстой');
-  assert.notEqual(moved.viewOnly, true, 'flowCellOp: «Зөвхөн харна» арилах ёстой');
-  assert.equal(OPS.flowCellOp(K[2], S0, '*', true).confirm?.length, 1, 'flowCellOp: «бүх багц» мөрөөр өөр шат руу → асуух ёстой');
+  const rowsOf = (u) => FL.listAssigns().filter((a) => a.user === u);
+  const kept = rowsOf(K[2]).find((a) => a.stage === S0);
+  const added = rowsOf(K[2]).find((a) => a.stage === S1);
+  assert.equal(rowsOf(K[2]).length, 2, 'flowCellOp: хоёр шатны мөр хоёулаа үлдэх ёстой');
+  assert.deepEqual(kept.bagts, [G0, G1], 'flowCellOp: хуучин шатны багцууд хөндөгдөх ёсгүй');
+  assert.equal(kept.viewOnly, true, 'flowCellOp: хуучин шатны «Зөвхөн харна» хөндөгдөх ёсгүй');
+  assert.deepEqual(added.bagts, [G1], 'flowCellOp: шинэ шат зөвхөн энэ багцаар');
+  assert.notEqual(added.viewOnly, true, 'flowCellOp: шинэ шатны мөр туггүй');
+  assert.deepEqual(FL.stagesOfUser(K[2]), [S0, S1]);
+  const allOther = OPS.flowCellOp(K[2], S2, '*', true);
+  assert.ok(allOther && allOther.confirm === undefined, 'flowCellOp: «бүх багц» мөрөөр өөр шатанд → асуулгагүй нэмэх');
   assert.equal(OPS.flowCellOp(K[2], S1, G1, true), null, 'flowCellOp: ижил шат, хамарсан багц → null');
+  assert.equal(OPS.flowCellOp(K[2], S0, G0, true), null, 'flowCellOp: хуучин шат ч хамарсан хэвээр → null');
   await settle(wm);
+
+  /* «Зөвхөн харна» — шат бүрд (S0 тугтай, S1 туггүй) */
+  assert.equal(OPS.flowViewOnlyOp(K[2], true, S0), null, 'flowViewOnlyOp(шат): аль хэдийн тугтай → null');
+  assert.ok(OPS.flowViewOnlyOp(K[2], true, S1), 'flowViewOnlyOp(шат): туггүй шатанд асаах op');
+  assert.equal(OPS.flowViewOnlyOp(K[2], false, S1), null, 'flowViewOnlyOp(шат): туггүй шатанд унтраах → null');
+  assert.ok(OPS.flowViewOnlyOp(K[2], true), 'flowViewOnlyOp(шатгүй): нэг мөр туггүй → бүгдэд асаах op');
+  assert.ok(OPS.flowViewOnlyOp(K[2], false), 'flowViewOnlyOp(шатгүй): нэг мөр тугтай → бүгдэд унтраах op');
+  assert.equal(OPS.flowViewOnlyOp(K[2], true, S2), null, 'flowViewOnlyOp: томилогдоогүй шат → null');
+
+  /* Нэг шатнаас хасах — бусад шат ҮЛДЭНЭ (урьдчилсан зураг ч тэгнэ) */
+  const d1 = OPS.flowDropOp(K[2], S1);
+  assert.equal(d1.confirm?.length, 1, 'flowDropOp(шат): асуух ёстой');
+  assert.deepEqual(d1.after({ flow: FL.listAssigns() }).flow.filter((a) => a.user === K[2]).map((a) => a.stage), [S0],
+    'flowDropOp(шат): урьдчилсан зурагт бусад шат үлдэх ёстой');
+  assert.equal(OPS.flowDropOp(K[2], S2), null, 'flowDropOp: томилогдоогүй шат → null');
+  const wd1 = d1.run();
+  assert.deepEqual(FL.stagesOfUser(K[2]), [S0], 'flowDropOp(шат): зөвхөн тэр шат хасагдана');
+  assert.deepEqual(FL.bagtsFor(K[2], S0), [G0, G1]);
+  await wd1.sync;
+  /* ШАТ НЭМЭХ (хуучин карт) — шилжүүлэхгүй, асуухгүй; аль хэдийн тэр шатанд → null */
+  assert.equal(OPS.flowStageOp(K[2], S0), null, 'flowStageOp: аль хэдийн тэр шатанд → null');
+  const st1 = OPS.flowStageOp(K[2], S1);
+  assert.ok(st1 && st1.confirm === undefined, 'flowStageOp: шат нэмэх — шилжүүлэх асуулт байх ёсгүй');
+  await settle(st1.run());
+  assert.deepEqual(FL.stagesOfUser(K[2]), [S0, S1], 'flowStageOp: хуучин шат хэвээр');
+  assert.equal(FL.bagtsFor(K[2], S1), null, 'flowStageOp: шинэ шат «бүх багц»-аар');
+  /* шатгүй хасах — БҮХ шатнаас */
+  const dAll = OPS.flowDropOp(K[2]);
+  assert.equal(dAll.confirm?.length, 1);
+  assert.equal(dAll.after({ flow: FL.listAssigns() }).flow.some((a) => a.user === K[2]), false, 'flowDropOp(шатгүй): урьдчилсан зурагт бүх шат хасагдах ёстой');
+  const wdA = dAll.run();
+  assert.deepEqual(FL.stagesOfUser(K[2]), [], 'flowDropOp(шатгүй): бүх шатнаас хасагдах ёстой');
+  await wdA.sync;
 
   /* Сүүлийн багц → ✕-ийн зам (асууж, `removeAssign` revoke-той) */
   const fl = OPS.flowCellOp(K[3], S0, G0, false);
@@ -699,13 +740,18 @@ console.log('✅ capText — 9 урсгалын хуудас · эрх бүр н
   assert.equal(OPS.flowCellOp(K[4], S0, G0, false).confirm?.length, 1, 'flowCellOp: сүүлийн багц → flowDropOp асуулт');
   assert.equal(OPS.flowCellOp(K[4], S0, G0, true), null, 'flowCellOp: аль хэдийн хамарсан → null');
   assert.equal(OPS.flowCellOp(K[5], S0, G1, true), null, 'flowCellOp: ALL хамарсан → null');
-  assert.equal(OPS.flowCellOp(K[4], S1, G0, true).confirm?.length, 1, 'flowCellOp: өөр шат → шилжүүлэхийг асуух ёстой');
+  {
+    const o = OPS.flowCellOp(K[4], S1, G0, true);
+    assert.ok(o && o.confirm === undefined, 'flowCellOp: өөр шат → асуулгагүй НЭМНЭ (шилжүүлэхгүй, 2026-11-30)');
+  }
   assert.ok(OPS.flowViewOnlyOp(K[5], true), 'flowViewOnlyOp: асаах op');
   assert.equal(OPS.flowViewOnlyOp(K[5], false), null, 'flowViewOnlyOp: өөрчлөлтгүй → null');
   const ops = readCode('src/lib/aclOps.ts');
   const drop = ops.slice(ops.indexOf('export function flowDropOp('), ops.indexOf('export function flowStageOp('));
-  assert.ok(drop.includes('asWrite(removeAssign(u, cur.stage))'), 'flowDropOp: мэдэгдэх аккаунтад revoke=true байх ёстой');
-  assert.ok(drop.includes('asWrite(removeAssign(u, cur.stage, false))'), 'flowDropOp: устгагдсан аккаунтад revoke=false байх ёстой');
+  assert.ok(drop.includes('asWrite(removeAssign(u, a.stage, revoke))'), 'flowDropOp: (аккаунт, шат) мөр бүрийг removeAssign-аар хасах ёстой');
+  assert.ok(drop.includes('run: run(true),'), 'flowDropOp: мэдэгдэх аккаунтад revoke=true байх ёстой');
+  assert.ok(drop.includes('if (isCleanup(u)) return { user: u, run: run(false) };'), 'flowDropOp: устгагдсан аккаунтад revoke=false байх ёстой');
+  assert.ok(drop.includes('.filter((a) => !stage || a.stage === stage)'), 'flowDropOp: шат өгвөл зөвхөн тэр шатны мөр');
 
   /* ── addPkgOp — «Бүх багц» (2026-10-09, аудит №6: `removePkgOp` устсан — хасах гэрээ доорх `scopedCellOp`-д) ── */
   HV._syncRemoteHuvaari([{ user: 'h_all', grants: [{ role: 'author', bagts: ['*'] }, { role: 'approver', bagts: [G0] }] }]);
@@ -761,11 +807,12 @@ console.log('✅ capText — 9 урсгалын хуудас · эрх бүр н
   const oc = readCode('src/lib/aclOps.ts');
   const at = oc.indexOf('export function flowCellOp(');
   const cellOp = oc.slice(at, oc.indexOf('export function', at + 10));
-  assert.ok(cellOp.includes("case 'drop': return flowDropOp(u)"), 'flowCellOp: бүхэлд нь хасах нь flowDropOp-ын зам байх ёстой');
-  assert.ok(cellOp.includes('moveMsg('), 'flowCellOp: шат шилжүүлэх нь moveMsg асуух ёстой');
+  assert.ok(cellOp.includes("case 'drop': return flowDropOp(u, p.stage);"), 'flowCellOp: тэр шатыг бүхэлд нь хасах нь flowDropOp(u, шат)-ын зам байх ёстой');
+  assert.ok(cellOp.includes('const cur = flowRow(u, stage);'), 'flowCellOp: (аккаунт, шат) мөр дээр ажиллах ёстой');
+  assert.ok(!cellOp.includes("case 'move'") && !oc.includes('moveMsg('), 'flowCellOp: шат ШИЛЖҮҮЛЭХ зам буцаж ирэв (2026-11-30: нэг аккаунт олон шатанд)');
   assert.ok(g.includes('<AclGrid'), 'GuitsetgelAcl: нийтлэг хүснэгт (AclGrid)-ээр зурах ёстой');
 }
-console.log('✅ aclOps зан төлөв — шат шилжүүлэх · сүүлийн багц · ALL · дэд бүтэц · pending');
+console.log('✅ aclOps зан төлөв — олон шат (нэмэх · шатаар хасах · шатаар туг) · сүүлийн багц · ALL · дэд бүтэц · pending');
 
 /* ══════════ 13. 2026-10-19 АУДИТ — эрхийн гэр харагдац · хүрээний нэгдэл · super · шошго ══════════ */
 /**

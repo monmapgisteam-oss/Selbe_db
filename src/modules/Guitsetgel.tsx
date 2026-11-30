@@ -15,7 +15,7 @@ import {
   type ReviewStage, type Row, type Stage, type Status,
 } from '@/lib/hyanalt';
 import { useAuth } from '@/components/AuthGate';
-import { flowAclReady, isViewOnly, resolveFlowStage, subscribeAcl } from '@/lib/guitsetgelAcl';
+import { bagtsScope, flowAclReady, isViewOnly, resolveFlowStage, subscribeAcl } from '@/lib/guitsetgelAcl';
 import { hasCap, subscribeCaps } from '@/lib/caps';
 import { obyemScope, subscribeObyemAcl } from '@/lib/obyemAcl';
 import { initRemote } from '@/lib/permissions';
@@ -1291,11 +1291,14 @@ function Flow({
   counts,
   stage,
   pick,
+  allowed,
 }: {
   counts: Record<Stage, number>;
   stage: Stage;
   /** Үүрэгтэй хэрэглэгчид шат СОЛИГДОХГҮЙ — зөвхөн харна. */
   pick?: (x: Stage) => void;
+  /** Олон шатанд томилогдсон аккаунт — зөвхөн эдгээр шатыг сонгоно (2026-11-30) */
+  allowed?: readonly Stage[];
 }) {
   return (
     <div className={s.flow}>
@@ -1305,7 +1308,7 @@ function Flow({
           <button
             type="button"
             className={`${s.flowStep} ${x === stage ? s.flowOn : ''}`}
-            disabled={!pick}
+            disabled={!pick || (allowed != null && !allowed.includes(x))}
             onClick={() => pick?.(x)}
           >
             <span className={s.flowName}>
@@ -1325,7 +1328,8 @@ export function HyanaltHugatsaa() {
   const [aclN, setAclN] = useState(0);
   useEffect(() => subscribeAcl(() => setAclN((n) => n + 1)), []);
   const scope = useMemo(
-    () => resolveFlowStage(user?.username, role, null, authStatus === 'off').scope,
+    /* 2026-11-30: олон шаттай аккаунт — бүх шатных нь багцын нэгдэл */
+    () => { const f = resolveFlowStage(user?.username, role, null, authStatus === 'off'); return f.stages ? bagtsScope(user?.username) : f.scope; },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `aclN` нь хуваарилалт өөрчлөгдсөн дохио
     [user, role, authStatus, aclN],
   );
@@ -1380,7 +1384,7 @@ export function Guitsetgel() {
   );
   const stage: Stage = flow.stage ?? 'engineer';
   /** Түгжигдсэн шат (толгойн тэмдэг) — сонгогчтой админд байхгүй */
-  const fixed = flow.canPick || flow.viewAll ? undefined : flow.stage;
+  const fixed = flow.canPick || flow.viewAll || flow.stages ? undefined : flow.stage;
   /**
    * ХЯНАХ ЭРХ — урсгалын шатанд томилогдсон, эсвэл системийн админ.
    */
@@ -1389,7 +1393,7 @@ export function Guitsetgel() {
   /**
    * БӨГЛӨХ ТАБ ХЭНД ГАРАХ ВЭ.
    */
-  const companyViewOnly = stage === 'company' && !flow.canPick && authStatus !== 'off' && (isViewOnly(user?.username) || !!flow.viewAll);
+  const companyViewOnly = stage === 'company' && !flow.canPick && authStatus !== 'off' && (isViewOnly(user?.username, stage) || !!flow.viewAll);
   const reviewerView = stage !== 'company' && (flow.stage != null || flow.canPick);
   const [obN, setObN] = useState(0);
   useEffect(() => subscribeCaps(() => setObN((n) => n + 1)), []);
@@ -1537,7 +1541,7 @@ export function Guitsetgel() {
   const blocked = blockRes.sig === blockSig ? blockRes.m : NO_BLOCKS;
   const mineOk = mine.filter((w) => !blocked.has(w.key));
   const mineBlocked = mine.filter((w) => blocked.has(w.key));
-  const tabCount = !flow.canPick && authStatus !== 'off' && (isViewOnly(user?.username) || !!flow.viewAll)
+  const tabCount = !flow.canPick && authStatus !== 'off' && (isViewOnly(user?.username, stage) || !!flow.viewAll)
     ? 0 : myQueue.filter((w) => !blocked.has(w.key)).length;
   useEffect(() => {
     if (loading || loadFailed) return;
@@ -1681,7 +1685,8 @@ export function Guitsetgel() {
         <Flow
           counts={Object.fromEntries(STAGE_ORDER.map((x) => [x, countFor(x)])) as Record<Stage, number>}
           stage={stage}
-          pick={flow.canPick || flow.viewAll ? (x) => { setPicked(x); setStatus(ALL); } : undefined}
+          pick={flow.canPick || flow.viewAll || flow.stages ? (x) => { setPicked(x); setStatus(ALL); } : undefined}
+          allowed={flow.stages}
         />
       </header>
 

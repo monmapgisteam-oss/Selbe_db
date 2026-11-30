@@ -23,9 +23,12 @@ async function probe(mod: Promise<unknown>, names: string[]): Promise<Counter | 
 
 let guitsCompany = false;
 async function countReviewWithStage(username: string | null): Promise<number | null> {
-  const [{ countReviewPending }, { stageOfUser }] = await Promise.all([import('@/lib/hyanaltStore'), import('@/lib/guitsetgelAcl')]);
+  const [{ countReviewPending }, { stagesOfUser }] = await Promise.all([import('@/lib/hyanaltStore'), import('@/lib/guitsetgelAcl')]);
   const n = await countReviewPending(username);
-  if (n != null) guitsCompany = stageOfUser((username ?? '').trim().toLowerCase()) === 'company';
+  if (n != null) {
+    const sts = stagesOfUser((username ?? '').trim().toLowerCase());
+    guitsCompany = sts.length === 1 && sts[0] === 'company';
+  }
   return n;
 }
 

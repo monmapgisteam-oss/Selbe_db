@@ -54,7 +54,7 @@ import { OWNER, STATUS, F as HF } from "@/lib/hyanalt";
 import { STAGE_LABEL } from "@/lib/hyanaltGroup";
 import { parseOkCells, resolveOk, rowSids } from "@/lib/hyanaltOkCells";
 import { useAuth } from "@/components/AuthGate";
-import { bagtsFor, bagtsScope, isViewOnly, stageOfUser, subscribeAcl } from "@/lib/guitsetgelAcl";
+import { bagtsFor, bagtsScope, isViewOnly, stagesOfUser, subscribeAcl } from "@/lib/guitsetgelAcl";
 import { pkgTextHas, roleForUser, sameBagts } from "@/lib/services";
 import { scopeHas } from "@/lib/scopedAcl";
 import { roleOf } from "@/lib/permissions";
@@ -317,7 +317,8 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
    * `company` шатанд томилогдсон гүйцэтгэгч (эсвэл админ).
    */
   const viewOnlyAcl = useMemo(
-    () => !unrestricted && isViewOnly(user?.username),
+    /* 2026-11-30: «Зөвхөн харна» нь шат бүрийнх — бөглөх нь гүйцэтгэгчийн (`company`) шатных */
+    () => !unrestricted && (isViewOnly(user?.username, "company") || isViewOnly(user?.username)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [user, unrestricted, aclN],
   );
@@ -339,12 +340,12 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
   const canPerf = permPerf && !reviewLock;
   const reviewerOnly = useMemo(() => {
     if (unrestricted) return false;
-    const st = stageOfUser(user?.username);
-    return st != null && st !== "company";
+    const sts = stagesOfUser(user?.username);
+    return sts.length > 0 && !sts.includes("company");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, unrestricted, aclN]);
   /** Гүйцэтгэгч компани — инженерээс дээш шатны нэрийг харуулахгүй («Илгээсэн ажил» табтай нэг дүрэм) */
-  const hideStage = useMemo(() => stageOfUser(user?.username) === "company",
+  const hideStage = useMemo(() => { const sts = stagesOfUser(user?.username); return sts.length === 1 && sts[0] === "company"; },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [user, aclN]);
   /** Бөглөх эрхгүй шалтгаан — батлагч › «зөвхөн харна» › томилгоогүй (мөр нэмэх эрхтэй ч) › хориг (`reviewLock`) */

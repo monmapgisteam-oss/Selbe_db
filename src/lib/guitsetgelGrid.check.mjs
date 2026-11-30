@@ -29,9 +29,15 @@ assert.equal(cellHolds(eng, 'engineer', GRID_ALL), null, 'ил багцтай х
 assert.equal(cellHolds(eng, 'engineer', P1), 'pkg');
 assert.equal(cellHolds(eng, 'manager', P1), null, 'өөр шатны баганад гарахгүй');
 
-/* ── 4. Өөр шат → ШИЛЖҮҮЛЭХ (нэг аккаунт нэг шатанд), хуучин багц арилна ── */
-assert.deepEqual(planCellAdd(eng, 'director', P3), { kind: 'move', from: 'engineer', stage: 'director', bagts: [P3] });
-assert.deepEqual(planCellAdd(all, 'company', GRID_ALL), { kind: 'move', from: 'manager', stage: 'company', bagts: [GRID_ALL] });
+/* ── 4. Өөр шатны мөр → ТЭР шатанд ШИНЭ томилгоо (2026-11-30: нэг аккаунт олон шатанд, хуучин шат хэвээр; 'move' байхгүй) ── */
+assert.deepEqual(planCellAdd(eng, 'director', P3), { kind: 'create', stage: 'director', bagts: [P3] });
+assert.deepEqual(planCellAdd(all, 'company', GRID_ALL), { kind: 'create', stage: 'company', bagts: [GRID_ALL] });
+assert.deepEqual(eng, { stage: 'engineer', bagts: [P1] }, 'өөр шатны мөр хөндөгдөхгүй');
+for (const cur of [null, eng, all]) {
+  for (const st of ['engineer', 'manager', 'director', 'company']) {
+    assert.notEqual(planCellAdd(cur, st, P2).kind, 'move', 'шилжүүлэх төлөвлөгөө буцаж ирэв');
+  }
+}
 
 /* ── 5. Хасах: үлдэх багцтай → set; сүүлийн багц → drop (fail-closed, «бүх багц» руу БУЦАХГҮЙ) ── */
 const two = { stage: 'engineer', bagts: [P1, P2] };

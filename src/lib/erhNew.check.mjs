@@ -144,7 +144,7 @@ ok('Ноорог — албан үүрэг · багц · эрх нэмэх/ха
   const e = row('eng1').person;
   /* багц хасах → эрх дагана */
   let p = N.setBagts(e, [B1]);
-  assert.deepEqual(compile(p).flow.bagts, [B1]);
+  assert.deepEqual(compile(p).flows, [{ stage: 'engineer', bagts: [B1], viewOnly: false }]);
   assert.deepEqual(compile(p).acl.butets, [{ role: 'editor', bagts: ['БАГЦ51'] }], '«нэмсэн» дэд бүтэц хэвээр');
   /* албан үүргийн эрх хасах → «хассан» ялгаа */
   const items = N.baseItems(p);
@@ -158,9 +158,9 @@ ok('Ноорог — албан үүрэг · багц · эрх нэмэх/ха
   assert.deepEqual(compile(p).acl.obyem, [{ role: 'editor', bagts: [B1] }]);
   /* багцаас хасаад дахин нэмэхэд — «хассан» ялгаа арилж, эрх БҮРЭН */
   let q = N.dropBase(N.setBagts(e, [B1, B2]), N.baseItems(N.setBagts(e, [B1, B2])).find((i) => i.id === 'flow'));
-  assert.equal(compile(q).flow, null);
+  assert.deepEqual(compile(q).flows, []);
   q = N.setBagts(q, [B1, B2, B31]);
-  assert.deepEqual(compile(q).flow.bagts, [B31], '«хассан» шатны ялгаа шинэ багцад хамаарахгүй');
+  assert.deepEqual(compile(q).flows, [{ stage: 'engineer', bagts: [B31], viewOnly: false }], '«хассан» шатны ялгаа шинэ багцад хамаарахгүй');
   /* эрх нэмэх */
   let r = N.addRight(e, { kind: 'cap', cap: 'zovshoorol' });
   assert.ok(compile(r).caps.includes('zovshoorol'));
@@ -170,21 +170,25 @@ ok('Ноорог — албан үүрэг · багц · эрх нэмэх/ха
   assert.ok(!compile(r).caps.includes('zovshoorol'));
   /* албан үүрэг солих: «нэмсэн» хэвээр, багц хэвээр (багцын үүрэг) */
   const s = N.setJob(e, 'menejer');
-  assert.equal(compile(s).flow.stage, 'manager');
-  assert.deepEqual(compile(s).flow.bagts, [B1, B2]);
+  assert.deepEqual(compile(s).flows, [{ stage: 'manager', bagts: [B1, B2], viewOnly: false }], 'хуучин үүргийн шат (engineer) арилна');
   assert.deepEqual(compile(s).acl.butets, [{ role: 'editor', bagts: ['БАГЦ51'] }]);
-  /* урсгалын бус үүрэгтэй шат барьдаг хүн → шаттай үүрэг: багц нь одоогийнхоос, «нэмсэн» шат арилна (нэг шат) */
+  /* урсгалын бус үүрэгтэй шат барьдаг хүн → шаттай үүрэг: багц нь одоогийнхоос, «нэмсэн» шат арилна (шатыг шинэ үүрэг тодорхойлно) */
   const tani = M.decompile('t1', normRights({ role: 'taniltsah', flow: { stage: 'engineer', bagts: [B2] } }));
   assert.equal(tani.add.filter((d) => d.kind === 'stage').length, 1);
   const mgr = N.setJob(tani, 'menejer');
   assert.deepEqual(mgr.bagts, [B2], 'багц одоо барьж буйгаас');
-  assert.deepEqual(compile(mgr).flow, { stage: 'manager', bagts: [B2], viewOnly: false });
+  assert.deepEqual(mgr.add.filter((d) => d.kind === 'stage'), [], '«нэмсэн» шат шинэ шаттай үүрэгт арилна');
+  assert.deepEqual(compile(mgr).flows, [{ stage: 'manager', bagts: [B2], viewOnly: false }], 'шат = шинэ үүргийнх');
   assert.deepEqual(N.blockers(mgr), []);
   assert.deepEqual(N.touchedPkgs(normRights({ acl: { huvaari: [{ role: 'author', bagts: ['*'] }] } })), [ALL]);
   const t = N.setJob(e, 'sanhuu');
   assert.deepEqual(t.bagts, []);
   assert.deepEqual(compile(t).caps, ['finEdit', 'ipcCreate', 'ipcApprove', 'ttbSwitch'].filter((c) => compile(t).caps.includes(c)));
-  assert.equal(compile(t).flow, null);
+  assert.deepEqual(compile(t).flows, []);
+  /* шатгүй үүрэгт шилжихэд ч «нэмсэн» шат хэвээр */
+  assert.deepEqual(compile(N.setJob(tani, 'sanhuu')).flows, [{ stage: 'engineer', bagts: [B2], viewOnly: false }]);
+  /* олон шатны багц бүгд «барьж буй» */
+  assert.deepEqual(N.touchedPkgs(normRights({ flows: [{ stage: 'company', bagts: [B2] }, { stage: 'manager', bagts: [B1] }] })), [B1, B2]);
 });
 
 ok('viewChoices — урсгалтай хүнд «Хяналтын хугацаа» сонголтод алга; finRow нэмэх сонголтод алга', () => {
@@ -203,7 +207,7 @@ ok('автомат харагдац — обьёмын үүрэг → «Хяна
   /* урсгалын шатгүй, захирал биш, зөвхөн «Инженерийн обьём»-ын засагч / батлагч — «Гүйцэтгэл» нээгдэх тул автомат */
   for (const role of ['editor', 'approver']) {
     const ob = normRights({ role: 'taniltsah', views: ['gdash'], acl: { obyem: [{ role, bagts: [B1] }] } });
-    assert.equal(ob.flow, null);
+    assert.deepEqual(ob.flows, []);
     assert.ok(N.autoHugatsaa(ob), `обьём ${role} → автомат`);
     assert.ok(!N.viewChoices(ob).includes('hyanaltHugatsaa'), 'нэмж болох жагсаалтад гарахгүй');
   }
@@ -240,9 +244,12 @@ ok('writePlan — зөрсөн хэсэг л, аюулгүй дараалал; �
   const want = N.wantOf(moved, c.rights, false);
   assert.equal(want.docs, true, 'одоогийн ТЭЗҮ-БОНУ туг');
   const steps = N.writePlan(want, c.rights, false);
-  assert.deepEqual(steps.map((x) => x.kind + (x.sys ? `:${x.sys}` : '')), ['account', 'flow', 'huvaari', 'obyem', 'ajil'].map((k) => (['account', 'flow'].includes(k) ? k : `acl:${k}`)));
+  /* урсгал шат бүрээр: хуучин шатнаас хасах + шинэ шатанд нэмэх — `STAGE_ORDER`-оор */
+  assert.deepEqual(steps.map((x) => x.kind + (x.sys ? `:${x.sys}` : '') + (x.stage ? `:${x.stage}` : '')),
+    ['account', 'flow:company', 'flow:engineer', 'acl:huvaari', 'acl:obyem', 'acl:ajil']);
   assert.equal(steps[0].role, 'injener');
-  assert.deepEqual(steps[1].flow, { stage: 'engineer', bagts: [B1], viewOnly: false });
+  assert.deepEqual(steps[1], { kind: 'flow', stage: 'company', flow: null, from: { stage: 'company', bagts: [B1], viewOnly: false } });
+  assert.deepEqual(steps[2], { kind: 'flow', stage: 'engineer', flow: { stage: 'engineer', bagts: [B1], viewOnly: false }, from: null });
   assert.deepEqual(steps.find((x) => x.sys === 'huvaari').grants, [], 'хуваарийн зохиогч хасагдана');
   assert.ok(!N.confirmList(want, c.rights).some((ch) => ch.what.kind === 'docs'), 'баталгаажуулалтад ТЭЗҮ-БОНУ алга');
   /* санхүү: эрх л */
@@ -256,13 +263,40 @@ ok('writePlan — зөрсөн хэсэг л, аюулгүй дараалал; �
   const ns = N.writePlan(N.wantOf(np, empty, true), empty, true);
   assert.deepEqual(ns.map((x) => x.kind), ['account', 'flow', 'acl', 'acl']);
   assert.equal(np.user, 'newguy');
-  assert.deepEqual(ns[1].flow, { stage: 'company', bagts: [B31], viewOnly: false });
+  assert.deepEqual(ns[1], { kind: 'flow', stage: 'company', flow: { stage: 'company', bagts: [B31], viewOnly: false }, from: null });
   assert.deepEqual(ns.slice(2).map((x) => [x.sys, x.grants]), [['huvaari', [{ role: 'author', bagts: [B31] }]], ['ajil', [{ role: 'editor', bagts: [B31] }]]]);
   assert.ok(N.stepLabel(ns[0]).length && N.stepLabel(ns[2]) === 'Хуваарь');
   /* Ерөнхий захиралд шат — хаах алдаа */
   const z = N.addRight(N.newPerson('z'), { kind: 'stage', stage: 'engineer', bagts: [B1] });
   assert.ok(N.blockers(N.setJob(z, 'zahiral')).some((x) => x.code === 'zahiralStage'), 'шат «нэмсэн» хэвээр — хадгалахыг хаана');
   assert.deepEqual(N.blockers(z), []);
+  /* олон шат — шат нэмэхэд ЗӨВХӨН тэр шатны алхам; бусад шат хөндөгдөхгүй */
+  const e = row('eng1');
+  const two = N.addRight(e.person, { kind: 'stage', stage: 'chief', bagts: [B2] });
+  assert.deepEqual(N.blockers(two), [], 'хоёр шат — хаах алдаагүй');
+  const ts = N.writePlan(N.wantOf(two, e.rights, false), e.rights, false);
+  assert.deepEqual(ts, [{ kind: 'flow', stage: 'chief', flow: { stage: 'chief', bagts: [B2], viewOnly: false }, from: null }]);
+  /* хоёр шаттай одоогийн эрхээс нэг шатыг хасвал — зөвхөн тэр шат `flow: null` */
+  const have2 = compile(two);
+  const back = N.writePlan(N.wantOf(e.person, have2, false), have2, false);
+  assert.deepEqual(back, [{ kind: 'flow', stage: 'chief', flow: null, from: { stage: 'chief', bagts: [B2], viewOnly: false } }]);
+});
+
+ok('Олон шат — дэлгүүрийн хэд хэдэн урсгалын мөр нэг хүнд', () => {
+  const snap = { ...SNAP, flow: [...SNAP.flow, { user: 'ENG1', stage: 'manager', bagts: [B2], viewOnly: true }] };
+  const r = N.buildRows(snap).find((x) => x.key === 'eng1');
+  assert.deepEqual(r.rights.flows, [
+    { stage: 'engineer', bagts: [B1, B2], viewOnly: false },
+    { stage: 'manager', bagts: [B2], viewOnly: true },
+  ], 'хоёр мөр хоёулаа');
+  assert.deepEqual(r.person.add.filter((d) => d.kind === 'stage'), [{ kind: 'stage', stage: 'manager', bagts: [B2], viewOnly: true }]);
+  assert.ok(sameRights(compile(r.person), r.rights));
+  assert.equal(r.diffs, 2, 'дэд бүтэц + нэмсэн шат');
+  assert.deepEqual(N.rightsOf(snap, 'eng1').flows.map((f) => f.stage), ['engineer', 'manager']);
+  assert.deepEqual(N.rightsOf(SNAP, 'eng1').flows.map((f) => f.stage), ['engineer'], 'нэг мөртэй бол нэг шат');
+  /* зөвхөн харагч шат — тэр шатанд л хамаарна */
+  assert.deepEqual(N.whoCanRows({ stage: 'manager' }, B2, N.buildRows(snap)), []);
+  assert.deepEqual(N.whoCanRows({ stage: 'engineer' }, B2, N.buildRows(snap)), ['eng1']);
 });
 
 /* ══════════ 6. Багцуудын өнгө ══════════ */

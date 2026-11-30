@@ -3,10 +3,9 @@
  *
  * `GuitsetgelAcl` панел нь «багц × шат» хүснэгт болов: мөр = багц, багана =
  * шат, нүд бүрд тэр багцын тэр шатанд томилогдсон аккаунтууд. Гэхдээ
- * ХАДГАЛАЛТ нь хуучин хэвээр АККАУНТААР (`guitsetgelAcl.Assign`): нэг аккаунт
- * = нэг шат + багцын жагсаалт (эсвэл «бүх багц»). Тиймээс нүдэнд нэмэх/хасах
- * бүрийг тэр аккаунтын мөрийн өөрчлөлт болгож хөрвүүлэх хэрэгтэй — энэ файл
- * ЗӨВХӨН тэр хөрвүүлэлтийг хийнэ (бичилтгүй, UI-гүй, тестлэгдэнэ).
+ * ХАДГАЛАЛТ нь (аккаунт, шат) хосоор (`guitsetgelAcl.Assign`, 2026-11-30: нэг аккаунт олон шатанд): мөр бүр
+ * = нэг шат + багцын жагсаалт (эсвэл «бүх багц»). Тиймээс нүдэнд нэмэх/хасах бүрийг тэр аккаунтын ТЭР ШАТНЫ
+ * мөрийн өөрчлөлт болгож хөрвүүлэх хэрэгтэй — энэ файл ЗӨВХӨН тэр хөрвүүлэлтийг хийнэ (бичилтгүй, UI-гүй, тестлэгдэнэ).
  */
 
 import type { Stage } from './hyanalt';
@@ -21,10 +20,8 @@ export type CellCur = { stage: Stage; bagts: string[] } | null | undefined;
 export type CellPlan =
   /** Өөрчлөлтгүй (аль хэдийн хамарсан / энэ нүдэнд байхгүй) */
   | { kind: 'none' }
-  /** Шинэ томилгоо — эрх олгоно */
+  /** Шинэ томилгоо (энэ шатанд) — эрх олгоно; бусад шат хэвээр (2026-11-30) */
   | { kind: 'create'; stage: Stage; bagts: string[] }
-  /** Өөр шатнаас шилжүүлэх — асууна, эрх дахин олгоно */
-  | { kind: 'move'; from: Stage; stage: Stage; bagts: string[] }
   /** Ижил шатны багц солих — эрх хөндөхгүй (grant=false) */
   | { kind: 'set'; stage: Stage; bagts: string[] }
   /** «Бүх багц» → ил жагсаалт — асууна, grant=false */
@@ -48,8 +45,7 @@ export function cellHolds(cur: CellCur, stage: Stage, pkg: string): 'all' | 'pkg
 
 /** (pkg, stage) нүдэнд аккаунт НЭМЭХ */
 export function planCellAdd(cur: CellCur, stage: Stage, pkg: string): CellPlan {
-  if (!cur) return { kind: 'create', stage, bagts: [pkg] };
-  if (cur.stage !== stage) return { kind: 'move', from: cur.stage, stage, bagts: [pkg] };
+  if (!cur || cur.stage !== stage) return { kind: 'create', stage, bagts: [pkg] };
   if (hasAll(cur.bagts)) return { kind: 'none' };
   if (pkg === GRID_ALL) return { kind: 'set', stage, bagts: [GRID_ALL] };
   if (cur.bagts.includes(pkg)) return { kind: 'none' };

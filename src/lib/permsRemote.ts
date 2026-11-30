@@ -115,6 +115,19 @@ export type ChanarRow = {
 
 /** Урсгалын томилгооны мөрийн `username` угтвар — эрхийн мөрөөс ялгана */
 const FLOW_PREFIX = '__flow__:';
+/**
+ * УРСГАЛЫН МӨРИЙН ШАТНЫ ТУСГААРЛАГЧ (2026-11-30, хэрэглэгч: «нэг аккаунтыг бүх шатанд тохируулах»). Нэг аккаунт олон шатанд
+ * томилогдох тул мөр бүр нэг (аккаунт, шат) хос: `__flow__:<нэр>#<шат>`. ArcGIS-ийн нэрэнд `#` орохгүй тул андуурагдахгүй.
+ * Хуучин `__flow__:<нэр>` (шатгүй) мөр уншигдсаар байна — тэр аккаунтыг дараагийн засвар шинэ хэлбэрт шилжүүлнэ.
+ */
+const FLOW_STAGE_SEP = '#';
+const flowKey = (user: string, stage?: string): string =>
+  FLOW_PREFIX + user.trim().toLowerCase() + (stage ? FLOW_STAGE_SEP + stage : '');
+/** Урсгалын мөрийн угтваргүй хэсгийг (нэр[#шат]) задлана */
+const splitFlowKey = (rest: string): { user: string; stage: string | null } => {
+  const i = rest.indexOf(FLOW_STAGE_SEP);
+  return i < 0 ? { user: rest.trim(), stage: null } : { user: rest.slice(0, i).trim(), stage: rest.slice(i + 1).trim() };
+};
 /** Нэмэлт эрхийн мөрийн `username` угтвар — эрх ба урсгалын мөрөөс ялгана */
 const CAP_PREFIX = '__cap__:';
 /** Чанарын (QAQC) багцын хуваарилалтын мөрийн угтвар — урсгалынхаас ялгана */
@@ -304,6 +317,7 @@ function trustRules(rows: readonly RawAttrs[]): {
     const lu = lc(String(a.username ?? ''));
     if (lu.startsWith(TYPE_PREFIX) || lu.startsWith(SYS_PREFIX)) return null;
     const pre = KEY_PREFIXES.find((p) => lu.startsWith(p));
+    if (pre === FLOW_PREFIX) return splitFlowKey(lu.slice(pre.length)).user;
     return pre ? lu.slice(pre.length).trim() : lu;
   };
   const adminWritten = (a: RawAttrs): boolean => {
@@ -348,7 +362,11 @@ export async function fetchAll(): Promise<{
     const rows = await queryAllRows(fl, '1=1');
     editorFieldAbsent = noEditorField(rows);
     const perms: Record<string, RemoteRow> = {};
+    /** Түлхүүр `нэр#шат` — нэг аккаунт олон шатанд (2026-11-30) */
     const flowBy = new Map<string, FlowRow>();
+    /** Хуучин (шатгүй түлхүүртэй) мөрөөс ирсэн түлхүүрүүд — шинэ хэлбэрийн мөр тэднийг дарна */
+    const legacyFlow = new Set<string>();
+    const legacyOf = new Map<string, string>();
     const capsBy = new Map<string, CapRow>();
     const huvaariBy = new Map<string, HuvaariRow>();
     const obyemBy = new Map<string, ObyemRow>();
@@ -438,16 +456,27 @@ export async function fetchAll(): Promise<{
       }
 
       /* ── Урсгалын томилгооны мөр ── */
-      const fUser = strip(lu, FLOW_PREFIX);
-      if (fUser != null) {
+      const fRest = strip(lu, FLOW_PREFIX);
+      if (fRest != null) {
+        const { user: fUser, stage: keyStage } = splitFlowKey(fRest);
         if (!fUser || UNSAFE_KEY.has(fUser)) { bad(raw, 'user'); continue; }
         if (!adminWritten()) { bad(raw, 'untrusted'); continue; }
         try {
           const d = JSON.parse(a.views || '{}') as {
             stage?: string; bagts?: string[]; viewOnly?: boolean; autoRole?: boolean;
           };
-          if (d && typeof d === 'object' && d.stage) {
-            flowBy.set(fUser, {
+          /* Шинэ хэлбэр: түлхүүрийн шат = JSON-ы шат; хуучин (шатгүй түлхүүр) — шинэ мөр байхгүй үед л */
+          if (d && typeof d === 'object' && d.stage && (keyStage === null || keyStage === d.stage)) {
+            const fk = `${fUser}${FLOW_STAGE_SEP}${d.stage}`;
+            if (keyStage === null) {
+              if (flowBy.has(fk) && !legacyFlow.has(fk)) continue;
+              /* Хуучин хэлбэрт нэг аккаунт = нэг мөр байсан — давхардвал сүүлийнх (их OID) ялна */
+              const prev = legacyOf.get(fUser);
+              if (prev && legacyFlow.has(prev)) { flowBy.delete(prev); legacyFlow.delete(prev); }
+              legacyOf.set(fUser, fk);
+              legacyFlow.add(fk);
+            } else legacyFlow.delete(fk);
+            flowBy.set(fk, {
               user: fUser,
               stage: d.stage,
               bagts: Array.isArray(d.bagts) ? d.bagts : [],
@@ -733,15 +762,16 @@ async function readRowByKey(key: string, trustedOnly = false): Promise<RawAttrs 
 
 /**
  * Урсгалын томилгоог ШИНЭЭР уншина (`guitsetgelAcl.pushFlow`-ийн нэгтгэлд, 2026-10-05).
+ * `stage` өгвөл тэр шатны мөр (`__flow__:<нэр>#<шат>`), өгөхгүй бол ХУУЧИН шатгүй мөр (`__flow__:<нэр>`, 2026-11-30).
  */
-export async function flowRead(user: string): Promise<{ row: FlowRow | null } | null> {
+export async function flowRead(user: string, stage?: string): Promise<{ row: FlowRow | null } | null> {
   const u = user.trim().toLowerCase();
-  const v = await readViewsByKey(FLOW_PREFIX + u, true);
+  const v = await readViewsByKey(flowKey(u, stage), true);
   if (v === undefined) return null;
   if (v === null) return { row: null };
   try {
     const d = JSON.parse(v || '{}') as { stage?: string; bagts?: string[]; viewOnly?: boolean; autoRole?: boolean };
-    if (!d.stage) return { row: null };
+    if (!d.stage || (stage !== undefined && d.stage !== stage)) return { row: null };
     return {
       row: {
         user: u,
@@ -847,12 +877,12 @@ export function remove(username: string): Promise<boolean> {
 }
 
 /**
- * Урсгалын томилгоог бичих — нэг хэрэглэгч нэг мөр (`__flow__:` угтвартай).
+ * Урсгалын томилгоог бичих — нэг (аккаунт, шат) нэг мөр (`__flow__:<нэр>#<шат>`, 2026-11-30).
  */
 export function flowUpsert(
   user: string, stage: string, bagts: string[], viewOnly = false, autoRole = false,
 ): Promise<boolean> {
-  const key = FLOW_PREFIX + user.trim().toLowerCase();
+  const key = flowKey(user, stage);
   return upsertByKey(key, {
     username: key,
     role: null,
@@ -879,9 +909,9 @@ export function capRemove(user: string): Promise<boolean> {
   return removeByKey(CAP_PREFIX + user.trim().toLowerCase());
 }
 
-/** Урсгалын томилгоог арилгах */
-export function flowRemove(user: string): Promise<boolean> {
-  return removeByKey(FLOW_PREFIX + user.trim().toLowerCase());
+/** Урсгалын томилгоог арилгах — `stage` өгвөл тэр шатны мөр, өгөхгүй бол хуучин шатгүй мөр (2026-11-30) */
+export function flowRemove(user: string, stage?: string): Promise<boolean> {
+  return removeByKey(flowKey(user, stage));
 }
 
 /** Эрхийн төрлийн загварыг бичих — нэг төрөл нэг мөр */

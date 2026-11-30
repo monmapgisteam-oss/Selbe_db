@@ -33,7 +33,7 @@ mem.set('selbe-guitsetgel-acl-v1', JSON.stringify([
 
 const {
   ALL_BAGTS, bagtsFor, bagtsScope, _syncRemoteAssigns, resolveFlowStage,
-  setAssign, removeAssign, stageOfUser, listAssigns, isViewOnly, setViewOnly,
+  setAssign, removeAssign, stageOfUser, stagesOfUser, listAssigns, isViewOnly, setViewOnly,
 } = await import('@/lib/guitsetgelAcl.ts');
 const P = await import('@/lib/permissions.ts');
 const { ROLE_BY_USER } = await import('@/lib/services.ts');
@@ -85,15 +85,25 @@ assert.deepEqual(bagtsScope('x'), []);
 assert.equal(stageOfUser('x'), 'engineer', 'томилгоо нь панелд харагдана (админ засна)');
 console.log('✅ хоосон багц → fail-closed');
 
-/* ── 5. Давхар мөр → СҮҮЛИЙНХ ялна (нэг аккаунт нэг шат) ── */
+/* ── 5. Давхар мөр: ИЖИЛ (аккаунт, шат) → СҮҮЛИЙНХ ялна; ӨӨР шат → хоёулаа үлдэнэ (2026-11-30: нэг аккаунт олон шатанд) ── */
 _syncRemoteAssigns([
-  { user: 'hosloson', stage: 'company', bagts: ['Багц 1'] },
+  { user: 'hosloson', stage: 'director', bagts: ['Багц 1'] },
   { user: 'hosloson', stage: 'director', bagts: ['Багц 3.3'] },
 ]);
-assert.equal(stageOfUser('hosloson'), 'director', 'сүүлийн мөр (их OID) ялна');
-assert.deepEqual(bagtsScope('hosloson'), ['Багц 3.3']);
-assert.equal(listAssigns().filter((a) => a.user === 'hosloson').length, 1, 'нэг л мөр үлдэнэ');
-console.log('✅ давхар мөр → сүүлийнх ялна');
+assert.equal(stageOfUser('hosloson'), 'director');
+assert.deepEqual(bagtsScope('hosloson'), ['Багц 3.3'], 'ижил шатны давхар мөрд сүүлийнх (их OID) ялна');
+assert.equal(listAssigns().filter((a) => a.user === 'hosloson').length, 1, 'ижил шатанд нэг л мөр үлдэнэ');
+_syncRemoteAssigns([
+  { user: 'hosloson', stage: 'director', bagts: ['Багц 3.3'] },
+  { user: ' HOSLOSON ', stage: 'company', bagts: ['Багц 1'] },
+  { user: 'hosloson', stage: 'company', bagts: ['Багц 2'] },
+]);
+assert.deepEqual(stagesOfUser('hosloson'), ['company', 'director'], 'өөр шатны мөрүүд хоёулаа үлдэнэ (STAGE_ORDER дарааллаар)');
+assert.equal(stageOfUser('hosloson'), 'company', 'stageOfUser = эхний шат (STAGE_ORDER)');
+assert.deepEqual(bagtsFor('hosloson', 'company'), ['Багц 2'], 'ижил (аккаунт, шат) давхар — сүүлийнх, нэр жижиг үсгээр');
+assert.deepEqual(bagtsFor('hosloson', 'director'), ['Багц 3.3']);
+assert.equal(listAssigns().filter((a) => a.user === 'hosloson').length, 2, 'шат бүрд нэг мөр');
+console.log('✅ давхар мөр → ижил шатанд сүүлийнх, өөр шат хоёулаа');
 
 /* ── 6. resolveFlowStage — ШАТ = ТОМИЛГОО, үүрэг биш ── */
 _syncRemoteAssigns([
@@ -172,13 +182,36 @@ assert.deepEqual(P.resolveBaseAccess('selbe_redesign').views, ['plan', 'guitsetg
 assert.equal(resolveFlowStage('selbe_redesign', P.roleOf('selbe_redesign')).stage, 'company');
 console.log('✅ томилохдоо үүрэг хэвээр, харагдац нэмэгдэнэ');
 
-/* ── 8. Нэг аккаунт нэг шат: engineer → manager ── */
+/* ── 8. Нэг аккаунт ОЛОН шат (2026-11-30): engineer + manager — шилжихгүй, хоёулаа үлдэнэ ── */
 w = setAssign('inj_move', 'engineer', ['Багц 1']); await w.sync;
 w = setAssign('inj_move', 'manager', ['Багц 2']); await w.sync;
-assert.deepEqual(listAssigns().filter((a) => a.user === 'inj_move').map((a) => a.stage), ['manager']);
+assert.deepEqual(listAssigns().filter((a) => a.user === 'inj_move').map((a) => a.stage).sort(), ['engineer', 'manager'],
+  'өөр шатанд нэмэхэд хуучин шат хэвээр (шилжүүлэхгүй)');
+assert.deepEqual(stagesOfUser('inj_move'), ['engineer', 'manager']);
+assert.equal(stageOfUser('inj_move'), 'engineer', 'stageOfUser = эхний шат');
+assert.deepEqual(bagtsFor('inj_move', 'engineer'), ['Багц 1'], 'шат бүр өөрийн багцтай');
+assert.deepEqual(bagtsFor('inj_move', 'manager'), ['Багц 2']);
+assert.deepEqual(new Set(bagtsScope('inj_move')), new Set(['Багц 1', 'Багц 2']), 'нэгдсэн хүрээ');
+assert.equal(P.roleOf('inj_move'), 'injener', 'урсгалын үүрэг ЭХНИЙ шатаа дагана');
+assert.ok(P.resolveBaseAccess('inj_move').views.includes('guitsetgel'));
+/* ижил шатанд дахин томилох — багц солигдоно, бусад шат хэвээр */
+w = setAssign('inj_move', 'manager', ['Багц 3.1'], false); await w.sync;
+assert.deepEqual(bagtsFor('inj_move', 'manager'), ['Багц 3.1']);
+assert.deepEqual(bagtsFor('inj_move', 'engineer'), ['Багц 1'], 'ижил шатны багц солиход өөр шат хөндөгдөв');
+assert.equal(listAssigns().filter((a) => a.user === 'inj_move').length, 2, 'давхар мөр үүсэхгүй');
+/* нэг шатнаас хасах — нөгөө нь ҮЛДЭНЭ, эрх буцаагдахгүй */
+let rm0 = removeAssign('inj_move', 'engineer'); await rm0.sync;
+assert.deepEqual(stagesOfUser('inj_move'), ['manager'], 'нэг шатнаас хасахад нөгөө шат алга болов');
+assert.deepEqual(bagtsFor('inj_move', 'manager'), ['Багц 3.1']);
 assert.deepEqual(bagtsFor('inj_move', 'engineer'), []);
-assert.equal(P.roleOf('inj_move'), 'menejer', 'урсгалын үүрэг шатаа дагана');
-console.log('✅ нэг аккаунт нэг шат');
+assert.ok(P.resolveBaseAccess('inj_move').views.includes('guitsetgel'), 'шат үлдсэн ч «Гүйцэтгэл» харагдац буцаагдав');
+assert.equal(P.roleOf('inj_move'), 'menejer', 'автомат үүрэг үлдсэн шатаа дагана');
+/* сүүлийн шатнаас хасах — эрх буцаагдана */
+rm0 = removeAssign('inj_move', 'manager'); await rm0.sync;
+assert.deepEqual(stagesOfUser('inj_move'), []);
+assert.equal(stageOfUser('inj_move'), null);
+assert.ok(!(P.resolveBaseAccess('inj_move')?.views ?? []).includes('guitsetgel'), 'сүүлийн шатнаас хасахад эрх буцаагдах ёстой');
+console.log('✅ нэг аккаунт олон шат — нэмэх · багц шат бүрд · нэг шатнаас хасах');
 
 /* ── 9. Хатуу super томилогдохгүй; хоосон багц татгалзана ── */
 assert.equal(setAssign(superName, 'company', [ALL_BAGTS]).ok, false, 'super томилгооноос үл хамаарна');
@@ -232,11 +265,20 @@ console.log('✅ хас→нэм дараалал');
   assert.ok(a.views.includes('guitsetgel'));
   assert.equal(a.docs, true, 'хадгалсан ТЭЗҮ-БОНУ загвараар дарагдав');
   assert.equal(P.roleOf('cust_a'), 'injener', 'үүрэггүй хүн шатны үүрэг авна');
+  /* 2026-11-30: өөр шат НЭМЭГДЭНЭ (шилжихгүй) — үүрэг эхний шатных хэвээр */
   w = setAssign('cust_a', 'director', ['Багц 1']); await w.sync;
+  assert.deepEqual(stagesOfUser('cust_a'), ['engineer', 'director']);
   a = P.resolveBaseAccess('cust_a');
-  assert.ok(a.views.includes('finance'), 'шат шилжихэд хувийн харагдац арилав');
+  assert.ok(a.views.includes('finance'), 'шат нэмэхэд хувийн харагдац арилав');
   assert.equal(a.docs, true);
-  assert.equal(P.roleOf('cust_a'), 'eronhii', 'урсгалын үүрэг шатаа дагана');
+  assert.equal(P.roleOf('cust_a'), 'injener', 'олон шаттай аккаунтын урсгалын үүрэг = эхний шатных');
+  /* эхний шатнаас хасахад — үлдсэн шатаа дагана, хувийн тохиргоо хэвээр */
+  const rmE = removeAssign('cust_a', 'engineer'); await rmE.sync;
+  assert.deepEqual(stagesOfUser('cust_a'), ['director']);
+  a = P.resolveBaseAccess('cust_a');
+  assert.ok(a.views.includes('finance') && a.views.includes('guitsetgel'), 'нэг шатнаас хасахад хувийн/«Гүйцэтгэл» харагдац арилав');
+  assert.equal(a.docs, true);
+  assert.equal(P.roleOf('cust_a'), 'eronhii', 'урсгалын үүрэг үлдсэн шатаа дагана');
   /* урсгалын БУС ил төрөл — солигдохгүй */
   await P.setUser('cust_b', { views: ['gdash'], docs: false }, 'taniltsah');
   w = setAssign('cust_b', 'manager', ['Багц 2']); await w.sync;
@@ -297,6 +339,83 @@ _syncRemoteAssigns([{ user: 'keep', stage: 'engineer', bagts: ['Багц 1'], vi
 }
 console.log('✅ ХӨНДЛӨНГИЙН ХЯНАЛТ — харна, шийдвэрлэхгүй; багц·шат хэвээр');
 
+/* ══════════ 15. НЭГ АККАУНТ ОЛОН ШАТАНД (2026-11-30, хэрэглэгч: «нэг аккаунтыг бүх шатанд тохируулах») ══════════ */
+/* remote: нэг аккаунт хоёр шатанд — хоёулаа үлдэнэ, шат бүр өөрийн багц ба тугтай */
+_syncRemoteAssigns([
+  { user: 'olon', stage: 'manager', bagts: ['Багц 2'], viewOnly: true },
+  { user: 'Olon', stage: 'engineer', bagts: ['Багц 1'] },
+  { user: 'busad', stage: 'engineer', bagts: [ALL_BAGTS] },
+]);
+assert.deepEqual(stagesOfUser('olon'), ['engineer', 'manager'], 'хоёр шат хоёулаа (STAGE_ORDER дарааллаар)');
+assert.deepEqual(stagesOfUser('  OLON '), ['engineer', 'manager'], 'үсгийн хэлбэр/зайд тэсвэртэй');
+assert.deepEqual(stagesOfUser('hen_ch'), []);
+assert.deepEqual(stagesOfUser(null), []);
+assert.equal(stageOfUser('olon'), 'engineer', 'stageOfUser = ЭХНИЙ шат');
+assert.equal(listAssigns().filter((a) => a.user === 'olon').length, 2, 'шат бүрд нэг мөр');
+/* багц шат бүрд тусдаа */
+assert.deepEqual(bagtsFor('olon', 'engineer'), ['Багц 1']);
+assert.deepEqual(bagtsFor('olon', 'manager'), ['Багц 2']);
+assert.deepEqual(bagtsFor('olon', 'director'), [], 'томилогдоогүй шат — хоосон');
+assert.deepEqual(new Set(bagtsScope('olon')), new Set(['Багц 1', 'Багц 2']));
+/* «Зөвхөн харна» шат бүрд тусдаа; шатгүй асуулт — БҮХ мөр тугтай үед л үнэн */
+assert.equal(isViewOnly('olon', 'manager'), true);
+assert.equal(isViewOnly('olon', 'engineer'), false);
+assert.equal(isViewOnly('olon'), false, 'нэг шатанд шийдвэрлэдэг хүн «зөвхөн харна» биш');
+assert.equal(isViewOnly('olon', 'director'), false, 'томилогдоогүй шатанд туг үнэн биш');
+/* resolveFlowStage — өөрийн шатуудаас сонгоно, бусдыг үл тооно */
+{
+  let f = resolveFlowStage('olon', 'injener');
+  assert.equal(f.stage, 'engineer', 'сонголтгүй → эхний шат');
+  assert.equal(f.canReview, true);
+  assert.equal(f.canPick, false);
+  assert.deepEqual(f.scope, ['Багц 1']);
+  assert.deepEqual(f.stages, ['engineer', 'manager'], 'олон шаттай → шатуудын жагсаалт');
+  f = resolveFlowStage('olon', 'injener', 'manager');
+  assert.equal(f.stage, 'manager', 'өөрийн шатыг сонговол тэр шат');
+  assert.equal(f.canReview, false, 'тэр шатны «Зөвхөн харна» туг үйлчилнэ');
+  assert.deepEqual(f.scope, ['Багц 2'], 'тэр шатны багц');
+  f = resolveFlowStage('olon', 'injener', 'director');
+  assert.equal(f.stage, 'engineer', 'томилогдоогүй шат сонгож тойрохгүй — эхний шат');
+  assert.deepEqual(f.scope, ['Багц 1']);
+  assert.equal(f.canReview, true);
+  f = resolveFlowStage('busad', 'injener', 'manager');
+  assert.equal(f.stage, 'engineer', 'нэг шаттай аккаунт өөр шат сонгож чадахгүй');
+  assert.equal(f.stages, undefined, 'нэг шаттай → жагсаалтгүй');
+}
+/* setViewOnly: шат өгвөл тэр мөр, өгөхгүй бол бүх мөр — шат/багц хэвээр */
+{
+  let v = setViewOnly('olon', true, 'engineer'); assert.equal(v.ok, true); await v.sync;
+  assert.equal(isViewOnly('olon', 'engineer'), true);
+  assert.equal(isViewOnly('olon', 'manager'), true);
+  assert.equal(isViewOnly('olon'), true, 'бүх мөр тугтай → шатгүй асуултад үнэн');
+  v = setViewOnly('olon', false, 'manager'); await v.sync;
+  assert.equal(isViewOnly('olon', 'manager'), false);
+  assert.equal(isViewOnly('olon', 'engineer'), true, 'нэг шатны тугийг солиход нөгөө шат хөндөгдөв');
+  v = setViewOnly('olon', false); await v.sync;
+  assert.equal(isViewOnly('olon', 'engineer'), false, 'шатгүй дуудлага БҮХ мөрийн тугийг солино');
+  assert.equal(isViewOnly('olon', 'manager'), false);
+  assert.deepEqual(stagesOfUser('olon'), ['engineer', 'manager'], 'туг солиход шат алдагдав');
+  assert.deepEqual(bagtsFor('olon', 'manager'), ['Багц 2'], 'туг солиход багц алдагдав');
+  assert.equal(setViewOnly('olon', true, 'director').ok, false, 'томилогдоогүй шатанд туг тавигдав');
+}
+/* бичилт унасан (remote-гүй) аккаунт — remote синк түүний БҮХ шатны локал мөрийг хадгална */
+{
+  const ws = setAssign('olon_loc', 'engineer', ['Багц 1']); assert.equal(await ws.sync, false);
+  const ws2 = setAssign('olon_loc', 'director', ['Багц 3.1']); assert.equal(await ws2.sync, false);
+  assert.deepEqual(stagesOfUser('olon_loc'), ['engineer', 'director']);
+  _syncRemoteAssigns([{ user: 'olon_loc', stage: 'engineer', bagts: ['Багц 2'] }]);
+  assert.deepEqual(stagesOfUser('olon_loc'), ['engineer', 'director'], 'унасан бичилттэй аккаунтын нэг шат remote синкээр алга болов');
+  assert.deepEqual(bagtsFor('olon_loc', 'engineer'), ['Багц 1'], 'локал мөр (бичилт хүлээгдэж буй) ялна');
+  assert.deepEqual(bagtsFor('olon_loc', 'director'), ['Багц 3.1']);
+  /* нэг шатнаас хасах — нөгөө нь үлдэнэ */
+  const r1 = removeAssign('olon_loc', 'director'); await r1.sync;
+  assert.deepEqual(stagesOfUser('olon_loc'), ['engineer'], 'нэг шатнаас хасахад нөгөө шат алга болов');
+  assert.deepEqual(bagtsFor('olon_loc', 'engineer'), ['Багц 1']);
+  const r2 = removeAssign('olon_loc', 'engineer'); await r2.sync;
+  assert.deepEqual(stagesOfUser('olon_loc'), []);
+}
+console.log('✅ нэг аккаунт олон шат — stagesOfUser · багц/туг шат бүрд · resolveFlowStage сонголт · синк');
+
 
 /* ══════════ ШИЙДВЭР ГАРГАХ ЗАМ — ДОМЭЙН ТҮВШИНД ХАМГААЛАГДСАН ══════════ */
 /**
@@ -312,10 +431,15 @@ console.log('✅ ХӨНДЛӨНГИЙН ХЯНАЛТ — харна, шийдв�
     'hyanaltStore: домэйн эрхийн хамгаалагч (authz) АЛГА — UI л барина');
   assert.ok(/from '\.\/guitsetgelAcl'/.test(S),
     'hyanaltStore: ACL импортлоогүй — эрхийг хаанаас ч шалгаж чадахгүй');
-  for (const n of ['stageOfUser', 'isViewOnly', 'bagtsFor']) {
+  for (const n of ['stagesOfUser', 'isViewOnly', 'bagtsFor']) {
     assert.ok(S.includes(n + '('),
       'hyanaltStore.authz: ' + n + ' шалгагдаагүй');
   }
+  /* 2026-11-30: олон шаттай аккаунт — шат нь өөрийн шатуудын НЭГ бол хангалттай; харагч туг ТЭР шатных */
+  const az = S.slice(S.indexOf('function authz('), S.indexOf('const SAME_ROUND_MSG'));
+  assert.ok(az.includes('if (isViewOnly(u, stage)) return tr('), 'hyanaltStore.authz: «Зөвхөн харна» тугийг тэр шатаар шалгаагүй');
+  assert.ok(az.includes('if (!stagesOfUser(u).includes(stage)) {'), 'hyanaltStore.authz: олон шатны томилгоог шалгаагүй');
+  assert.ok(!az.includes('stageOfUser(u) !== stage'), 'hyanaltStore.authz: нэг шатны хуучин шалгалт буцаж ирэв — 2 дахь шатанд шийдвэр гаргаж чадахгүй');
 
   const ia = S.indexOf('const deny = authz(a.stage');
   const iar = S.indexOf('archiveSubmission(cur, a.subAt, a.stage)');
@@ -371,4 +495,4 @@ console.log('✅ ШИЙДВЭР — домэйн түвшинд шалгагда
 }
 console.log('✅ purgeAssign · retryFlow · setViewOnly — зөвхөн системийн админ');
 
-console.log('\nacl: ok — fail-closed · шат=томилгоо · нэг аккаунт нэг шат · tombstone · дараалал · харагч');
+console.log('\nacl: ok — fail-closed · шат=томилгоо · нэг аккаунт олон шат · tombstone · дараалал · харагч');

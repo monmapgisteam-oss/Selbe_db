@@ -28,7 +28,7 @@ import {
   ALL, CATALOG, JOB_DEFS, canDo, compile, coverage, decompile, describe, findDef, jobFit, normRights, personWith, replacePerson, rightsDiff,
   validate, whoCan,
   type Catalog, type Change, type Diff, type Grant, type JobDef, type PackageCoverage, type Person, type Problem,
-  type Rights, type RightsInput, type Sys,
+  type FlowRight, type Rights, type RightsInput, type Sys,
 } from './jobModel';
 
 /* ══════════════════════ Оролт ══════════════════════ */
@@ -55,7 +55,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export function rightsOf(snap: Snapshot, user: string, cat: Catalog = CATALOG): Rights {
   const k = lc(user);
   const a = snap.accounts.find((x) => lc(x.user) === k);
-  const f = snap.flow.find((x) => lc(x.user) === k);
+  /* 2026-11-30: нэг аккаунт олон шатанд — бүх мөр */
+  const fs = snap.flow.filter((x) => lc(x.user) === k);
   const acl: NonNullable<RightsInput['acl']> = {};
   for (const sys of SCOPED_SYSTEMS) {
     const row = snap.acl[sys]?.find((x) => lc(x.user) === k);
@@ -65,7 +66,7 @@ export function rightsOf(snap: Snapshot, user: string, cat: Catalog = CATALOG): 
     role: a?.role ?? null,
     views: a?.views ?? [],
     docs: a?.docs === true,
-    flow: f ? { stage: f.stage, bagts: f.bagts, viewOnly: f.viewOnly === true } : null,
+    flows: fs.map((f) => ({ stage: f.stage, bagts: f.bagts, viewOnly: f.viewOnly === true })),
     acl,
     caps: snap.caps[k] ?? [],
   }, cat);
@@ -230,7 +231,7 @@ export const tidy = (p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog
 
 /** Хүний одоо барьж буй багцууд (урсгал · хуваарь · обьём · нэмэлт ажил · чанар) — `PKG_GROUPS`-ийн нэрээр; `*` бол бүгд */
 export function touchedPkgs(r: Rights, cat: Catalog = CATALOG): string[] {
-  const lists = [r.flow?.bagts ?? [], ...(['huvaari', 'obyem', 'ajil', 'chanar'] as const).flatMap((sys) => (r.acl[sys] ?? []).map((g) => g.bagts))];
+  const lists = [...r.flows.map((f) => f.bagts), ...(['huvaari', 'obyem', 'ajil', 'chanar'] as const).flatMap((sys) => (r.acl[sys] ?? []).map((g) => g.bagts))];
   if (lists.some((l) => l[0] === ALL)) return [ALL];
   const on = new Set(lists.flat());
   return cat.groups.filter((g) => on.has(g));
@@ -239,7 +240,7 @@ export function touchedPkgs(r: Rights, cat: Catalog = CATALOG): string[] {
 /**
  * АЛБАН ҮҮРЭГ СОЛИХ — шинэ албан үүргийн эрх үйлчилж, хуучных арилна:
  *   · «хассан» ялгаа арилна (хуучин үүргийнх байсан); «нэмсэн» ялгаа ХЭВЭЭР (тухайн хүний онцгой эрх) — гэхдээ шинэ үүрэг өөрөө
- *     шаттай бол «нэмсэн» шат арилна (нэг аккаунт = нэг шат; шатыг шинэ үүрэг тодорхойлно)
+ *     шаттай бол «нэмсэн» шат арилна (шатыг шинэ үүрэг тодорхойлно; нэмэлт шатыг дараа нь тусад нь нэмнэ)
  *   · багцын жагсаалт — шинэ үүрэг багцаар ажилладаг бол хэвээр; хоосон бол одоо барьж буй багцуудаас (`touchedPkgs`)
  */
 export function setJob(p: Person, job: Role | null, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog = CATALOG): Person {
@@ -294,9 +295,12 @@ export function baseItems(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Ca
   const now = compile(p, defs, cat);
   const out: Item[] = [];
   const push = (id: string, diff: Diff): void => { out.push({ id, diff, text: describe(diff, defs, cat) }); };
-  if (base.flow && now.flow?.stage === base.flow.stage) {
-    const bagts = meet(base.flow.bagts, now.flow.bagts);
-    if (bagts.length) push('flow', { kind: 'stage', stage: base.flow.stage, bagts, ...(base.flow.viewOnly ? { viewOnly: true } : {}) });
+  for (const bf of base.flows) {
+    const nf = now.flows.find((f) => f.stage === bf.stage);
+    if (!nf) continue;
+    const bagts = meet(bf.bagts, nf.bagts);
+    /* Нэг шаттай үед урьдын `flow` id хэвээр — олон шаттай албан үүрэгт шат бүр өөрийн id */
+    if (bagts.length) push(base.flows.length === 1 ? 'flow' : `flow:${bf.stage}`, { kind: 'stage', stage: bf.stage, bagts, ...(bf.viewOnly ? { viewOnly: true } : {}) });
   }
   for (const sys of SCOPED_SYSTEMS) {
     for (const g of base.acl[sys] ?? []) {
@@ -343,7 +347,7 @@ export const AUTO_VIEW: ViewKey = 'hyanaltHugatsaa';
 /** «Төлбөрийн акт (IPC)» нь «Санхүүжилт» нээлттэй (шууд эсвэл засах эрхээр) хүнд автоматаар нээгдэнэ (`permissions.resolveAccess`) */
 export const AUTO_VIEW_FIN: ViewKey = 'ipc';
 
-type AutoIn = Pick<Rights, 'flow' | 'role' | 'views' | 'caps' | 'acl'>;
+type AutoIn = Pick<Rights, 'flows' | 'role' | 'views' | 'caps' | 'acl'>;
 
 /**
  * Автомат нэмэлтээс ӨМНӨ ажиллах үед нээлттэй харагдацууд (`permissions.resolveAccess`-ийн адил): шууд харагдац · эрхийн гэр
@@ -358,7 +362,7 @@ function openViewsOf(r: AutoIn): ViewKey[] {
     for (const g of r.acl[sys] ?? []) if (map[g.role]) caps.push(map[g.role]);
   }
   for (const c of caps) for (const v of CAP_HOST_VIEW[c] ?? []) out.add(v);
-  if (r.flow || r.role === 'zahiral') out.add('guitsetgel');
+  if (r.flows.length || r.role === 'zahiral') out.add('guitsetgel');
   return [...out];
 }
 
@@ -407,8 +411,8 @@ export const confirmList = (want: Rights, have: Rights, defs: readonly JobDef[] 
 
 export type Step =
   | { kind: 'account'; role: Role | null; views: ViewKey[]; docs: boolean }
-  /** `flow: null` = томилгооноос хасна */
-  | { kind: 'flow'; flow: Rights['flow']; from: Rights['flow'] }
+  /** Нэг шатны мөр (2026-11-30: нэг аккаунт олон шатанд). `flow: null` = тэр шатнаас хасна */
+  | { kind: 'flow'; stage: Stage; flow: FlowRight | null; from: FlowRight | null }
   /** `grants: []` = хуваарилалтаас бүрэн хасна */
   | { kind: 'acl'; sys: Sys; grants: Grant[] }
   | { kind: 'caps'; add: CapKey[]; remove: CapKey[] };
@@ -416,7 +420,7 @@ export type Step =
 /**
  * БИЧИХ ТӨЛӨВЛӨГӨӨ — ЗӨВХӨН зөрсөн хэсэг, аюулгүй дарааллаар:
  *   1. аккаунтын мөр (үүрэг · харагдац) — шинэ аккаунт эхлээд үүснэ; Ерөнхий захирлаас шилжихэд урсгалд томилох эрх нээгдэнэ
- *   2. гүйцэтгэлийн урсгал — нэг шат, багц, «зөвхөн харна»
+ *   2. гүйцэтгэлийн урсгал — шат бүр (багц, «зөвхөн харна»); нэг аккаунт олон шатанд
  *   3. багцын зургаан хуваарилалт — хуваарилалт өөрөө үүргийн эрхийг олгож/буцаана
  *   4. энгийн эрх — зөвхөн нэмсэн/хассан (бусад админы завсрын өөрчлөлт хадгалагдана)
  */
@@ -425,7 +429,10 @@ export function writePlan(want: Rights, have: Rights, isNew: boolean): Step[] {
   if (isNew || want.role !== have.role || !same(want.views, have.views) || want.docs !== have.docs) {
     out.push({ kind: 'account', role: want.role, views: [...want.views], docs: want.docs });
   }
-  if (!same(want.flow, have.flow)) out.push({ kind: 'flow', flow: want.flow, from: have.flow });
+  for (const st of STAGE_ORDER) {
+    const wf = want.flows.find((f) => f.stage === st) ?? null, hf = have.flows.find((f) => f.stage === st) ?? null;
+    if (!same(wf, hf)) out.push({ kind: 'flow', stage: st, flow: wf, from: hf });
+  }
   for (const sys of SCOPED_SYSTEMS) {
     const w = want.acl[sys] ?? [], h = have.acl[sys] ?? [];
     if (!same(w, h)) out.push({ kind: 'acl', sys, grants: w.map((g) => ({ role: g.role, bagts: [...g.bagts] })) });

@@ -47,7 +47,9 @@ export function GuitsetgelAcl() {
   const failed = new Set(flowFailedUsers());
   /** Эрхийн мөр (үүрэг/харагдац) ArcGIS-т хүрээгүй — `permissions` dirty-set */
   const dirtyPerms = new Set(dirtyKeys());
-  const rowOf = new Map(listAssigns().map((a) => [a.user, a] as const));
+  /** (аккаунт, шат) → мөр — нэг аккаунт олон шатанд (2026-11-30) */
+  const rowOf = new Map(listAssigns().map((a) => [`${a.user}#${a.stage}`, a] as const));
+  const rowAt = (u: string, st: string) => rowOf.get(`${u.toLowerCase()}#${st as Stage}`);
 
   const act = (op: Parameters<typeof run>[0]) => {
     if (locked) { setErr(LOCK_MSG); return; }
@@ -72,7 +74,7 @@ export function GuitsetgelAcl() {
   return (
     <div className={s.aclWrap}>
       <p className={s.aclNote}>
-        {tr('Мөр = багц, багана = шат. «+»-ээр аккаунт нэмж, ✕-ээр хасна. Нэг аккаунт зөвхөн НЭГ шатанд байна — өөр шатанд нэмбэл шилжүүлэхийг асууна.')}
+        {tr('Мөр = багц, багана = шат. «+»-ээр аккаунт нэмж, ✕-ээр хасна. Нэг аккаунтыг хэд хэдэн шатанд (бүх шатанд ч) томилж болно — шат бүр өөрийн багц ба «Зөвхөн харна»-тай. Нэг илгээлтийг нэг хүн хоёр шатанд батлахгүй, өөрийн илгээснийг өөрөө хянахгүй.')}
         {' '}
         {tr('Томилгоо ArcGIS дээрх хуваалцсан хүснэгтэд хадгалагдаж, нэвтрэхэд шууд үйлчилнэ. Томилохын хамт «Гүйцэтгэлийн хяналт» харагдац нээгдэж, хасахад буцаагдана. Шат ба багц нь ЭНЭ томилгооноос гарна — үүргээс биш.')}
       </p>
@@ -94,21 +96,17 @@ export function GuitsetgelAcl() {
           return { key: st, label: STAGE_LABEL[st], count: live.length - vo, more: vo ? tr('+{0} зөвхөн харна', String(vo)) : undefined };
         })}
         holders={cell}
-        stuck={(_pkg, _st, hs) => !hs.some((h) => !h.gone && !h.absent && !rowOf.get(h.user)?.viewOnly && roleOf(h.user) !== 'zahiral')}
+        stuck={(_pkg, st, hs) => !hs.some((h) => !h.gone && !h.absent && !rowAt(h.user, st)?.viewOnly && roleOf(h.user) !== 'zahiral')}
         stuckTitle={() => tr('Энэ багцын энэ шатанд шийдвэрлэх аккаунт алга — ажил энд гацна')}
         candidates={(pkg, st) => accounts
-          .filter((u) => !portalMissing(u) && roleOf(u) !== 'zahiral' && planCellAdd(rowOf.get(u.toLowerCase()), st as Stage, pkg).kind !== 'none')
-          .map((u) => {
-            const cur = rowOf.get(u.toLowerCase());
-            const name = roleForUser(u) === 'super' ? `${u} (${tr('админ')})` : u;
-            return { value: u, label: cur && cur.stage !== st ? tr('{0} (одоо: {1} — шилжинэ)', name, STAGE_LABEL[cur.stage]) : name };
-          })}
+          .filter((u) => !portalMissing(u) && roleOf(u) !== 'zahiral' && planCellAdd(rowAt(u, st), st as Stage, pkg).kind !== 'none')
+          .map((u) => ({ value: u, label: roleForUser(u) === 'super' ? `${u} (${tr('админ')})` : u }))}
         onAdd={(pkg, st, u) => act(flowCellOp(u, st as Stage, pkg, true))}
         onRemove={(pkg, st, h) => act(flowCellOp(h.user, st as Stage, pkg, false))}
         addTitle={(r, c) => tr('{0} — {1} шатанд аккаунт нэмэх', r.label, c.label)}
-        flag={(h) => {
-          const a = rowOf.get(h.user);
-          return a && !h.gone && !h.absent && !h.admin ? <ViewOnlyFlag a={a} off={off} onClick={() => act(flowViewOnlyOp(a.user, !a.viewOnly))} /> : null;
+        flag={(h, _pkg, st) => {
+          const a = rowAt(h.user, st);
+          return a && !h.gone && !h.absent && !h.admin ? <ViewOnlyFlag a={a} off={off} onClick={() => act(flowViewOnlyOp(a.user, !a.viewOnly, a.stage))} /> : null;
         }}
         off={off}
         canOpen={() => { if (locked) { setErr(LOCK_MSG); return false; } return true; }}
@@ -128,8 +126,8 @@ function ViewOnlyFlag({ a, off, onClick }: { a: Assign; off: boolean; onClick: (
       aria-pressed={!!a.viewOnly}
       aria-label={`${tr('Зөвхөн харна')}: ${a.user}`}
       disabled={off}
-      title={tr('«Зөвхөн харна» ({0}) — асаавал гүйцэтгэлийг ХАРНА, батлах/буцаах товч идэвхгүй. Аккаунтын нэг тохиргоо: энд солиход «{1}»-ийн бүх багцад нэгэн адил үйлчилнэ.',
-        a.viewOnly ? tr('асаалттай') : tr('унтраалттай'), a.user)}
+      title={tr('«Зөвхөн харна» ({0}) — асаавал энэ шатанд гүйцэтгэлийг ХАРНА, батлах/буцаах товч идэвхгүй. Шатны нэг тохиргоо: энд солиход «{1}»-ийн {2} шатны бүх багцад нэгэн адил үйлчилнэ.',
+        a.viewOnly ? tr('асаалттай') : tr('унтраалттай'), a.user, STAGE_LABEL[a.stage])}
       onClick={onClick}
     >
       {a.viewOnly ? tr('◉ харна') : '○'}
