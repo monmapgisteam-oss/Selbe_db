@@ -214,6 +214,16 @@ type Inc = {
   kind: string;
 };
 
+/**
+ * «Осол / зөрчил» (`field_12`) — донат ба газрын зургийн PIN нэг өнгөөр (2026-11-30, хэрэглэгч: «осол улаан, зөрчил шар
+ * pin — энэ чартын төлөвөөр»). ArcGIS тэмдэг CSS хувьсагч уншдаггүй тул hex.
+ */
+const INC_KIND_HUE = { osol: '#dc2626', zurchil: '#eab308', none: '#94a3b8' } as const;
+type IncKindClass = keyof typeof INC_KIND_HUE;
+/** Домэйн нэр эсвэл код (`osol` / `zurchil`) → ангилал */
+const incKindClass = (kind: string): IncKindClass =>
+  /^(осол|osol)/i.test(kind) ? 'osol' : /(зөрчил|zurchil|zorchil)/i.test(kind) ? 'zurchil' : 'none';
+
 /** Ослын огноо — 0 (маягтад огноо алга) бол «1970.01.01» биш «огноогүй» */
 const incDate = (d: number): string => (d > 0 ? date(d) : tr('огноогүй'));
 
@@ -1380,6 +1390,41 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
       },
     };
   }, [cranes]);
+  /**
+   * ОСЛЫН ФОКУС — «Осол / зөрчил» донатын ангиллаар PIN (2026-11-30, хэрэглэгч): осол улаан, зөрчил шар, заагаагүй саарал.
+   * `objectid`-аар ангилна (`bufferStyle`-ийн загвар) — талбарын код ямар ч байсан (кирилл, латин, тоо, «Бусад») донаттай
+   * ЯГ ижил. Бусад фокус/тойм хэвээр (улбар шар ромбо).
+   */
+  const incStyle = useMemo(() => {
+    if (!incOpen || !inc.length) return undefined;
+    const ids: Record<Exclude<IncKindClass, 'none'>, number[]> = { osol: [], zurchil: [] };
+    for (const x of inc) {
+      const k = incKindClass(x.kind);
+      if (k !== 'none' && x.oid > 0) ids[k].push(x.oid);
+    }
+    return {
+      'habea:osol': {
+        marker: 'pin' as const,
+        size: 11.25, // = 15px — «Үл нийцлийн арилгалт»-ын pin-тэй ижил
+        classes: {
+          expression: `var o = [${ids.osol.join(',')}];\nvar z = [${ids.zurchil.join(',')}];\nvar id = $feature.objectid;\n`
+            + "IIf(IndexOf(o, id) > -1, 'osol', IIf(IndexOf(z, id) > -1, 'zurchil', 'none'))",
+          hues: { ...INC_KIND_HUE },
+        },
+      },
+    };
+  }, [incOpen, inc]);
+  /** Газрын зургийн тайлбар — ослын фокуст давхаргын ганц улбар шар биш, pin-ий ангиллаар (байгаа ангилал л) */
+  const incLegend = useMemo(() => {
+    if (!incStyle) return null;
+    const has = new Set(inc.map((x) => incKindClass(x.kind)));
+    const name: Record<IncKindClass, string> = { osol: tr('Осол'), zurchil: tr('Зөрчил'), none: tr('Төрөл заагаагүй') };
+    return (Object.keys(INC_KIND_HUE) as IncKindClass[]).filter((k) => has.has(k)).map((k) => ({ k, hue: INC_KIND_HUE[k], label: name[k] }));
+  }, [incStyle, inc]);
+  const habeaLayerStyle = useMemo(
+    () => (bufferStyle || incStyle ? { ...bufferStyle, ...incStyle } : undefined),
+    [bufferStyle, incStyle],
+  );
 
   /* Өдөр тутмын цувааnууд — сонгосон гүйцэтгэгчийг дагана */
   const byDay = useMemo(() => byDaySeries(laborRows, coEff, 'niitAjiltan'), [laborRows, coEff]);
@@ -1425,15 +1470,14 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const incByType = riskRed(categoryColors(topN(countBy(incTypeBase, (x) => x.type), 4)));
   /**
    * «Осол / зөрчил» (2026-11-30, хэрэглэгч: «Осол, зөрчил гэсэн 2 төрөл — field_12») — «Ослын дэлгэрэнгүй мэдээлэл»-ийн дээр.
-   * Өөрийн хэмжээс (`incKind`) — дарахад жагсаалт, газрын зураг, бусад чарт дагана. Өнгө нь хүнд байдлаар: осол улаан,
-   * зөрчил улбар шар, заагаагүй саарал.
+   * Өөрийн хэмжээс (`incKind`) — дарахад жагсаалт, газрын зураг, бусад чарт дагана. Өнгө нь газрын зургийн pin-тэй ижил
+   * (`INC_KIND_HUE`): осол улаан, зөрчил шар, заагаагүй саарал.
    */
   const incKindBase = inc.filter((x) => incPass(x, 'incKind'));
   const incByKind = countBy(incKindBase, (x) => x.kind).map((it) => ({
     ...it,
     label: it.key === '—' ? tr('Төрөл заагаагүй') : it.label,
-    /* Домэйн уншигдаагүй бол код (`osol` / `zurchil`) ирж болно */
-    color: /^(осол|osol)/i.test(it.key) ? 'var(--bad)' : /(зөрчил|zurchil|zorchil)/i.test(it.key) ? 'var(--warn)' : 'var(--ink-3)',
+    color: INC_KIND_HUE[incKindClass(it.key)],
   }));
   const incByCause = countBy(inc.filter((x) => incPass(x, 'cause') && x.cause !== '—'), (x) => x.cause);
   /**
@@ -2078,7 +2122,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           visible={mapVisible}
           opacity={opacity}
           layerWhere={layerWhere}
-          layerStyle={bufferStyle}
+          layerStyle={habeaLayerStyle}
           zone={zone}
           onPick={onPick}
         />
@@ -2173,6 +2217,14 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
         <div className={o.legend}>
           {mapVisible.slice(0, 8).map((id) => {
             const Ld = LAYER_BY_ID[id];
+            /* Ослын фокус — pin-ий өнгөөр (2026-11-30) */
+            if (id === 'habea:osol' && incLegend) {
+              return incLegend.map((x) => (
+                <span key={`${id}:${x.k}`} className={o.legendItem} title={`${Ld?.title ?? ''} — ${x.label}`}>
+                  <i style={{ background: x.hue }} />{x.label}
+                </span>
+              ));
+            }
             return Ld ? (
               <span key={id} className={o.legendItem} title={Ld.title}>
                 <i style={{ background: Ld.hue }} />{Ld.title}

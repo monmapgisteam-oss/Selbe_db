@@ -1075,6 +1075,8 @@ const en: Record<string, string> = {
   "Дарж шүүнэ — дэлгэрэнгүй жагсаалт, газрын зураг тухайн төрлөөр": "Click to filter — the detail list and map show that type",
   "Төрөл заагаагүй": "Type not specified",
   "Осол / зөрчил": "Incident / violation",
+  "Осол": "Incident",
+  "Зөрчил": "Violation",
   "Шинэ үл нийцлийн мэдэгдэл {0}": "{0} new non-conformity notices",
   "Үл нийцэл #{0}": "Non-conformity #{0}",
   "{0} хоног нээлттэй": "open {0} days",

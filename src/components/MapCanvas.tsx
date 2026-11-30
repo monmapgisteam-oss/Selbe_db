@@ -1540,6 +1540,8 @@ export const MapCanvas = memo(function MapCanvas({
     width?: number;
     /** Цэгэн давхаргын диаметр (px) — `DOT_SCALE` ХЭРЭГЛЭГДЭХГҮЙ, шууд утга */
     size?: number;
+    /** Цэгэн давхаргын тэмдгийн хэлбэр — өгөөгүй бол давхаргынх (`LayerDef.marker`); 2026-11-30, ХАБЭА-ийн ослын pin */
+    marker?: NonNullable<LayerDef['marker']>;
     classes?: { expression: string; hues: Record<string, string> };
   }>;
   /**
@@ -4021,7 +4023,7 @@ export const MapCanvas = memo(function MapCanvas({
             styleBackup.current[l.id] = fl.renderer as unknown;
           const symOf = (hue: string) => (
             d?.geom === 'point'
-              ? dot(hue, ov.size ?? (d.size ?? 9) * DOT_SCALE, d.marker ?? 'circle')
+              ? dot(hue, ov.size ?? (d.size ?? 9) * DOT_SCALE, ov.marker ?? d.marker ?? 'circle')
               : d?.geom === 'line'
                 ? line(hue, ov.width ?? d.width ?? LINE_PX, d.dash ?? 'solid')
                 : fill(hue, ov.fill ?? 0.25, ov.width ?? 3));

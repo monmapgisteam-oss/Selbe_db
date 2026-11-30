@@ -202,6 +202,17 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
     'const ids = fInc.map((x) => x.oid);',
   ]) assert.ok(habea.includes(s), `хөндлөн шүүлт: ${s.slice(0, 50)}`);
   assert.ok(/pkgEff \|\| sel\.incType\.length \|\| sel\.incKind\.length/.test(habea), 'сонголт газрын зургийн шүүлтийг асаана');
+  /* 2026-11-30 (хэрэглэгч): ослын фокуст газрын зураг — осол улаан, зөрчил шар PIN, донатын ангиллаар */
+  assert.match(habea, /const INC_KIND_HUE = \{ osol: '#dc2626', zurchil: '#eab308', none: '#94a3b8' \} as const;/, 'pin ба донат нэг өнгө');
+  assert.ok(habea.includes('color: INC_KIND_HUE[incKindClass(it.key)],'), 'донат ижил өнгө');
+  const st = habea.slice(habea.indexOf('const incStyle = useMemo('), habea.indexOf('const incLegend = useMemo('));
+  assert.ok(st.includes('if (!incOpen || !inc.length) return undefined;'), 'зөвхөн ослын фокуст');
+  assert.ok(st.includes("marker: 'pin' as const") && st.includes('incKindClass(x.kind)') && st.includes('$feature.objectid'),
+    'pin · objectid-аар донатын ангилал (код ямар ч байсан)');
+  assert.ok(habea.includes('layerStyle={habeaLayerStyle}') && habea.includes('{ ...bufferStyle, ...incStyle }'), 'кран буфертэй хамт');
+  assert.ok(habea.includes("if (id === 'habea:osol' && incLegend)"), 'газрын зургийн тайлбар pin-ий өнгөөр');
+  const mc = readFileSync(new URL('../components/MapCanvas.tsx', import.meta.url), 'utf8');
+  assert.ok(mc.includes("ov.marker ?? d.marker ?? 'circle'"), 'MapCanvas: дарлагын тэмдгийн хэлбэр (opt-in)');
 }
 
 console.log('habeaUzleg.ui.check: OK');
