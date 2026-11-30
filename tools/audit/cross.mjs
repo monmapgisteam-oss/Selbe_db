@@ -300,7 +300,15 @@ async function ipcZoruu() {
   const C = HO_IPC.contractFields;
   const P = HO_IPC.payFields;
   const rows = planAutoZoruu(ho).map((x) => ({ төрөл: 'guits_zoruu', oid: x.oid, гэрээ: txt(byOid.get(x.oid)?.[C.code]), хадгалсан: x.from, бодсон: x.to }));
-  for (const r of unlinkedPays(ho)) rows.push({ төрөл: 'багцад холбогдоогүй төлбөр', oid: r[HO_IPC.oid], гэрээ: txt(r[C.code]), мөр: txt(r[P.id]), багц: txt(r[C.pkg]), дүн: r[P.amount] });
+  /* 2026-11-30: олон багцын гэрээний төлбөрийг 182 гэрээний дүнгийн жингээр багцуудад хуваадаг (`planPaidSync`) — 182-т
+     оноогдсон бол зөв. Зөвхөн 182-ын аль ч гэрээний мөрт оноогдоогүйг мэдээлнэ. */
+  const { loadCfContractRows } = await import('../../src/lib/hoSync/sync.ts');
+  const { planPaidSync } = await import('../../src/lib/hoSync/compute.ts');
+  const lost = new Set(planPaidSync(ho, await loadCfContractRows()).unassigned);
+  for (const r of unlinkedPays(ho)) {
+    if (!lost.has(txt(r[P.id]) || String(r[HO_IPC.oid]))) continue;
+    rows.push({ төрөл: 'багцад холбогдоогүй төлбөр', oid: r[HO_IPC.oid], гэрээ: txt(r[C.code]), мөр: txt(r[P.id]), багц: txt(r[C.pkg]), дүн: r[P.amount] });
+  }
   const ids = new Map();
   for (const r of ho) { const k = txt(r[P.id]); if (k) ids.set(k, (ids.get(k) ?? 0) + 1); }
   for (const [k, n] of ids) if (n > 1) rows.push({ төрөл: 'давхардсан murun_id', мөр: k, тоо: n });
