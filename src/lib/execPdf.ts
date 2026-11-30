@@ -14,7 +14,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { money2, num, pct, dateTime } from '@/lib/format';
 import { PAPER, INK, INK2, INK3, MUTED, RULE, RULE2, SURF, ACCENT, RED, AMBER, T, tableLayout, th, td, tdBold } from '@/lib/pdfTheme';
 import {
-  execFindings, execFindingBrief, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel,
+  execFindings, execFindingBrief, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel, execPkgText,
   type ExecFinding, type ExecReport, type ExecAppendix,
 } from '@/lib/execReport';
 import { TOLOV } from '@/lib/zovshoorol';
@@ -24,7 +24,7 @@ import { gapPts, planScopeNote } from '@/lib/gdash';
 import { coverageNote, coverageOk } from '@/lib/planProgress';
 import { renderPdfBase64, download } from '@/lib/emailReport';
 import { execSections, execSectionNo, execSectionTitle, type ExecSectionKey } from '@/lib/execSections';
-import { execDeltaRows, packTrendOf, givenTrendOf, type ExecDeltas } from '@/lib/execPeriodCalc';
+import { execDeltaRows, givenTrendOf, type ExecDeltas } from '@/lib/execPeriodCalc';
 
 /**
  * Бүлгийн гарчиг — дугаар, нэр, доор нь нэг мөрийн тодорхойлолт.
@@ -444,16 +444,17 @@ export async function buildExecDoc(
       ...(p.planExcluded.length ? [note(planScopeNote(p.planExcluded) ?? '')] : []),
       /* 2026-11-24 (хэрэглэгч: 2-р унтраалга): багц бүрийн хувь — «Багцын гүйцэтгэл» (бүх үе шатын 2-р унтраалгатай мөр),
          төлөвлөгөө нь ижил эхийн P; «Нийт» = багцуудын жигнэсэн дундаж. Орон сууцны биет (`p.actual`) нь дээрх KPI-д хэвээр. */
-      cap(deltas ? `${tr('Багцын гүйцэтгэл')} · ${tr('өөрчлөлт {0} → {1}', deltas.period.from, deltas.period.to)}` : tr('Багцын гүйцэтгэл')),
-      barChart(buildPk.map((k) => {
-        const t = packTrendOf(deltas, k.key, false);
-        return { label: k.name, value: k.progress ?? 0, text: `${pct(k.progress ?? 0, 2)}${t ? ` · ${t.text}` : ''}` };
-      }), { nameW: 110, valW: deltas ? 120 : 70, max: 100 }),
+      /* 2026-11-30 (аудит): хугацааны сум (бөглөх хуудасны биет) энэ хувийн (ТТБ-ийн S) ХАЖУУД ЗУРАГДАХГҮЙ — өөр эх; багц бүрийн
+         биет өөрчлөлт «Хугацааны өөрчлөлт» хүснэгтэд «биет гүйцэтгэл (бөглөх хуудас)» нэртэй. Эх уншигдаагүй бол «уншигдсангүй» (0% БИШ). */
+      cap(tr('Багцын гүйцэтгэл')),
+      ...(p.pkgUnread ? [note(tr('«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн хувийг харуулахгүй.'))] : [
+        barChart(buildPk.map((k) => ({ label: k.name, value: k.progress ?? 0, text: pct(k.progress ?? 0, 2) })), { nameW: 110, valW: 70, max: 100 }),
+      ]),
       { table: { headerRows: 1, widths: ['*', 50, 60, 70, 70], body: [
         [th(tr('Багц')), th(tr('Блок'), true), th(tr('Өрх'), true), th(tr('Багцын гүйцэтгэл'), true), th(tr('Төлөвлөгөө'), true)],
         ...buildPk.map((k): TableCell[] => [
           td(k.name), td(num(k.blocks), true), td(householdsLabel(k), true),
-          td(pct(k.progress ?? 0, 2), true, (k.progress ?? 0) < 5 ? RED : undefined),
+          td(execPkgText(p, k.progress, 2), true, !p.pkgUnread && (k.progress ?? 0) < 5 ? RED : undefined),
           td(k.planned == null ? '—' : pct(k.planned, 2), true),
         ]),
         [tdBold(tr('Нийт')), tdBold(num(p.blocks), true), tdBold(householdsLabel(p), true),

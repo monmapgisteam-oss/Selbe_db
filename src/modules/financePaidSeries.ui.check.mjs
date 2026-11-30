@@ -81,4 +81,25 @@ assert.equal(s.paidCum[s.paidCum.length - 1] + 11, paid, 'хуримтлал + �
 /* pays-гүй (хуучин тестийн) өгөгдөл унахгүй */
 assert.equal(aggregateMonths({ ...fin, pays: undefined }, null).reduce((a, m) => a + m.given, 0), 0);
 
-console.log('financePaidSeries.ui.check.mjs — БҮГД ТЭНЦЛЭЭ (6)');
+/* 2026-11-27 (аудит №5 · №7): БАГЦЫН олголт — тэнхлэгийн гаднах огноо захын сард («Огноогүй» биш), жагсаалттай төлбөр
+   гэрээний дүнгийн жингээр багц бүрд, муж хуваагдахгүй, ТЭЗҮ орохгүй */
+{
+  const { pkgGivenOf } = await import('@/modules/Finance.tsx');
+  const { CONTRACTED } = await import('@/lib/gdash.ts');
+  const cfRow = (pkg, contract) => ({ bagts: pkg, uy_shat: 'Барилга угсралт', ho_dungiin_tailbar: CONTRACTED, geree_dun: contract });
+  const { given, givenTotal } = pkgGivenOf([
+    pay('Багц-1', 7, '2024-03-01'),
+    pay('Багц-1', 3, null),
+    pay('БАГЦ-10, БАГЦ-11', 100, `${axis[axis.length - 1]}-05`),
+    pay('Багц-1-4', 40, `${axis[0]}-02`),
+    pay('Багц-1', 50, `${axis[0]}-03`, 'ТЭЗҮ,Судалгаа'),
+  ], [cfRow('БАГЦ-10', 300), cfRow('БАГЦ-11', 100)], axis);
+  assert.equal(given.get('БАГЦ1')?.get(axis[0]), 7, 'тэнхлэгийн өмнөх → эхний сар');
+  assert.equal(givenTotal.get('БАГЦ1'), 10, 'огноогүй нийтэд орно, ТЭЗҮ орохгүй');
+  assert.equal(givenTotal.get('БАГЦ10'), 75, 'жагсаалт → гэрээний дүнгийн жингээр');
+  assert.equal(givenTotal.get('БАГЦ11'), 25);
+  assert.equal(given.get('БАГЦ11')?.get(axis[axis.length - 1]), 25);
+  assert.equal([...givenTotal.keys()].some((k) => /1-4|14/.test(k)), false, 'муж хуваагдахгүй');
+}
+
+console.log('financePaidSeries.ui.check.mjs — БҮГД ТЭНЦЛЭЭ (7)');

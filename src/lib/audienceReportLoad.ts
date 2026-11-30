@@ -117,6 +117,9 @@ export async function loadAudienceInputs(period: ExecPeriod, user: string, now: 
   /* 2026-11-24: багцын хоцрогдол «Багцын гүйцэтгэл»-ээс — уншигдаагүй (`pkgAvg` алга) бол «lag» уншигдаагүйд тооцно */
   if (!x.prog.pkgAvg) failed.push('lag');
   const ov = ok(saad, 'saad');
+  /* 2026-11-30 (аудит): давхцал нь унасан багц — «саадгүй» биш; нэрээр нь `saadFailed`, эх нь `failed`-д */
+  const saadFailed = ov ? ov.filter((o) => o.failed).map((o) => o.name || o.key) : [];
+  if (saadFailed.length) failed.push('saad');
   const w = ok(wf, 'hse');
   const cfRows = ok(cf, 'cashflow');
   const ph = pl ? phasesOf(pl) : { project: null, phases: [], buildSub: [] };
@@ -127,6 +130,7 @@ export async function loadAudienceInputs(period: ExecPeriod, user: string, now: 
     ipc: hoRows ? { ...ipcStatusTotals(hoRows, x.fin.given), advance: hoTotals(hoRows).advance, perfPaid: hoTotals(hoRows).work } : null,
     lag: x.prog.pkgAvg ? lagInputs(x.prog.packs) : [],
     saad: ov ? ov.filter((o) => !o.failed).map((o) => ({ key: o.key, name: o.name, n: o.oids.length })) : null,
+    ...(saadFailed.length ? { saadFailed } : {}),
     hseDays: w ? [...w.detail.days].sort((a, b) => a.key.localeCompare(b.key)).map((r) => ({ key: r.key, workers: r.workers, technik: r.technik })) : null,
     niigem: pl && !pl.empty ? niigemRows(pl).map((r) => ({ name: txt(r.ner), pct: fin(r.guitsetgel_huvi), bagts: txt(r.bagts_kod), start: fin(r.ehleh_ognoo) })) : null,
     cashOutlook: cfRows ? cashOutlookOf(cfRows, monthKey(now)) : null,

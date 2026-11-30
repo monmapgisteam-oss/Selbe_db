@@ -182,6 +182,57 @@ ok('2026-11-04: «IPC» — loadFinance уналтад нөөц томьёого
   assert.equal(h.pct, null, 'нэг томьёо ачаалагдах хүртэл хувь харуулахгүй');
 });
 
+console.log('\n2б. Олон багцын жагсаалттай төлбөр (2026-11-27, аудит №5)');
+{
+  const { splitListPay, unsplitPays } = await import('./paidShare.ts');
+  const { planPaidSync } = await import('./hoSync/compute.ts');
+  const row = (oid, pkg, contract, phase = 'Барилга угсралт') => ({
+    objectid: oid, bagts: pkg, uy_shat: phase, ho_dungiin_tailbar: CONTRACTED, geree_dun: contract,
+  });
+  const cfL = [row(10, 'БАГЦ-10', 100), row(11, 'БАГЦ-11', 300), row(13, 'БАГЦ-13', 600), row(15, 'БАГЦ-15', 0),
+    row(16, 'БАГЦ-10', 999, 'ТЭЗҮ')];
+  ok('splitListPay — гэрээний дүнгийн жингээр, үе шат ажлын төрлөөр, Σ = төлбөр', () => {
+    const s = splitListPay('БАГЦ-10, БАГЦ-11, БАГЦ-13, БАГЦ-15', 'Барилга угсралт', 1000.01, cfL);
+    const m = new Map(s.map((x) => [x.key, x.amount]));
+    assert.equal(m.get('БАГЦ10'), 100, 'ТЭЗҮ-ийн мөр жинд орохгүй');
+    assert.equal(m.get('БАГЦ11'), 300);
+    assert.ok(Math.abs(s.reduce((a, x) => a + x.amount, 0) - 1000.01) < 1e-9, 'төлбөр хасагдахгүй');
+  });
+  ok('splitListPay — нэг багц, муж («Багц-1-4»), таарах мөргүй жагсаалт → null', () => {
+    assert.equal(splitListPay('Багц-1', 'Барилга угсралт', 5, cfL), null);
+    assert.equal(splitListPay('Багц-1-4', 'Барилга угсралт', 5, cfL), null);
+    assert.equal(splitListPay('БАГЦ-20, БАГЦ-21', 'Барилга угсралт', 5, cfL), null);
+  });
+  ok('splitListPay — ижил багцад ӨӨР гэрээний мөр байвал ЭНЭ гэрээнийхэд л (2026-11-30, ≡ planPaidSync)', () => {
+    const rowN = (oid, pkg, contract, no) => ({ ...row(oid, pkg, contract), geree_dugaar: no });
+    const cf2 = [rowN(1, 'БАГЦ-10', 100, 'A'), rowN(2, 'БАГЦ-10', 900, 'B'), rowN(3, 'БАГЦ-11', 100, 'A')];
+    const s = new Map(splitListPay('БАГЦ-10, БАГЦ-11', 'Барилга угсралт', 1000, cf2, 'A').map((x) => [x.key, x.amount]));
+    assert.equal(s.get('БАГЦ10'), 500, 'B гэрээний 900 жинд орохгүй');
+    assert.equal(s.get('БАГЦ11'), 500);
+    const ho = [{ objectid: 1, murun_id: 'ХО-9', geree_kod: 'Г9', geree_dugaar: 'A', bagts: 'БАГЦ-10, БАГЦ-11', ajliin_turul: 'Барилга угсралт', dun: 1000 }];
+    const ps = planPaidSync(ho, cf2);
+    const paidOf = (oid) => ps.updates.find((u) => u.objectid === oid)?.olgoson_dun ?? null;
+    assert.equal(paidOf(1), s.get('БАГЦ10'), 'planPaidSync-тэй ижил (Багц-10)');
+    assert.equal(paidOf(3), s.get('БАГЦ11'), 'planPaidSync-тэй ижил (Багц-11)');
+    assert.equal(paidOf(2), null, 'B гэрээнд олголт очихгүй');
+    /* Дугаар таарах мөр алга бол бүх тохирох мөр (нөөц) */
+    assert.ok(splitListPay('БАГЦ-10, БАГЦ-11', 'Барилга угсралт', 1000, cf2, 'Z'));
+  });
+  ok('splitListPay ≡ planPaidSync (ТТБ-д бичигдэх хэсэг)', () => {
+    const ho = [{ objectid: 1, murun_id: 'ХО-1', geree_kod: 'Г1', bagts: 'БАГЦ-10, БАГЦ-11, БАГЦ-13, БАГЦ-15', ajliin_turul: 'Барилга угсралт', dun: 1000 }];
+    const ps = planPaidSync(ho, cfL);
+    const s = new Map(splitListPay(ho[0].bagts, ho[0].ajliin_turul, 1000, cfL).map((x) => [x.key, x.amount]));
+    const byOid = new Map(ps.updates.map((u) => [u.objectid, u.olgoson_dun]));
+    assert.equal(byOid.get(10), s.get('БАГЦ10'));
+    assert.equal(byOid.get(11), s.get('БАГЦ11'));
+    assert.equal(byOid.get(13), s.get('БАГЦ13'));
+  });
+  ok('unsplitPays — хуваагдсан жагсаалт «хэд хэдэн багцад» үлдэхгүй, муж үлдэнэ', () => {
+    const pays = [{ bagts: 'БАГЦ-10, БАГЦ-11', ajliin_turul: 'Барилга угсралт', dun: 4 }, { bagts: 'Багц-1-4', dun: 9 }];
+    assert.deepEqual(unsplitPays(pays, cfL).map((r) => r.bagts), ['Багц-1-4']);
+  });
+}
+
 console.log('\n3. Дуудагчид томьёогоо давтаагүй');
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 for (const [file, names] of [

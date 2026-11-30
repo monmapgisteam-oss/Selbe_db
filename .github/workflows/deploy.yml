@@ -112,6 +112,9 @@ jobs:
 
       # next.config.mjs дахь output:'export' → out/ хавтас үүснэ (CNAME, .nojekyll нь public/-оос)
       - run: npm run build
+      # 2026-11-30: байршсан хувилбарын SHA — портал хуучин цонхноос бичихийг хаана (`src/lib/buildCheck.ts`)
+      - run: |
+          printf '{"sha":"%s"}' "$GITHUB_SHA" > out/version.json
       # ⚠️ 2026-10-26 (аудит T4): `out/`-ын статик шалгалт — HTML-ийн заасан `/_next/static` файл бүр байна уу
       #    (`tools/outVerify.mjs`-ийн ⚠️; хөтөчгүй, сүлжээгүй).
       - run: node tools/outVerify.mjs out

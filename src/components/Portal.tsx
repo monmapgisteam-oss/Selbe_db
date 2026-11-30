@@ -1,6 +1,7 @@
 'use client';
 
 import { useZuragPlanSync } from '@/lib/zuragPlanSync';
+import { isStaleBuild, startBuildWatch, subscribeStale } from '@/lib/buildCheck';
 import {
   Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type ErrorInfo, type ReactNode,
@@ -554,6 +555,9 @@ function PortalContent(
   }, [leaveAsks]);
   const dataAt = useSyncExternalStore(subscribeData, dataRefreshedAt, () => 0);
   const online = useSyncExternalStore(subscribeOnline, isOnline, () => true);
+  /* 2026-11-30: шинэ deploy гарсан бол хуучин цонхноос бичихгүй (`buildCheck`) */
+  const staleBuild = useSyncExternalStore(subscribeStale, isStaleBuild, () => false);
+  useEffect(() => startBuildWatch(), []);
   const refreshData = useCallback(async () => {
     const dirty = planNavBusy() || finNavDirty() || navDirtyLabels().length > 0 || hasUnsavedWork();
     if (dirty && !(await askConfirm(
@@ -829,6 +833,26 @@ function PortalContent(
       {!online && (
         <div className={s.offline} role="status" aria-live="polite">
           {tr('Сүлжээний холболт тасарсан')}
+        </div>
+      )}
+      {staleBuild && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed', top: 'calc(var(--head) + 8px)', left: '50%', transform: 'translateX(-50%)', zIndex: 3600,
+            display: 'flex', alignItems: 'center', gap: 10, maxWidth: 'min(560px, calc(100vw - 32px))',
+            padding: '8px 10px 8px 14px', borderRadius: 10, background: 'var(--surface)', color: 'var(--ink)',
+            border: '1px solid var(--line-strong)', boxShadow: 'var(--shadow)', fontSize: 12.5,
+          }}
+        >
+          <span>{tr('Портал шинэчлэгдсэн — хадгалах боломжгүй. Хуудсаа дахин ачаална уу.')}</span>
+          <button
+            type="button"
+            onClick={() => location.reload()}
+            style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid var(--line-strong)', background: 'var(--surface)', color: 'var(--ink)', font: 'inherit', cursor: 'pointer' }}
+          >
+            {tr('Хуудсыг дахин ачаалах')}
+          </button>
         </div>
       )}
       {portalNotice && (

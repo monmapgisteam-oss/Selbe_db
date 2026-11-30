@@ -332,6 +332,37 @@ assert.ok(!html.includes('70.00%'), 'PackKpi: feature-ээр дахин дунд
   assert.ok(src.includes("if (q.state !== 'ready' || !builds.length) return;"), 'ovByPack: барилга иртэл татахгүй');
   assert.ok(src.includes("setOvByCat(null);\n    if (q.state !== 'ready' || !packs.length) return;"), 'ovByCat: эхэнд null, бэлэн биш бол татахгүй');
   assert.ok(!src.includes("if (!packs.length) return;\n    let alive = true;"), 'ovByCat: хуучин «packs ирмэгц тоолох» зам үлдсэн');
+  /* 2026-11-27 (аудит №1): эх унасан (`plan.failed`) бол «уншигдсангүй» — Дашбоард · Тайлантай НЭГ ачаалагч */
+  assert.ok(src.includes('useAsync(() => loadPlanPkgProgress(), [])') && !src.includes('planPkgProgress(projQ.data)'), 'PkgProg: loadPlanPkgProgress');
+  /* 2026-11-27 (аудит №4): барилга ачаалж байхад «Төслийн төрөл» эцсийн мэт харагдахгүй */
+  assert.ok(src.includes(") : !active && loading ? ("), 'PkgProg: баруун багана ачаалалтыг хүлээнэ');
+  const fin = readFileSync(new URL('./PkgFin.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(fin.includes(") : !active && loading ? ("), 'PkgFin: баруун багана ачаалалтыг хүлээнэ');
+  assert.ok(fin.includes("if (finOnly && !givenMap) return <Section tone=\"primary\" title={tr('Төслийн төрөл')}><Loading /></Section>;"), 'PkgFin CatChart: санхүү ачаалж байна');
+  assert.ok(fin.includes("finOnly && r.n > 0 ? tr('гэрээгүй')"), 'PkgFin CatChart: «гэрээгүй»');
+  assert.ok(fin.includes("useAsync(() => loadProjectContractTotal(), [])") && !fin.includes('loadProjectContractTotal().catch'), 'PkgFin: гэрээлсэн нийтийн уналтыг нуухгүй');
+}
+
+/* ── 2026-11-27 (аудит №5): олон багцын жагсаалттай олголт багц бүрд (`planPaidSync`-тэй нэг) — «Багцын санхүү» ── */
+{
+  const { pkgFinRows } = await import('@/modules/PkgFin.tsx');
+  const { pkgGivenOf } = await import('@/modules/Finance.tsx');
+  const { HO_IPC } = await import('@/lib/services.ts');
+  const HC = HO_IPC.contractFields, P = HO_IPC.payFields;
+  const contracts = [
+    { bagts: 'Багц 1', uy_shat: 'Барилга угсралт', geree_dun: 300, ho_dun_geree: 300, ho_dungiin_tailbar: 'Гэрээлсэн дүн', bagts_tuvshin1: '2' },
+    { bagts: 'Багц 2', uy_shat: 'Барилга угсралт', geree_dun: 100, ho_dun_geree: 100, ho_dungiin_tailbar: 'Гэрээлсэн дүн', bagts_tuvshin1: '2' },
+  ];
+  const pays = [
+    { [HC.pkg]: 'Багц-1', [P.amount]: 10, [HC.workType]: 'Барилга угсралт' },
+    { [HC.pkg]: 'БАГЦ-1, БАГЦ-2', [P.amount]: 40, [HC.workType]: 'Барилга угсралт' },
+  ];
+  const { given, givenTotal } = pkgGivenOf(pays, contracts);
+  const fin = { contracts, planTotal: new Map([['БАГЦ1', 300], ['БАГЦ2', 100]]), givenTotal, given, phys: new Map(), physCnt: new Map(), physAt: new Map(), pays };
+  const fr = pkgFinRows(packs, fin).rows;
+  assert.equal(fr.find((r) => r.key === 'БАГЦ1')?.given, 40, 'Багц 1: өөрийн 10 + жагсаалтын 30');
+  assert.equal(fr.find((r) => r.key === 'БАГЦ2')?.given, 10, 'Багц 2: жагсаалтын 10');
+  assert.equal(fr.find((r) => r.key === 'БАГЦ2')?.rangePaid, undefined, 'хуваагдсан тул «хэд хэдэн багцад» биш');
 }
 
 console.log('pkgProgress.ui.check.mjs — БҮГД ТЭНЦЛЭЭ');

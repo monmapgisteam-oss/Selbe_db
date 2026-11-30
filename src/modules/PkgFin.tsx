@@ -30,7 +30,7 @@ import {
 import { cat, date, mnt, money2, MNT_DEC, num, pct, monthKey, NO_DATA } from '@/lib/format';
 import { hoTotals } from '@/lib/ipc';
 /* «Олгосон хувь» — удирдлагын тайлан · IPC · CEO-той НЭГ томьёо (2026-11-04: давхар хуулбарыг хасав) */
-import { paidPctOf, paidShareOf, withProjectContract, type PaidShare } from '@/lib/paidShare';
+import { paidPctOf, paidShareOf, splitListPay, unsplitPays, withProjectContract, type PaidShare } from '@/lib/paidShare';
 import { PackLayers } from '@/components/PackLayers';
 import { readParam, writeParams } from '@/lib/urlState';
 import o from './pkgFinOv.module.css';
@@ -252,7 +252,8 @@ export function pkgFinRows(packs: Pack[], raw: FinData): {
     });
   });
   const rangeOf = new Map<string, string>();
-  for (const rp of rangePaysOf(raw.pays)) for (const k of rp.members) if (!rangeOf.has(k)) rangeOf.set(k, rp.label);
+  /* 2026-11-27 (аудит №5): багц бүрд хуваагдсан жагсаалтын олголт (`splitListPay`) энд «хэд хэдэн багцад» гэж тэмдэглэгдэхгүй */
+  for (const rp of rangePaysOf(unsplitPays(raw.pays, raw.contracts))) for (const k of rp.members) if (!rangeOf.has(k)) rangeOf.set(k, rp.label);
   const rows = packs
     .map((p) => {
       const list = rowsByKey.get(p.key);
@@ -305,17 +306,20 @@ export function PkgFin({ dim, setDim }: {
   );
   /* 2026-11-20 (засвар): төслийн нийт ГЭРЭЭЛСЭН ДҮН — «Төсөл төлөвлөгөө биелэлт»-ийн нийт мөрөөс (тайлан, дашбоардтай ИЖИЛ;
      ТЭЗҮ · зургийн гэрээ орно). Олголт хэвээр IPC-ээс; хувь = гэрээлсэн багцын олголт ÷ энэ дүн */
-  const projContractQ = useAsync(() => loadProjectContractTotal().catch(() => null), []);
+  /* 2026-11-27 (аудит №2): ачаалж байхад/унасан үед ажлын мөрийн хуваарьтай (ТЭЗҮ/зураг төсөлгүй) НӨӨЦ хувийг эцсийн мэт
+     харуулахгүй — «…» / «—». Урьд нь `.catch(() => null)` унасныг нууж, хувь ба үлдэгдэл ачаалалтын дараа үсэрдэг байв. */
+  const projContractQ = useAsync(() => loadProjectContractTotal(), []);
   const projContract = projContractQ.state === 'ready' ? projContractQ.data : null;
   /* 2026-11-27 (аудит): гэрээлсэн нийтэд орсон газрын нөхөх олговор — «олгосон хувь»-ийн тоологчид */
-  const landCompQ = useAsync(() => loadProjectLandComp().catch(() => 0), []);
+  const landCompQ = useAsync(() => loadProjectLandComp(), []);
   const landComp = landCompQ.state === 'ready' ? landCompQ.data : 0;
+  const projShareFailed = projContractQ.state === 'error' || landCompQ.state === 'error';
   const projShare = useMemo<PaidShare | null>(() => {
-    if (!finRawData) return null;
+    if (!finRawData || projContractQ.state !== 'ready' || landCompQ.state !== 'ready') return null;
     const sh = paidShareOf(finRawData.contracts, finRawData.pays);
     /* 2026-11-23 (аудит №3): ТЭЗҮ/судалгааны олголт тоологчид — хуваарь ТТБ-ийн нийт (ТЭЗҮ/зураг төсөл орсон) */
     return withProjectContract(sh, projContract, landComp);
-  }, [finRawData, projContract, landComp]);
+  }, [finRawData, projContractQ.state, landCompQ.state, projContract, landComp]);
   const { zoomToWhere, setHighlight } = useMap();
 
   /** Сонгосон багц — Bagts-тай ижил `?pkg=` параметрээр хуваалцагдана */
@@ -453,7 +457,7 @@ export function PkgFin({ dim, setDim }: {
    * ОЛОН БАГЦ ХАМАРСАН олголт (HO «БАГЦ-10, БАГЦ-11, БАГЦ-13, БАГЦ-15» 5.09 · «Багц-1-4» 0.88 тэрбум).
    */
   const ranges = useMemo<RangePay[]>(
-    () => (finQ.state === 'ready' ? rangePaysOf(finQ.data.pays) : []),
+    () => (finQ.state === 'ready' ? rangePaysOf(unsplitPays(finQ.data.pays, finQ.data.contracts)) : []),
     [finQ],
   );
   const rangeOf = useMemo(() => {
@@ -508,7 +512,8 @@ export function PkgFin({ dim, setDim }: {
     d.planTotal.forEach((v) => { plan += v; });
     /* 2026-11-23 (давтан аудит): төслийн түвшний олголт = HO-ийн БҮХ олголт (`hoTotals`) — `givenTotal` нь ТЭЗҮ/зураг төслийн
        олголтыг багцаас хасдаг тул Σ нь 670.6 болж, хувь (33.3%) ба үлдэгдэлтэй (projShare — 682.4) зөрдөг байв */
-    const given = hoTotals(d.pays).paid ?? 0;
+    /* 2026-11-27 (аудит №9): тоологчтой нэг хүрээ — газрын нөхөх олговор (асаалттай бол) `projShare.paid`-д орсон */
+    const given = projShare ? projShare.paid : hoTotals(d.pays).paid ?? 0;
     return { plan, given, contract: projShare?.contract ?? 0, givenContracted: projShare?.paidContracted ?? 0 };
   }, [givenMap, contractMap, active, finQ, projShare]);
 
@@ -614,7 +619,7 @@ export function PkgFin({ dim, setDim }: {
         ) : active ? (
           <PackKpi active={active} packs={packs} fin={activeFin} />
         ) : (
-          <TsKpi packs={packs} fin={finQ.state === 'ready' ? finQ.data : null} share={projShare} />
+          <TsKpi packs={packs} fin={finQ.state === 'ready' ? finQ.data : null} share={projShare} shareFailed={projShareFailed} />
         )}
       </div>
 
@@ -741,6 +746,13 @@ export function PkgFin({ dim, setDim }: {
             {active?.kind === 'infra' && <InvestCard p={active} />}
             <Data q={finErr}>{() => null}</Data>
           </>
+        ) : !active && loading ? (
+          /* 2026-11-27 (аудит): барилгын өгөгдөл ачаалж байхад орон сууцны багц 0 — «Барилга угсралт · 0 · мэдээлэлгүй»,
+             «Багц бүрийн санхүүжилт» зөвхөн дэд бүтцээр гэж ЭЦСИЙН мэт харуулахгүй */
+          <>
+            <Section tone="primary" title={tr('Төслийн төрөл')}><Loading /></Section>
+            <Section title={tr('Багц бүрийн санхүүжилт')}><Loading /></Section>
+          </>
         ) : !active ? (
           /* Багц сонгоогүй — ТӨСЛИЙН НЭГДСЭН: гэрээ/төсөв · эх үүсвэр · төлөв · блок гүйцэтгэл */
           <>
@@ -778,7 +790,7 @@ export function PkgFin({ dim, setDim }: {
           onPointerDown={finGripDown}
           onDoubleClick={finGripReset}
         />
-        <FinCard p={active} finQ={finQ} projShare={projShare} chartH={finH} finOnly />
+        <FinCard p={active} finQ={finQ} projShare={projShare} projShareFailed={projShareFailed} chartH={finH} finOnly />
       </div>
     </div>
   );
@@ -796,11 +808,14 @@ export function PkgFin({ dim, setDim }: {
  * үеийн төслийн нэгдсэн 6 үзүүлэлт. Хувиуд нь доод графиктай ИЖИЛ аргачлал
  * (`aggregateMonths`) тул хоёр газрын тоо зөрөхгүй.
  */
-function TsKpi({ packs, fin, share }: {
+function TsKpi({ packs, fin, share, shareFailed = false }: {
   packs: Pack[];
   fin: FinData | null;
   share: PaidShare | null;
+  /** «Төсөл төлөвлөгөө биелэлт»-ийн гэрээлсэн нийт уншигдсангүй — хувь, үлдэгдэл «—» (нөөц хуваарийг эцсийн мэт харуулахгүй) */
+  shareFailed?: boolean;
 }) {
+  const failedGiven = fin && shareFailed ? hoTotals(fin.pays).paid : null;
   const t = useMemo(() => {
     if (!fin || !share) return null;
     const months = aggregateMonths(fin);
@@ -813,7 +828,9 @@ function TsKpi({ packs, fin, share }: {
       if (m.phys != null) actual = m.phys;
     }
     const gap = lag ? lag.gap : null;
-    const given = hoTotals(fin.pays).paid;
+    /* 2026-11-27 (аудит №9): хувийн тоологч · удирдлагын тайлантай НЭГ хүрээ (`withProjectContract.paid` — газрын нөхөх
+       олговор «Мөнгөний нийлбэрт тооцох» асаалттай бол орно); урьд нь HO-ийн олголт л */
+    const given = share.paidKnown ? share.paid : null;
     const givenContracted = share.paidContracted;
     return {
       planned, actual, gap, given,
@@ -826,11 +843,13 @@ function TsKpi({ packs, fin, share }: {
   }, [fin, share]);
   const items = [
       { v: num(packs.length), l: tr('нийт төслийн тоо'), h: tr('Багцын бүртгэлд буй бүх багц ажил — гэрээ, санхүүжилт бүртгэгдээгүй багц ч орно') },
-      { v: t == null ? '…' : mnt(t.given), l: tr('олгосон санхүүжилт') },
-      { v: t == null ? '…' : t.share == null ? '—' : pct(t.share, 1), l: tr('олгосон — гэрээний дүнгийн %'),
+      { v: t == null ? (fin && shareFailed ? mnt(failedGiven) : '…') : mnt(t.given), l: tr('олгосон санхүүжилт') },
+      { v: t == null ? (shareFailed ? '—' : '…') : t.share == null ? '—' : pct(t.share, 1), l: tr('олгосон — гэрээний дүнгийн %'),
         /* 2026-11-09: хувийн тоологчийг хажууд нь — нийт олголтоос (зүүн хавтан) ялгаатай бол ойлгомжтой */
-        h: t == null || t.share == null ? '' : tr('гэрээлсэн багцад {0} ₮ — гэрээлсэн дүнгийн {1}', money2(t.givenContracted), pct(t.share, 1)) },
-      { v: t == null ? '…' : remainMnt(t.remain), l: tr('олгогдоогүй үлдэгдэл') },
+        h: t == null || t.share == null
+          ? (shareFailed ? tr('«Төсөл төлөвлөгөө биелэлт»-ийн гэрээлсэн нийт дүн уншигдсангүй') : '')
+          : tr('гэрээлсэн багцад {0} ₮ — гэрээлсэн дүнгийн {1}', money2(t.givenContracted), pct(t.share, 1)) },
+      { v: t == null ? (shareFailed ? '—' : '…') : remainMnt(t.remain), l: tr('олгогдоогүй үлдэгдэл') },
   ];
   return (
     <>
@@ -942,7 +961,8 @@ function TsPackList({
                   display: 'inline-flex', alignItems: 'center', gap: 6,
                   flexWrap: 'wrap', justifyContent: 'flex-end',
                 }}>
-                  {!planMap ? '—' : execPct == null
+                  {/* 2026-11-27 (аудит): ачаалж байхад «…» — «—» нь гэрээгүйтэй андуурагдана */}
+                  {!planMap ? (finFailed ? '—' : '…') : execPct == null
                     ? (shared ? <span title={tr('хэд хэдэн багцад олгосон («{0}»)', shared)}>—*</span> : '—')
                     : <span title={tr('гэрээний дүнгийн %')}>{pct(execPct, 1)}</span>}
                 </span>
@@ -1055,14 +1075,24 @@ function PkgPays({ p, finQ }: { p: Pack; finQ: Async<FinData> }) {
   const acts = useMemo(() => {
     if (finQ.state !== 'ready') return null;
     /* Зөвхөн олгосон мөр: олгоогүй гүйцэтгэл (AUTO), гэрээний толгой мөр төлбөр биш */
+    const cf = finQ.data.contracts;
+    /* 2026-11-27 (аудит №5): олон багцын жагсаалттай төлбөр — энэ багцын хэсэг (`splitListPay`, «Олгосон санхүүжилт»-тэй нэг) */
+    const amountIn = (r: (typeof finQ.data.pays)[number]): number | null => {
+      const n = hoAmount(r);
+      if (n == null) return null;
+      if (pkgKeyOf(r[HC.pkg]) === p.key) return n;
+      if (pkgKeyOf(r[HC.pkg])) return null;
+      return splitListPay(r[HC.pkg], r[HC.workType], n, cf, r[HC.contractNo])?.find((x) => x.key === p.key)?.amount ?? null;
+    };
     return finQ.data.pays
-      .filter((r) => pkgKeyOf(r[HC.pkg]) === p.key && hoAmount(r) != null)
-      .map((r) => ({
+      .map((r) => ({ r, amount: amountIn(r) }))
+      .filter((x) => x.amount != null)
+      .map(({ r, amount }) => ({
         code: hoPayCode(r),
         /** `tulult_turul` — урьдчилгаа | гүйцэтгэл | хоосон(2) */
         kind: r[HP.kind] == null ? '' : String(r[HP.kind]),
         payDate: r[HP.payDate] as string | null,
-        amount: hoAmount(r),
+        amount,
       }))
       .sort((a, b) => a.code.localeCompare(b.code));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1267,6 +1297,8 @@ function CatChart({
       : (pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null);
     return { c, n: list.length, mean };
   });
+  /* 2026-11-27 (аудит): санхүү ачаалж байхад бүх ангилал «мэдээлэлгүй» гэж харагддаг байв */
+  if (finOnly && !givenMap) return <Section tone="primary" title={tr('Төслийн төрөл')}><Loading /></Section>;
   return (
     <Section
       tone="primary"
@@ -1280,7 +1312,8 @@ function CatChart({
           label: `${r.c.name()} · ${num(r.n)}`,
           value: r.mean,
           color: r.mean == null ? NO_DATA : cat(i),
-          display: r.mean == null ? tr('мэдээлэлгүй') : pct(r.mean, 1),
+          /* 2026-11-27 (аудит): багцтай атлаа гэрээлсэн дүнгүй ангилал — «мэдээлэлгүй» биш «гэрээгүй» */
+          display: r.mean == null ? (finOnly && r.n > 0 ? tr('гэрээгүй') : tr('мэдээлэлгүй')) : pct(r.mean, 1),
         }))}
       />
     </Section>
@@ -1303,12 +1336,15 @@ function FinCard({
   p,
   finQ,
   projShare = null,
+  projShareFailed = false,
   chartH = FIN_H0,
   finOnly = false,
 }: {
   p: Pack | null;
   finQ: Async<FinData>;
   projShare?: PaidShare | null;
+  /** 2026-11-27 (аудит №2): ТТБ-ийн гэрээлсэн нийт уншигдсангүй — `projShare` `null` нь «ачаалж байна» биш */
+  projShareFailed?: boolean;
   /** Комбо графикийн өндөр (px) — дээд ирмэгийн чирэх бариулаас (2026-08-21) */
   chartH?: number;
   /**
@@ -1336,6 +1372,8 @@ function FinCard({
    */
   let givenTotal = 0;
   let givenShown: number | null = 0;
+  /** HO-ийн БҮХ олголт (`hoTotals.paid`) — төслийн графикийн огноогүй үлдэгдлийн суурь */
+  let hoPaid: number | null = 0;
   let contractAmt = 0;
   let givenContracted = 0;
   let projExcl: string[] = [];
@@ -1361,14 +1399,19 @@ function FinCard({
       projExcl = projectPlanScope(d)?.excluded ?? [];
       d.planTotal.forEach((v) => { total += v; });
       d.givenTotal.forEach((v) => { givenTotal += v; });
-      givenShown = hoTotals(d.pays).paid;
+      hoPaid = hoTotals(d.pays).paid;
+      /* 2026-11-27 (аудит №9): «Олгосон санхүүжилт» — хувийн тоологч · удирдлагын тайлантай нэг хүрээ (газрын нөхөх олговор
+         асаалттай бол орно). Графикийн огноогүй үлдэгдэл HO-ийн төлбөрөөс (нөхөх олговор сарын цувааны төлбөр биш) */
+      givenShown = projShare ? projShare.paid : hoPaid;
       contractAmt = projShare?.contract ?? 0;
       givenContracted = projShare?.paidContracted ?? 0;
     }
   }
   const lag = months ? lagOf(months) : null;
   const lvl = lagLevelOf(lag);
-  const undated = undatedGiven(givenShown, months);
+  const undated = undatedGiven(p ? givenShown : hoPaid, months);
+  /** Төслийн түвшинд ТТБ-ийн гэрээлсэн нийт ачаалж байна — гэрээ, үлдэгдэл «…» (нөөц хуваарийг эцсийн мэт харуулахгүй) */
+  const shareWait = !p && !!d && !projShare && !projShareFailed;
 
   /**
    * KPI — ГЭРЭЭНИЙ дүн ба IPC-ийн олгосон акт (₮), тэдгээрийн ЗӨРҮҮ; мөн
@@ -1437,12 +1480,13 @@ function FinCard({
           {kpiOpen && (
           <div className={ts.finKpi}>
             {[
-              { v: contractAmt > 0 ? mnt(contractAmt) : '—', l: tr('Гэрээний нийт дүн'), c: 'var(--ink)' },
+              { v: shareWait ? '…' : contractAmt > 0 ? mnt(contractAmt) : '—', l: tr('Гэрээний нийт дүн'), c: 'var(--ink)' },
               {
                 v: (
                   <>
-                    {mnt(givenShown)}
-                    {givenShare != null && (
+                    {/* 2026-11-30: төслийн нийт (газрын нөхөх олговор орох эсэх) ирэх хүртэл «…» — эс бөгөөс тоо үсэрдэг */}
+                    {shareWait ? '…' : mnt(givenShown)}
+                    {!shareWait && givenShare != null && (
                       <small style={{ display: 'block', fontSize: '0.72em', opacity: 0.7, fontWeight: 600 }}>
                         {pct(givenShare, 1)}
                       </small>
@@ -1452,7 +1496,7 @@ function FinCard({
                 l: tr('Олгосон санхүүжилт'),
                 c: 'var(--ink)',
               },
-              { v: remainMnt(finGap), l: tr('Олгогдоогүй үлдэгдэл'), c: 'var(--ink)' },
+              { v: shareWait ? '…' : remainMnt(finGap), l: tr('Олгогдоогүй үлдэгдэл'), c: 'var(--ink)' },
               ...(finOnly ? [] : [
                 {
                   v: plannedPct == null ? '—' : pct(plannedPct, 1),

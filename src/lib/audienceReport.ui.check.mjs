@@ -278,6 +278,34 @@ ok('заавал биш эх бүгд унасан — хэсэг бүр «мэ�
   assert.equal(m.sections[0].chart.items[0].value, '31.70%', 'төлөвлөгөөний мод алга → нэгтгэл гүйцэтгэл');
   assert.ok(!/явцгүй/.test(allText(m)));
 });
+ok('2026-11-30: «Багцын гүйцэтгэл» уншигдаагүй — багц 0% биш «уншигдсангүй», «5%-иас доош» тоо мэдээлэлгүй', () => {
+  const x = { ...i.x, prog: { ...i.x.prog, pkgUnread: true, pkgAvg: null, packs: i.x.prog.packs.map((p) => ({ ...p, progress: null })) } };
+  const inp = inputsFixture({ x, lag: [], failed: ['lag'] });
+  assert.deepEqual(stalledPacks(x), [], 'бүх багц «5%-иас доош» гэж тоологдов');
+  for (const a of AUDIENCES) {
+    const rep = buildReport(a, inp);
+    for (const s of rep.sections) assert.ok(s.text.length >= 2 && s.text.length <= 4, `${a} ${s.no}`);
+    const pl = rep.sections.find((s) => s.key === 'packLag');
+    if (pl) assert.ok(pl.chart.items.length === 0 && pl.text[0].includes('уншигдсангүй'), JSON.stringify(pl.text));
+    const risk = rep.sections.find((s) => s.key === 'risk');
+    if (risk) {
+      const v = (l) => risk.chart.items.find((b) => b.label === l);
+      assert.equal(v('Хуваариас хоцорсон багц').value, null);
+      assert.equal(v('5%-иас доош явцтай багц').value, null);
+      assert.equal(v('5%-иас доош явцтай багц').text, 'мэдээлэлгүй');
+    }
+    if (rep.appendix) assert.ok(rep.appendix.rows.some((r) => r[4] === 'уншигдсангүй'), 'хавсралтын явц 0% хэвээр');
+  }
+});
+ok('2026-11-30: газрын саад — давхцал нь унасан багц «саадгүй» биш, тоо «мэдээлэлгүй», нэрээр нь', () => {
+  const inp = inputsFixture({ saad: [{ key: 'БАГЦ1', name: 'Багц 1', n: 0 }], saadFailed: ['Багц 2'] });
+  const m = buildReport('mayor', inp);
+  const lp = m.sections.find((s) => s.key === 'landPacks');
+  assert.ok(lp.text[0].includes('уншигдаагүй') && lp.text[0].includes('Багц 2'), lp.text[0]);
+  assert.ok(!lp.text.some((t) => t.includes('Нэг ч багц')), 'унасан багцтай үед «саадгүй» гэж хэлэв');
+  const risk = m.sections.find((s) => s.key === 'risk');
+  assert.equal(risk.chart.items.find((b) => b.label === 'Газрын саадтай багц').value, null, 'дутуу тоо 0 гэж гарав');
+});
 ok('2026-11-06: хавсралтын мөрүүд «Нийт»-тэй тэнцэнэ — багцын мөрд ороогүй гэрээ, олголт', () => {
   const r = buildReport('mayor', inputsFixture({ x: { ...i.x, fin: { ...i.x.fin, planUnlisted: 8438911256, givenUnlisted: 5 } } })).appendix.rows;
   assert.deepEqual(r.at(-2), ['Багцын мөрд ороогүй гэрээ, олголт', '8,438,911,256.00', '5.00', '—', '—']);

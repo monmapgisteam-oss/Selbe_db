@@ -157,7 +157,8 @@
 #        болзошгүй байсан · Ноцтой байдалд хүргэж болзошгүй …) — enData.ts
 @dyn modules/Habea.tsx  tr(i.type)
 @dyn modules/Habea.tsx  tr(x.type)
-@dyn modules/Habea.tsx  tr(codedName(dom[I.turul], a[I.turul]) || '—')
+@dyn modules/Habea.tsx  tr(incNamed(dom, a as Row, I.osolZurchil).trim() || '—')
+@dyn modules/Habea.tsx  tr(incNamed(dom, a as Row, I.turul) || '—')
 @dyn modules/Habea.tsx  tr(text(a[C.tuluv], '—'))
 
 # [data] ажлын үе шатны нэр (бөглөх хуудасны `Ажил` талбар: Барилгын ажил · Цэвэр бохир

@@ -49,4 +49,16 @@ near(r1, expect, 'Багц 1 Excel жин');
 assert.ok(Math.abs(r1 - 32.985) < 0.01, `Багц 1 ≈ 32.985 (ТТБ), биш ${r1}`);
 assert.ok(Math.abs(pkgProgressOf(pm1, new Map([['БАГЦ1', keys]]), null).get('БАГЦ1').pct - 32.922) < 0.01, 'энгийн дундаж 32.922 (хуучин самбар)');
 
+/* 2026-11-27 (аудит №8): жин уншигдаагүй (энгийн дундаж) хуваарь КЭШЛЭГДЭХГҮЙ; `loadFinData`-ийн кэш ч хадгалахгүй */
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./blockProgress.ts', import.meta.url), 'utf8');
+  assert.ok(/keep && !keep\(v\) && p === mine\) p = null/.test(src), 'memo: keep=false бол кэш хаягдана');
+  assert.ok(/MEMO_TTL_MS, \(u\) => !degradedUniverse\.has\(u\)\)/.test(src), 'loadBlockUniverse: жингүй үр дүн кэшлэгдэхгүй');
+  const { blockWeightsMissing } = await import('./blockProgress.ts');
+  assert.equal(blockWeightsMissing(), true, 'жин уншаагүй үед «дутуу»');
+  const fin = readFileSync(new URL('../modules/Finance.tsx', import.meta.url), 'utf8');
+  assert.ok(fin.includes('planCurveComplete() && !blockWeightsMissing()'), 'loadFinData кэшийн keep жинг шалгана');
+}
+
 console.log('pkgProgressWeights.check: ok');

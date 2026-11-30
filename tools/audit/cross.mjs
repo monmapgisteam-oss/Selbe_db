@@ -56,8 +56,41 @@ async function hoSync() {
 
 /* ══════════════ 187 ↔ хуудас/газар ══════════════ */
 async function negtgel187() {
-  const { computeNegAuto, loadNegRaw, loadNegSources, negDiff, negSysDiff, planNegSync } = await import('../../src/lib/negtgelAuto.ts');
+  const { computeNegAuto, loadNegRaw, loadNegSources, negDiff, negSysDiff, planNegSync, negTreeSource, negRootOf } = await import('../../src/lib/negtgelAuto.ts');
   const stored = await loadNegRaw();
+  /* 2026-11-30: 187 нь 2026-11-23-аас «Төсөл төлөвлөгөө биелэлт»-ийн (182) толь (`negtgelMirror.mirrorNegtgel`) — Excel-ийн
+     томьёогоор (`computeNegAuto`) дахин бодох нь буруу «зөрүү» гаргадаг байв. Кодын мод үед толины төлөвлөгөөтэй жишнэ. */
+  if (negTreeSource() !== 'excel') {
+    const { loadProjectPlan } = await import('../../src/lib/projectPlanInputs.ts');
+    const { negRowsFromPlan } = await import('../../src/lib/negtgel.ts');
+    const { mirrorUpdates } = await import('../../src/lib/negtgelMirror.ts');
+    const plan = await loadProjectPlan();
+    if (plan.failed.length) return { status: 'warn', rows: [{ төрөл: 'уншигдсангүй', утга: plan.failed.join(', ') }], note: '182 бүрэн уншигдсангүй' };
+    const F = TUSUL_NEGTGEL.fields;
+    const SCALE = TUSUL_NEGTGEL.scale;
+    const byOid = new Map(stored.map((s) => [s.oid, s]));
+    const fr = (v) => (v == null || !Number.isFinite(v) ? null : v / 100);
+    const v = plan.result.values.get(plan.tree.root);
+    const roots = negRootOf(stored) ?? [];
+    const m = mirrorUpdates(negRowsFromPlan(plan), stored, {
+      vals: { act: fr(v?.S), planG: fr(v?.N), planGch: null, planGu: fr(v?.P), planNw: fr(v?.Q), planPw: fr(v?.R), perfG: fr(v?.T), perfGch: null, perfGu: fr(v?.V), perfWk: fr(v?.W) },
+      stored: roots.length === 1 ? roots[0] : null,
+    });
+    const rows = [];
+    /* «Төслийн нийт» мөр `loadNegRaw`-д ордоггүй (түвшин 0) — толины шинэчлэлийг нь тусад нь нэрлэнэ */
+    for (const r of roots) byOid.set(r.oid, { ...r, code: '0', name: 'Төслийн нийт' });
+    for (const u of m.updates) {
+      const s = byOid.get(u[TUSUL_NEGTGEL.oid]);
+      if (!s) { rows.push({ төрөл: 'танигдаагүй мөр', oid: u[TUSUL_NEGTGEL.oid] }); continue; }
+      if (F.sysAct in u) rows.push({ төрөл: 'sys_guitsetgel', oid: s.oid, код: s.code, нэр: s.name, хадгалсан: s.sysAct == null ? null : round(s.sysAct * SCALE), бодсон: round(u[F.sysAct]) });
+      if (F.sysNextWk in u) rows.push({ төрөл: 'sys_next_week', oid: s.oid, код: s.code, нэр: s.name, хадгалсан: s.sysNw == null ? null : round(s.sysNw * SCALE), бодсон: round(u[F.sysNextWk]) });
+      const other = Object.keys(u).filter((k) => ![TUSUL_NEGTGEL.oid, F.sysAct, F.sysNextWk, F.sysAt].includes(k));
+      if (other.length) rows.push({ төрөл: 'толины талбар', oid: s.oid, код: s.code, нэр: s.name, талбар: other.join(', ') });
+    }
+    for (const c of m.only182) rows.push({ төрөл: '187-д мөр алга', код: c });
+    for (const c of m.only187) rows.push({ төрөл: '182-т мөр алга', код: c });
+    return res(rows, `${stored.length} мөр · 182-ын толь (кодын мод) · шинэчлэх ${m.updates.length}`);
+  }
   const src = await loadNegSources(false);
   const calc = computeNegAuto(stored, src);
   const plan = planNegSync(stored, calc, false);
@@ -241,12 +274,16 @@ async function planPct() {
    Нөөцийн зөрүүг одоогийн дэлгэцийн алдаа гэж ангилахгүй; харин дэлгэцийн хөрвүүлэлтийг 182-тай тулгана. */
 async function planVsNegtgel() {
   const { loadProjectPlan } = await import('../../src/lib/projectPlanInputs.ts');
-  const { computeNegAuto, loadNegRaw, loadNegSources, projectTotal } = await import('../../src/lib/negtgelAuto.ts');
+  const { computeNegAuto, loadNegRaw, loadNegSources, projectTotal, negTreeSource, negRootOf } = await import('../../src/lib/negtgelAuto.ts');
   const plan = await loadProjectPlan();
   if (plan.empty || plan.failed.length) return { status: 'warn', rows: [], note: `182-ын эх дутуу: ${plan.failed.join(', ') || 'хоосон'}` };
   const stored = await loadNegRaw();
-  const calc = computeNegAuto(stored, await loadNegSources(false));
-  return comparePlanNegtgel(plan, calc, projectTotal(calc));
+  /* 2026-11-30: кодын мод үед 187 нь 182-ын толь — хадгалсан утгыг жишнэ (Excel-ийн томьёогоор дахин бодохгүй) */
+  const excel = negTreeSource() === 'excel';
+  const calc = excel ? computeNegAuto(stored, await loadNegSources(false)) : stored;
+  /* Кодын мод үед нийт = хадгалсан «Төслийн нийт» мөр (толь), Excel-ийн жингээр дахин бодохгүй */
+  const roots = excel ? [] : (negRootOf(stored) ?? []);
+  return comparePlanNegtgel(plan, calc, roots.length === 1 && roots[0].act != null ? roots[0].act : projectTotal(calc));
 }
 
 /** Бодит дэлгэцийн хөрвүүлэлт ба хуучин нөөцийн ялгааг тусад нь ангилна. Сүлжээ/бичилтгүй. */

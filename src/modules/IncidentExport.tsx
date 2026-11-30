@@ -134,6 +134,19 @@ export function IncidentExportDialog({ scope = null, onClose, onBack }: {
   );
   const period = preset === 'all' ? tr('Бүх хугацаа') : `${from} – ${to}`;
 
+  /**
+   * Зургийн анхааруулга (2026-11-30, аудит) — `UzlegExport`-ийн адил: хавсралтын жагсаалт нь татагдаагүй бүртгэл, татагдаагүй
+   * зураг ба HEIC (хөрвүүлэх боломжгүй) — урьд нь эхний ба сүүлийнх нь чимээгүй алгасагддаг байв. Тайлан зурагтайгаа гарна.
+   */
+  const warnPhotos = (records: number, failedN: number, heicN: number) => {
+    const msg = [
+      records ? tr('{0} бүртгэлийн зураг татагдсангүй', num(records)) : '',
+      failedN ? tr('{0} зураг татагдсангүй', num(failedN)) : '',
+      heicN ? tr('{0} зураг HEIC — хөрвүүлэх боломжгүй', num(heicN)) : '',
+    ].filter(Boolean).join(' · ');
+    if (msg) setErr(msg);
+  };
+
   const run = async () => {
     if (!chosen.length) return;
     setErr(''); setDone('');
@@ -147,12 +160,12 @@ export function IncidentExportDialog({ scope = null, onClose, onBack }: {
       if (fmt === 'pdf') {
         /* Зураг — PDF-д ч (2026-11-30, хэрэглэгч); татагдаагүй нь алгасагдаж тайлан гарна */
         setBusy(tr('Зургийг хайж байна…'));
-        const photos = await loadIncidentPhotos(chosen);
-        const { images, failed } = await loadPhotoImages(incidentPdfRefs(photos), {
+        const { photos, failedRecords } = await loadIncidentPhotos(chosen);
+        const { images, failed, heic } = await loadPhotoImages(incidentPdfRefs(photos), {
           mode: 'pdf',
           onProgress: (d, t) => setBusy(tr('Зураг татаж байна… {0}/{1}', num(d), num(t))),
         });
-        if (failed.length) setErr(tr('{0} зураг татагдсангүй', num(failed.length)));
+        warnPhotos(failedRecords, failed.length, heic.length);
         setBusy(tr('PDF үүсгэж байна…'));
         let logo: string | null = null;
         try { const res = await fetch('/logo.svg'); if (res.ok) logo = await res.text(); } catch { logo = null; }
@@ -162,15 +175,15 @@ export function IncidentExportDialog({ scope = null, onClose, onBack }: {
         setDone(tr('Татагдлаа: {0}', `${base}.pdf`));
       } else {
         setBusy(tr('Зургийг хайж байна…'));
-        const photos = await loadIncidentPhotos(chosen);
+        const { photos, failedRecords } = await loadIncidentPhotos(chosen);
         const refs = [...new Map([...photos.values()].flat().map((p) => [p.url, p])).values()].map((ref) => ({ ref, max: 640 }));
-        const { images, failed } = await loadPhotoImages(refs, {
+        const { images, failed, heic } = await loadPhotoImages(refs, {
           mode: 'xlsx',
           onProgress: (d, t) => setBusy(tr('Зураг татаж байна… {0}/{1}', num(d), num(t))),
         });
         setBusy(tr('Excel үүсгэж байна…'));
         const bytes = buildIncidentXlsx(chosen, meta, photos, images);
-        if (failed.length) setErr(tr('{0} зураг татагдсангүй', num(failed.length)));
+        warnPhotos(failedRecords, failed.length, heic.length);
         download(`${base}.xlsx`, new Blob([bytes as BlobPart], { type: XLSX_MIME }));
         setDone(tr('Татагдлаа: {0}', `${base}.xlsx`));
       }

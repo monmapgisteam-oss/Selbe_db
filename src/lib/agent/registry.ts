@@ -22,6 +22,7 @@ import { DATASETS, DATASET_BY_ID, SENSITIVE_ENABLED, type Dataset } from './data
 import { t as tr } from '@/lib/i18nCore';
 import { GLOBAL_WARNINGS, noteFor } from './notes';
 import { dataMapLines, recipeLines } from './links';
+import { HABEA_INC_BASE_WHERE } from './habeaScope';
 
 /** Хэрэглэгчийн эрх — `resolveAccess()`-ийн үр дүнгээс шууд өгнө */
 export type AgentScope = ViewKey[] | 'all';
@@ -72,6 +73,8 @@ const layerSource = (l: LayerDef): AgentSource => {
     note: l.note,
     warn: n?.warn,
     fields: n?.fields,
+    /* 2026-11-30 (аудит): ослын хоосон ноорог — хуудастай ижил хасна (`isBlankIncident`) */
+    ...(l.id === 'habea:osol' ? { baseWhere: HABEA_INC_BASE_WHERE } : {}),
   };
 };
 

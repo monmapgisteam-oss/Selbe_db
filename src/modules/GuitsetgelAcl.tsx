@@ -11,7 +11,7 @@ import { STAGE_LABEL } from '@/lib/hyanaltGroup';
 import {
   assignsOf, flowAclReady, flowFailedUsers, listAssigns, subscribeAcl, type Assign,
 } from '@/lib/guitsetgelAcl';
-import { cellHolds, planCellAdd } from '@/lib/guitsetgelGrid';
+import { cellHolds, planCellAdd, selfLockedStages } from '@/lib/guitsetgelGrid';
 import { AclGrid, type GridHolder } from './AclGrid';
 import { flowCellOp, flowViewOnlyOp } from '@/lib/aclOps';
 import { useAclRunner } from './useAclRunner';
@@ -71,6 +71,18 @@ export function GuitsetgelAcl() {
         dirty: dirtyPerms.has(a.user),
       }));
 
+  /** Энэ шатанд ШИЙДВЭРЛЭХ аккаунт уу — идэвхтэй, «Зөвхөн харна» биш, Ерөнхий захирал биш */
+  const decides = (h: GridHolder, st: string): boolean =>
+    !h.gone && !h.absent && !rowAt(h.user, st)?.viewOnly && roleOf(h.user) !== 'zahiral';
+  /**
+   * 2026-11-30 (аудит): нэг аккаунт олон шатанд — өөрийгөө батлах дүрмээр (нэг илгээлтийг хоёр шатанд батлахгүй,
+   * өөрийн илгээснийг хянахгүй) ЗААВАЛ гацах шатууд, багц бүрээр (`selfLockedStages`). Нэг зурагт нэг удаа бодно.
+   */
+  const lockedBy = new Map<string, Set<Stage>>(PKG_GROUPS.map((pkg) => [pkg, selfLockedStages(
+    Object.fromEntries(STAGE_ORDER.map((st) => [st, cell(pkg, st).filter((h) => decides(h, st)).map((h) => h.user)])),
+  )]));
+  const lockedOf = (pkg: string): Set<Stage> => lockedBy.get(pkg) ?? new Set<Stage>();
+
   return (
     <div className={s.aclWrap}>
       <p className={s.aclNote}>
@@ -96,8 +108,10 @@ export function GuitsetgelAcl() {
           return { key: st, label: STAGE_LABEL[st], count: live.length - vo, more: vo ? tr('+{0} зөвхөн харна', String(vo)) : undefined };
         })}
         holders={cell}
-        stuck={(_pkg, st, hs) => !hs.some((h) => !h.gone && !h.absent && !rowAt(h.user, st)?.viewOnly && roleOf(h.user) !== 'zahiral')}
-        stuckTitle={() => tr('Энэ багцын энэ шатанд шийдвэрлэх аккаунт алга — ажил энд гацна')}
+        stuck={(pkg, st, hs) => !hs.some((h) => decides(h, st)) || lockedOf(pkg).has(st as Stage)}
+        stuckTitle={(pkg, st) => (cell(pkg, st).some((h) => decides(h, st))
+          ? tr('Энэ шатны шийдвэрлэх аккаунт өмнөх шатанд эсвэл гүйцэтгэгчээр давхар томилогдсон — нэг илгээлтийг нэг хүн хоёр шатанд батлахгүй, өөрийн илгээснийг хянахгүй тул ажил энд гацна. Энэ шатанд өөр аккаунт нэмнэ үү.')
+          : tr('Энэ багцын энэ шатанд шийдвэрлэх аккаунт алга — ажил энд гацна'))}
         candidates={(pkg, st) => accounts
           .filter((u) => !portalMissing(u) && roleOf(u) !== 'zahiral' && planCellAdd(rowAt(u, st), st as Stage, pkg).kind !== 'none')
           .map((u) => ({ value: u, label: roleForUser(u) === 'super' ? `${u} (${tr('админ')})` : u }))}

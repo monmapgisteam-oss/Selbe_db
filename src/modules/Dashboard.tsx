@@ -1171,7 +1171,10 @@ function EnvRight({ d }: { d: DashData }) {
       <Panel title={tr('Блокийн гүйцэтгэл')} note={tr('түвшнээр · блок')}>
         <Data q={d.prog} loading={tr('Татаж байна…')}>
           {(pm) => {
-            const counts = levelCounts(pm, d.bagts.state === 'ready' ? d.bagts.data : null);
+            /* 2026-11-30 (аудит): блокийн жагсаалтгүйгээр тайлангүй блок тоологдохгүй — ирэхийг хүлээнэ, унасан бол алдаа */
+            const rowsB = d.bagts.state === 'ready' ? d.bagts.data : null;
+            if (!rowsB) return bagtsGate(d.bagts);
+            const counts = levelCounts(pm, rowsB);
             const tot = counts.reduce((a, b) => a + b, 0);
             return tot ? (
               <Bars
@@ -1618,7 +1621,10 @@ function ScheduleDetail({ fin, prog, bagts, pkgProg, pkgVol, planPkg }: {
       <Panel title={tr('Блокийн гүйцэтгэл')} note={tr('түвшнээр · блок (тайлангүй блок 0%)')}>
         <Data q={prog} loading={tr('Татаж байна…')}>
           {(pm) => {
-            const counts = levelCounts(pm, bagts.state === 'ready' ? bagts.data : null);
+            /* 2026-11-30 (аудит): «тайлангүй блок 0%» — блокийн жагсаалт ирэхийг хүлээнэ, унасан бол алдаа (хэмжигдсэн блокоор л тоолохгүй) */
+            const rowsB = bagts.state === 'ready' ? bagts.data : null;
+            if (!rowsB) return bagtsGate(bagts);
+            const counts = levelCounts(pm, rowsB);
             return counts.some((c) => c > 0) ? (
               <Bars
                 inline
@@ -1660,9 +1666,11 @@ function ScheduleDetail({ fin, prog, bagts, pkgProg, pkgVol, planPkg }: {
         <Data q={prog} loading={tr('Татаж байна…')}>
           {(pm) => {
             const b = bagts.state === 'ready' ? bagts.data : null;
+            /* 2026-11-30 (аудит): «тайлангүй блок орно» — жагсаалтгүйгээр зөвхөн хэмжигдсэн 0%-ийг тоолж дутуу гаргадаг байв */
+            if (!b) return bagtsGate(bagts);
             const byPkg = zeroBlocksByPkg(pm, b);
             const list = [...byPkg.entries()]
-              .map(([k, n]) => ({ key: k, label: b?.find((r) => r.key === k)?.label ?? k, n }))
+              .map(([k, n]) => ({ key: k, label: b.find((r) => r.key === k)?.label ?? k, n }))
               .sort((x, y) => y.n - x.n);
             return list.length ? (
               <Bars
@@ -1966,16 +1974,16 @@ function RingCard({ value, label, color = ACCENT, decimals }: {
  * БЛОКИЙН ТҮВШНИЙ ТООЛОЛ (0–25 · 25–50 · …) — хуваарь нь бөглөх хуудасны БҮХ блок
  * (`BagtsRow.keys`) ∪ хэмжигдсэн түлхүүр; тайлагнаагүй блок 0%-ийн түвшинд.
  */
-function levelCounts(pm: BlockProgressMap, rows: readonly BagtsRow[] | null): number[] {
-  return levelCountsOf(pm, rows ? rows.flatMap((r) => r.keys) : []);
+/* 2026-11-30 (аудит): `rows` ЗААВАЛ — жагсаалт уншигдаагүй үед дуудагч нь `bagtsGate`-ээр хүлээж/алдаа харуулна (дутуу тоо зурахгүй) */
+function levelCounts(pm: BlockProgressMap, rows: readonly BagtsRow[]): number[] {
+  return levelCountsOf(pm, rows.flatMap((r) => r.keys));
 }
 
 /**
  * БАГЦ БҮРИЙН 0%-ИЙН БЛОК — хэмжилт 0 ЭСВЭЛ огт тайлагнаагүй (2026-10-04, `levelCounts`).
- * `rows` уншигдаагүй бол зөвхөн хэмжигдсэн 0%-ийн блок.
  */
-function zeroBlocksByPkg(pm: BlockProgressMap, rows: readonly BagtsRow[] | null): Map<string, number> {
-  const keys = new Set<string>(rows ? rows.flatMap((r) => r.keys) : []);
+function zeroBlocksByPkg(pm: BlockProgressMap, rows: readonly BagtsRow[]): Map<string, number> {
+  const keys = new Set<string>(rows.flatMap((r) => r.keys));
   pm.forEach((_, k) => keys.add(k));
   const byPkg = new Map<string, number>();
   keys.forEach((k) => {

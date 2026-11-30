@@ -128,6 +128,8 @@ function OverlapBars({
       label: gr.label(),
       rows: list.slice().sort((a, b) => b.oids.length - a.oids.length),
       total: new Set(list.flatMap((r) => r.oids)).size,
+      /* 2026-11-30 (аудит): татагдаагүй багцтай бүлгийн нийт ДУТУУ — эцсийн тоо мэт харуулахгүй */
+      failed: list.filter((r) => r.failed).length,
     };
   }).filter((gr) => gr.rows.length > 0);
   return (
@@ -145,7 +147,13 @@ function OverlapBars({
           >
             <span className={g.ovGroupCaret} aria-hidden>{off ? '▸' : '▾'}</span>
             <span className={g.ovGroupName}>{grp.label}</span>
-            <span className={`${g.ovGroupNum} num`}>{tr('{0} талбар', num(grp.total))}</span>
+            <span
+              className={`${g.ovGroupNum} num`}
+              style={grp.failed ? { color: 'var(--warn)' } : undefined}
+              title={grp.failed ? tr('{0} багц татагдсангүй — нийт дутуу', num(grp.failed)) : undefined}
+            >
+              {grp.failed ? `≥ ${tr('{0} талбар', num(grp.total))}` : tr('{0} талбар', num(grp.total))}
+            </span>
           </button>
           {!off && (
           <Bars
@@ -154,6 +162,9 @@ function OverlapBars({
             selected={selected}
             onSelect={(k) => {
               const r = rows.find((x) => x.key === k);
+              /* 2026-11-30 (аудит): татагдаагүй багцыг сонгохгүй — хоосон/дутуу жагсаалтаас газрын зурагт `1=0` болж
+                 «бүгд чөлөөлөгдсөн» мэт харагдаж байв (бүсийн жагсаалтын `z.failed`-тэй ижил) */
+              if (r?.failed) return;
               onPick(r && r.key !== selected ? r : null);
             }}
             items={grp.rows.map((r) => ({

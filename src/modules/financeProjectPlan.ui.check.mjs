@@ -155,7 +155,8 @@ check('толгой ба мөр', () => {
     assert.equal(undatedGiven(100, null), 0);
     const pf = readFileSync(new URL('./PkgFin.tsx', import.meta.url), 'utf8');
     assert.ok(pf.includes('base={undated}'), 'график огноогүй дүнгээс эхэлнэ');
-    assert.ok(pf.includes('=== p.key && hoAmount(r) != null'), '«Олгосон төлбөр» — олгоогүй мөргүй');
+    /* 2026-11-27 (аудит №5): багцын өөрийн мөр + олон багцын жагсаалтын хэсэг (`splitListPay`); олгоогүй мөр (dun хоосон) орохгүй */
+    assert.ok(pf.includes('if (n == null) return null;') && pf.includes('.filter((x) => x.amount != null)'), '«Олгосон төлбөр» — олгоогүй мөргүй');
     assert.ok(pf.includes("isBuild(r) && !isBuild(cur)"), '«Гэрээний мэдээлэл» — барилга угсралтын мөр давамгай');
     const html = renderToStaticMarkup(React.createElement(ComboChart, { items: [{ label: '2026-01', given: 10, phys: null, physAt: null }, { label: '2026-02', given: 5, phys: null, physAt: null }], base: 1000, hidePhys: true }));
     assert.ok(html.includes('1,015') || html.includes('1015') || html.includes('1,000'), 'тэнхлэг суурийг багтаана');

@@ -32,7 +32,7 @@ import { physNow, aggregateMonths } from '@/modules/PkgProg';
 import { pkgFinRows } from '@/modules/PkgFin';
 import { hoTotals } from '@/lib/ipc';
 import { loadFinance } from '@/lib/reportData';
-import { isDesignPay, paidPctOf } from '@/lib/paidShare';
+import { isDesignPay, paidPctOf, unsplitPays } from '@/lib/paidShare';
 import { loadSafetyRows, RECENT_DAYS } from '@/lib/ceo/safety';
 import { arcgisToken, relayFetch, RelayError } from '@/lib/agent/client';
 
@@ -103,6 +103,11 @@ export type ExecReport = {
      * Эх уншигдаагүй бол `null`.
      */
     pkgAvg?: Record<'build' | 'infra' | 'all', { S: number | null; P: number | null }> | null;
+    /**
+     * 2026-11-30 (аудит): «Багцын гүйцэтгэл» УНШИГДСАНГҮЙ (`loadPlanPkgProgress` унасан) — багц бүрийн хувь «уншигдсангүй»
+     * (`execPkgText`), 0% БИШ. Урьд нь бүх багц «0.0%» гэж дэлгэц, PDF, хүлээн авагчийн тайланд хэмжилт мэт гардаг байв.
+     */
+    pkgUnread?: boolean;
     /** Блокийн гүйцэтгэлийн түвшний тархалт */
     levels: { label: string; range: string; n: number; color: string }[];
   };
@@ -273,7 +278,8 @@ async function loadExecReportRaw(): Promise<ExecReport> {
     rangePaid: r.rangePaid,
   }));
   const finGivenContracted = finance.paidContracted;
-  const finRanges = execFinRanges(finRows, fin.pays, finGiven);
+  /* 2026-11-27 (аудит №5): багц бүрд хуваагдсан жагсаалтын олголт мөрүүдэд орсон (`pkgFinRows`) — тусдаа мөр давхардахгүй */
+  const finRanges = execFinRanges(finRows, unsplitPays(fin.pays, fin.contracts), finGiven);
   if (finGiven != null) {
     const HC = HO_IPC.contractFields;
     const rowKeys = new Set(finRows.filter((r) => r.contracted).map((r) => r.key));
@@ -380,6 +386,7 @@ async function loadExecReportRaw(): Promise<ExecReport> {
         infra: execPkgAvg(pkgPlan, packs.filter((p) => p.kind === 'infra').map((p) => p.key)),
         all: packagesAverage(pkgPlan),
       } : null,
+      pkgUnread: !pkgPlan,
       levels: PROGRESS_LEVELS.map((l, i) => ({
         label: l.label, range: l.range, color: l.color,
         n: lvCounts[i],
@@ -415,6 +422,17 @@ export function execPkgPct(pp: ReadonlyMap<string, PlanPkgProgress> | null): Map
   const m = new Map<string, number>();
   for (const [k, v] of pp ?? []) if (v.S != null) m.set(k, v.S);
   return m;
+}
+
+/** «Багцын гүйцэтгэл» уншигдаагүй үеийн бичвэр (2026-11-30) */
+export const PKG_UNREAD_TEXT = (): string => tr('уншигдсангүй');
+
+/**
+ * Багцын хувийн БИЧВЭР — дэлгэц · PDF · PNG · текстэд НЭГ дүрэм (2026-11-30, аудит): эх уншигдаагүй (`pkgUnread`) бол
+ * «уншигдсангүй»; уншигдсан бол хэмжилтгүй = 0% (хэрэглэгчийн дүрэм). Цэвэр (тест).
+ */
+export function execPkgText(prog: Pick<ExecReport['prog'], 'pkgUnread'>, progress: number | null | undefined, dec = 1): string {
+  return prog.pkgUnread ? PKG_UNREAD_TEXT() : pct(progress ?? 0, dec);
 }
 
 /** Өгсөн багцуудын «Багцын гүйцэтгэл»-ийн дундаж (`packagesAverage`, давхардалгүй) — 2026-11-24 (цэвэр, тест) */
@@ -793,7 +811,7 @@ export function execFacts(x: ExecReport): string {
   }
   /* 2026-11-24: багц бүр — «Багцын гүйцэтгэл» (бүх үе шатын 2-р унтраалгатай мөр), төлөвлөгөө нь ижил эхийн P */
   L.push(`Багцын гүйцэтгэл (бүх үе шат, «Төсөл төлөвлөгөө биелэлт»-ийн 2-р унтраалгатай мөрөөр)${x.prog.pkgAvg ? `; бүх багцын дундаж ${pct(x.prog.pkgAvg.all.S ?? 0, 2)}, орон сууцны багцуудын дундаж ${pct(x.prog.pkgAvg.build.S ?? 0, 2)}` : '; уншигдсангүй'}:`);
-  for (const p of x.prog.packs) L.push(`- ${cl(p.name)}: ${pct(p.progress ?? 0, 2)}${p.planned != null ? ` (төлөвлөгөө ${pct(p.planned, 2)})` : ''}${p.kind === 'build' ? ` (${p.blocks} блок, ${householdsLabel(p)} өрх)` : ''}`);
+  for (const p of x.prog.packs) L.push(`- ${cl(p.name)}: ${execPkgText(x.prog, p.progress, 2)}${p.planned != null ? ` (төлөвлөгөө ${pct(p.planned, 2)})` : ''}${p.kind === 'build' ? ` (${p.blocks} блок, ${householdsLabel(p)} өрх)` : ''}`);
   L.push(`Блокийн түвшин: ${x.prog.levels.map((l) => `${l.label} ${l.range}: ${l.n}`).join('; ')}`);
   L.push(`## 04. Багцын санхүү`);
   L.push(`Гэрээлсэн нийт (01-тэй ижил): ${num(x.fin.planTotal)} ₮; олгосон: ${x.fin.given == null ? 'мэдээлэлгүй' : `${num(x.fin.given)} ₮`} (гэрээлсэн багцад ${num(x.fin.givenContracted)} ₮ — ${x.fin.share == null ? '—' : pct(x.fin.share, 1)}${x.fin.givenOther > 0 ? `; гэрээлсэн багцаас гадуурх ${num(x.fin.givenOther)} ₮ хувьд ороогүй` : ''}); үлдэгдэл: ${x.fin.remain == null ? 'мэдээлэлгүй' : `${num(x.fin.remain)} ₮`}`);

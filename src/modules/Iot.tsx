@@ -162,7 +162,8 @@ function ChartCard({ c, height = 150 }: { c: Card; height?: number }) {
           {c.m.label}{c.m.unit ? `, ${c.m.unit}` : ''}
         </h3>
         <span className={s.cardNote}>
-          {num(c.m.points.length)} / {num(c.m.total)} {tr('цэг')}
+          {/* 2026-11-30 (аудит): M — сонгосон хугацааны заалт (`inPeriod`), бүх хугацааных (`total`) биш */}
+          {num(c.m.points.length)} / {num(c.m.inPeriod)} {tr('цэг')}
         </span>
       </header>
       <div className={s.cardBody}>

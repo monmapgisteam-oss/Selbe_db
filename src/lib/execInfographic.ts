@@ -275,7 +275,8 @@ export function buildInfographic(x: ExecReport, dateStr: string, findings: strin
     const shownKeys = new Set(packs.map((k) => k.key));
     const measured = S ? S.months.map((m, i) => ({ m, i })).filter(({ i }) => S.housingActual[i] != null || S.packs.some((sp) => shownKeys.has(sp.key) && sp.values[i] != null)).slice(-4) : [];
     if (S && per && measured.length) {
-      cy = P.label(cx, cy, cw, tr('Сараар — хэмжилттэй сарууд, багц бүр'));
+      /* 2026-11-30 (аудит): энэ хүснэгтийн багцын тоо — бөглөх хуудасны БИЕТ (сарын цуваа), «Багцын гүйцэтгэл» (ТТБ-ийн S) БИШ — нэрлэнэ */
+      cy = P.label(cx, cy, cw, tr('Сараар — биет гүйцэтгэл (бөглөх хуудас), багц бүр'));
       const pick = (vals: readonly (number | null)[]) => measured.map(({ i }) => vals[i] ?? null);
       cy = P.monthTable(cx, cy, cw, measured.map(({ m }) => m), [
         { label: tr('Төлөвлөгөө'), values: pick(S.housingPlan), bold: true },
@@ -284,12 +285,16 @@ export function buildInfographic(x: ExecReport, dateStr: string, findings: strin
       ], bandOf(measured.map(({ m }) => m), per));
     } else {
       /* 2026-11-24 (хэрэглэгч: 2-р унтраалга): багц бүрийн хувь — «Багцын гүйцэтгэл» (`ExecReport.prog.packs.progress`) */
+      /* 2026-11-30 (аудит): хугацааны сум (бөглөх хуудасны биет — өөр эх) ТТБ-ийн S-ийн хажууд зурахгүй; эх уншигдаагүй бол 0% БИШ */
       cy = P.label(cx, cy, cw, tr('Багцын гүйцэтгэл'));
-      for (const k of packs) {
-        cy = P.pair(cx, cy, cw, k.name, `${pct(k.progress ?? 0, 2)}${packTrendOf(deltas, k.key) ? `  ${packTrendOf(deltas, k.key)!.text}` : ''}`);
-        P.bar(cx, cy - 4, cw, (k.progress ?? 0) / 100); cy += 12;
+      if (p.pkgUnread) cy = P.label(cx, cy, cw, tr('«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн хувийг харуулахгүй.'));
+      else {
+        for (const k of packs) {
+          cy = P.pair(cx, cy, cw, k.name, pct(k.progress ?? 0, 2));
+          P.bar(cx, cy - 4, cw, (k.progress ?? 0) / 100); cy += 12;
+        }
+        if (!packs.length) cy = P.label(cx, cy, cw, tr('мэдээлэлгүй'));
       }
-      if (!packs.length) cy = P.label(cx, cy, cw, tr('мэдээлэлгүй'));
     }
     cy = P.label(cx, cy + 6, cw, tr('Блокийн гүйцэтгэлийн түвшин ({0} блок, {1} бөглөгдөөгүй)', num(p.blocks), num(p.noData)));
     return P.segments(cx, cy, cw, p.levels.map((l) => [l.n, l.color, `${l.label} ${l.range}`]));

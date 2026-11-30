@@ -22,6 +22,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { zoneOverview } from './overview';
 import { buildingProgress, landStatus } from './compute';
 import { financeSummary, pkgPlan } from './screenCompute';
+import { habeaRestriction } from './habeaScope';
 
 /** Anthropic-ийн tool тодорхойлолт (реле руу энэ хэлбэрээр явна) */
 export type ToolDef = {
@@ -332,7 +333,11 @@ async function runQuery(input: QueryIn, scope: AgentScope, signal?: AbortSignal)
   const url = src.url;
   const badWhere = whereError(input.where ?? '');
   if (badWhere) return fail(badWhere);
-  const where = andWhere(src.baseWhere, nPrefixUnicode(input.where?.trim() || '1=1'));
+  /* 2026-11-30 (аудит): «ХАБЭА — багцаар харах» хүрээ — хуудастай ижил багцууд л; хүрээ тодорхойгүй бол татгалзана */
+  const hab = await abortable(habeaRestriction(src), signal);
+  if (hab && 'deny' in hab) return fail(hab.deny);
+  const base = hab ? andWhere(src.baseWhere, hab.where) : src.baseWhere;
+  const where = andWhere(base, nPrefixUnicode(input.where?.trim() || '1=1'));
 
   let known = new Set((await fieldsOf(url, false, signal)).map((f) => f.name));
   /* Хувийн мэдээлэл: талбарыг нэрлэсэн (outFields · groupBy · stats · orderBy) эсвэл шүүлтэд дурдсан бол татгалзана */

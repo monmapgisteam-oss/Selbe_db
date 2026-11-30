@@ -26,7 +26,7 @@ import { coverageOk, coverageNote } from '@/lib/planProgress';
 import { PARCEL_CLEARED } from '@/lib/services';
 import { downloadExecPdf, downloadInfographic } from '@/lib/execPdf';
 import {
-  periodOf, customPeriodError, PERIOD_KEYS, periodLabel, deltaText, execDeltaRows, packTrendOf, givenTrendOf, type ExecPeriodKey, type ExecDeltas,
+  periodOf, customPeriodError, PERIOD_KEYS, periodLabel, deltaText, execDeltaRows, givenTrendOf, type ExecPeriodKey, type ExecDeltas,
 } from '@/lib/execPeriodCalc';
 import { loadExecDeltas } from '@/lib/execPeriod';
 import { relayAlive } from '@/lib/agent/client';
@@ -447,17 +447,22 @@ export function ExecReport() {
                   <PlanMeter value={x.prog.actual} plan={coverageOk(x.prog.planCoverage) ? x.prog.planned : null} label={tr('Орон сууцны барилга угсралт')} />
                   {x.prog.planExcluded.length > 0 && <p className={r.note}>{planScopeNote(x.prog.planExcluded)}</p>}
                   <Fig no={String(execSectionNo('prog'))}>{tr('Багц тус бүрийн биет гүйцэтгэл')}</Fig>
-                  <RankBars
-                    title={tr('Багц тус бүрийн биет гүйцэтгэл')}
-                    max={100}
-                    fmt={(v) => pct(v, 1)}
-                    items={x.prog.packs.filter((p) => p.kind === 'build').sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1))
-                      .map((p, i) => {
-                        const t = packTrendOf(deltas, p.key);
-                        /* 2026-11-23 (аудит №9): хэмжилтгүй (эхлээгүй) багц — 0% (текстийн «0.0%»-тэй нэг) */
-                        return { label: p.name, value: p.progress ?? 0, hot: i === 0 && p.progress != null, text: `${pct(p.progress ?? 0, 1)}${t ? ` ${t.text}` : ''}` };
-                      })}
-                  />
+                  {/* 2026-11-30 (аудит): «Багцын гүйцэтгэл» уншигдаагүй бол бүх багцыг «0.0%» гэж зурахгүй; хугацааны сум (бөглөх хуудасны
+                      биет — өөр эх) энэ хувийн хажууд гарахгүй, «Хугацааны өөрчлөлт» хүснэгтэд нэртэйгээ */}
+                  {x.prog.pkgUnread ? (
+                    <p className={`${r.note} ${e.warn}`}>{tr('«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн хувийг харуулахгүй.')}</p>
+                  ) : (
+                    <RankBars
+                      title={tr('Багц тус бүрийн биет гүйцэтгэл')}
+                      max={100}
+                      fmt={(v) => pct(v, 1)}
+                      items={x.prog.packs.filter((p) => p.kind === 'build').sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1))
+                        .map((p, i) => (
+                          /* 2026-11-23 (аудит №9): хэмжилтгүй (эхлээгүй) багц — 0% (текстийн «0.0%»-тэй нэг) */
+                          { label: p.name, value: p.progress ?? 0, hot: i === 0 && p.progress != null, text: pct(p.progress ?? 0, 1) }
+                        ))}
+                    />
+                  )}
                   <Cap no={String(execSectionNo('prog'))}>{tr('Блокийн гүйцэтгэлийн түвшин')}</Cap>
                   <div className={r.tableScroll} tabIndex={0} role="region" aria-label={tr('Тайлангийн хүснэгт')}><table className={r.table}>
                     <thead><tr><th>{tr('Түвшин')}</th><th>{tr('Хувь')}</th><th className={r.num}>{tr('Блок')}</th></tr></thead>

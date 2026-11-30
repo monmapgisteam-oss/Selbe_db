@@ -10,7 +10,7 @@
  */
 import { t as tr } from '@/lib/i18nCore';
 import { dayKey, money2, num, pct } from '@/lib/format';
-import { execFindings, incidentLabel, LATE_GAP, measuredLabel, type ExecReport } from '@/lib/execReport';
+import { execFindings, execPkgText, incidentLabel, LATE_GAP, measuredLabel, type ExecReport } from '@/lib/execReport';
 import { coverageOk } from '@/lib/planProgress';
 import { bandOf, type ExecDelta, type ExecDeltas, type ExecPeriod } from '@/lib/execPeriodCalc';
 import { PARCEL_CLEARED, HO_IPC } from '@/lib/services';
@@ -46,6 +46,8 @@ export type ReportInputs = {
   lag: { key: string; label: string; planned: number; actual: number; gap: number; coverage: number | null }[];
   /** Багц бүр дээрх чөлөөлөгдөөгүй нэгж талбар (`pkgSaad`); null = уншигдаагүй */
   saad: { key: string; name: string; n: number }[] | null;
+  /** 2026-11-30 (аудит): давхцал нь УНШИГДААГҮЙ багцуудын нэр (`pkgSaad` `failed`) — тэдгээр «саадгүй» биш, мэдээлэлгүй */
+  saadFailed?: string[];
   /** ХАБЭА өдрийн бүртгэл (огноогоор өсөх); null = уншигдаагүй */
   hseDays: { key: string; workers: number | null; technik: number | null }[] | null;
   /** Нийгмийн дэд бүтцийн объектууд (`publicSync.niigemRows`); null = уншигдаагүй */
@@ -200,7 +202,14 @@ export function scheduleStatus(x: ExecReport): { label: string; sentence: string
 /** Хуваариас `LATE_GAP`-аас илүү хоцорсон багцууд (зөвхөн хамралт хангалттай хуваарьтай) */
 export const latePacks = (i: ReportInputs) => i.lag.filter((l) => coverageOk(l.coverage) && l.gap >= LATE_GAP);
 /** 5%-иас доош явцтай орон сууцны багцууд (хэмжигдээгүй = 0%) */
-export const stalledPacks = (x: ExecReport) => x.prog.packs.filter((p) => p.kind === 'build' && progressOf(p.progress) < 5);
+export const stalledPacks = (x: ExecReport) => (x.prog.pkgUnread ? []
+  /* 2026-11-30 (аудит): «Багцын гүйцэтгэл» уншигдаагүй бол бүх багцыг «5%-иас доош» гэж тооцохгүй */
+  : x.prog.packs.filter((p) => p.kind === 'build' && progressOf(p.progress) < 5));
+/** «Багцын гүйцэтгэл» уншигдаагүй үеийн өгүүлбэр (2026-11-30) */
+const PKG_UNREAD_TEXT = (): string[] => [
+  tr('«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн явц мэдээлэлгүй.'),
+  tr('Эх сурвалж сэргэсний дараа тайланг дахин үүсгэнэ үү.'),
+];
 
 /* ═══════════════ Хэсгүүд ═══════════════ */
 
@@ -372,6 +381,9 @@ function housingLine(i: ReportInputs, no: string, group: number): Section {
 
 function packLag(i: ReportInputs, no: string, group: number, infraToo: boolean): Section {
   const { x } = i;
+  if (x.prog.pkgUnread) {
+    return { key: 'packLag', no, group, title: tr('Багц бүрийн явц ба хуваарийн хоцрогдол'), chart: { kind: 'bars', unit: 'pct', max: 100, items: [] }, text: PKG_UNREAD_TEXT() };
+  }
   const lagBy = new Map(i.lag.map((l) => [l.key, l]));
   const packs = x.prog.packs.filter((p) => infraToo || p.kind === 'build');
   const items: BarItem[] = byDesc(packs, (p) => progressOf(p.progress)).map((p) => {
@@ -399,7 +411,10 @@ function packLag(i: ReportInputs, no: string, group: number, infraToo: boolean):
 }
 
 function infraPacks(i: ReportInputs, no: string, group: number): Section {
-  const packs = i.x.prog.packs.filter((p) => p.kind === 'infra');
+  const packs = i.x.prog.pkgUnread ? [] : i.x.prog.packs.filter((p) => p.kind === 'infra');
+  if (i.x.prog.pkgUnread) {
+    return { key: 'infra', no, group, title: tr('Дэд бүтцийн багцуудын явц'), chart: { kind: 'bars', unit: 'pct', max: 100, items: [] }, text: PKG_UNREAD_TEXT() };
+  }
   const items: BarItem[] = byDesc(packs, (p) => progressOf(p.progress)).map((p, k) => ({ label: p.name, value: progressOf(p.progress), hot: k === 0, text: pct(progressOf(p.progress), 1) }));
   /* 2026-11-09: энгийн дундаж (48 багц · 1.8%) биш — удирдлагын тайлангийн 1.2 «Инженерийн дэд бүтэц»-ийн хөрөнгө
      оруулалтаар жигнэсэн явц (`typePhysNow` → `gdash.byType`, 6.8%); хэмжигдээгүй = 0% */
@@ -474,7 +489,15 @@ function landStatus(i: ReportInputs, no: string, group: number): Section {
 function landPacks(i: ReportInputs, no: string, group: number): Section {
   const rows = (i.saad ?? []).filter((s) => s.n > 0);
   const items: BarItem[] = byDesc(rows, (s) => s.n).map((s, k) => ({ label: s.name, value: s.n, hot: k === 0, text: num(s.n) }));
-  const text = i.saad
+  /* 2026-11-30 (аудит): давхцал нь унасан багцууд — «саадгүй» гэж тооцохгүй, нэрээр нь «уншигдаагүй» */
+  const miss = i.saadFailed ?? [];
+  const text = i.saad && miss.length
+    ? [
+      tr('{0} багц дээр чөлөөлөгдөөгүй нэгж талбар давхцаж байна; {1} багцын давхцал уншигдаагүй тул мэдээлэлгүй ({2}).', num(rows.length), num(miss.length), miss.join(', ')),
+      items[0] ? tr('Хамгийн их саадтай багц {0} ({1} талбар).', items[0].label, num(items[0].value))
+        : tr('Нийт {0} нэгж талбар чөлөөлөгдөөгүй.', num(i.x.gdash.land.remaining)),
+    ]
+    : i.saad
     ? [
       tr('{0} багц дээр чөлөөлөгдөөгүй нэгж талбар давхцаж байна.', num(rows.length)),
       items[0] ? tr('Хамгийн их саадтай багц {0} ({1} талбар).', items[0].label, num(items[0].value)) : tr('Нэг ч багц дээр чөлөөлөгдөөгүй талбар алга.'),
@@ -490,23 +513,27 @@ const periodIncidents = (i: ReportInputs) => (i.x.incidents ?? [])
 
 function riskCounts(i: ReportInputs, no: string, group: number): Section {
   const { x } = i;
-  const late = latePacks(i).length;
-  const stalled = stalledPacks(x).length;
+  /* 2026-11-30 (аудит): эх уншигдаагүй бол «0 багц» БИШ — мэдээлэлгүй: хоцрогдол («Багцын гүйцэтгэл» алга → `lag` хоосон),
+     5%-иас доош (`pkgUnread`), газрын саад (нэг ч багцын давхцал унасан бол тоо дутуу) */
+  const late = i.failed?.includes('lag') ? null : latePacks(i).length;
+  const stalled = x.prog.pkgUnread ? null : stalledPacks(x).length;
+  const saadOk = !!i.saad && !i.saadFailed?.length;
   const saad = (i.saad ?? []).filter((s) => s.n > 0).length;
   const items: BarItem[] = [
     { label: tr('Зөвшөөрөл хүлээгдэж буй'), value: x.zov ? x.zov.wait : null },
     { label: tr('Зөвшөөрөл олгогдоогүй'), value: x.zov ? x.zov.no : null, hot: !!x.zov && x.zov.no > 0 },
     { label: tr('Хуваариас хоцорсон багц'), value: late },
     { label: tr('5%-иас доош явцтай багц'), value: stalled },
-    { label: tr('Газрын саадтай багц'), value: i.saad ? saad : null },
+    { label: tr('Газрын саадтай багц'), value: saadOk ? saad : null },
     ...(x.incidents ? [{ label: tr('Сонгосон хугацааны осол, зөрчил'), value: periodIncidents(i).length }] : []),
   ].map((b) => ({ ...b, text: b.value == null ? tr('мэдээлэлгүй') : num(b.value) }));
+  const nOr = (v: number | null) => (v == null ? tr('мэдээлэлгүй') : num(v));
   const text = [
     x.zov ? tr('Зөвшөөрөл: {0} хүлээгдэж байна, {1} олгогдоогүй (нийт {2}).', num(x.zov.wait), num(x.zov.no), num(x.zov.total)) : tr('Зөвшөөрлийн бүртгэл холбогдоогүй тул зөвшөөрлийн тоо мэдээлэлгүй.'),
     /* Газрын саад уншигдаагүй бол «0 багц» БИШ — мэдээлэлгүй (чартын баганатай ижил) */
-    i.saad
-      ? tr('Хуваариас хоцорсон {0} багц, 5%-иас доош явцтай {1} багц, газрын саадтай {2} багц.', num(late), num(stalled), num(saad))
-      : tr('Хуваариас хоцорсон {0} багц, 5%-иас доош явцтай {1} багц; газрын саадын мэдээлэл уншигдаагүй.', num(late), num(stalled)),
+    saadOk
+      ? tr('Хуваариас хоцорсон {0} багц, 5%-иас доош явцтай {1} багц, газрын саадтай {2} багц.', nOr(late), nOr(stalled), num(saad))
+      : tr('Хуваариас хоцорсон {0} багц, 5%-иас доош явцтай {1} багц; газрын саадын мэдээлэл уншигдаагүй.', nOr(late), nOr(stalled)),
     tr('Чөлөөлөгдөөгүй {0} нэгж талбар холбогдох ажлыг эхлүүлэхэд саад болно.', num(x.gdash.land.remaining)),
   ];
   return { key: 'risk', no, group, title: tr('Эрсдэл ба саад'), chart: { kind: 'bars', unit: 'num', items }, text };
@@ -653,7 +680,8 @@ function appendixOf(x: ExecReport, no: string): Appendix {
       r.plan > 0 ? money2(r.plan) : '—',
       money2(r.given),
       r.pct == null ? '—' : pct(r.pct, 1),
-      p ? pct(progressOf(p.progress), 1) : '—',
+      /* 2026-11-30 (аудит): «Багцын гүйцэтгэл» уншигдаагүй бол «уншигдсангүй» (0% БИШ) */
+      p ? execPkgText(x.prog, progressOf(p.progress), 1) : '—',
     ];
   });
   for (const g of x.fin.ranges) rows.push([tr('{0} (хэд хэдэн багц хамарсан олголт)', g.label), '—', money2(g.given), '—', '—']);

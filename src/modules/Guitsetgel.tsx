@@ -15,7 +15,7 @@ import {
   type ReviewStage, type Row, type Stage, type Status,
 } from '@/lib/hyanalt';
 import { useAuth } from '@/components/AuthGate';
-import { bagtsScope, flowAclReady, isViewOnly, resolveFlowStage, subscribeAcl } from '@/lib/guitsetgelAcl';
+import { bagtsFor, bagtsScope, flowAclReady, isViewOnly, resolveFlowStage, subscribeAcl } from '@/lib/guitsetgelAcl';
 import { hasCap, subscribeCaps } from '@/lib/caps';
 import { obyemScope, subscribeObyemAcl } from '@/lib/obyemAcl';
 import { initRemote } from '@/lib/permissions';
@@ -763,6 +763,8 @@ function Track({ status, stage }: { status: Status; stage: Stage }) {
 
 type ReviewDraft = { seedKey: string; keys: Set<string> | null; reason: string; subAt?: number };
 const REVIEW_DRAFTS = new Map<string, ReviewDraft>();
+/** Ноорогийн түлхүүр — хэрэглэгч · ШАТ · ажил (2026-11-30: нэг аккаунт олон шатанд — нэг ажлын ноорог шат бүрт тусдаа) */
+const draftKey = (me: string, st: Stage, workKey: string): string => `${me}|${st}|${workKey}`;
 const draftLive = (d: ReviewDraft): boolean => !!d.reason.trim() || (d.keys?.size ?? 0) > 0;
 function onDraftUnload(e: BeforeUnloadEvent): void {
   if (!e.isTrusted) return;
@@ -814,7 +816,7 @@ function Item({ work, stage, who, me, bypass, onFix, readOnly, blockedWhy, onDon
   bypass?: boolean;
   readOnly?: boolean;
 }) {
-  const dk = `${(me ?? '').trim().toLowerCase()}|${work.key}`;
+  const dk = draftKey((me ?? '').trim().toLowerCase(), stage, work.key);
   const [open, setOpen] = useState(() => REVIEW_DRAFTS.has(dk));
   const [reason, setReason] = useState(() => REVIEW_DRAFTS.get(dk)?.reason ?? '');
   const err = useDecisionErr(work.key);
@@ -1293,7 +1295,8 @@ function Flow({
   pick,
   allowed,
 }: {
-  counts: Record<Stage, number>;
+  /** Шат бүрийн тоо; `'wait'` = ачаалж байна («…»), `'fail'` = уншиж чадсангүй («—») — тоо «0» гэж харагдахгүй (2026-11-30) */
+  counts: Record<Stage, number> | 'wait' | 'fail';
   stage: Stage;
   /** Үүрэгтэй хэрэглэгчид шат СОЛИГДОХГҮЙ — зөвхөн харна. */
   pick?: (x: Stage) => void;
@@ -1314,7 +1317,7 @@ function Flow({
             <span className={s.flowName}>
               {STAGE_LABEL[x]}
             </span>
-            <span className={s.flowNum}>{counts[x]}</span>
+            <span className={s.flowNum}>{counts === 'wait' ? '…' : counts === 'fail' ? '—' : counts[x]}</span>
           </button>
         </Fragment>
       ))}
@@ -1455,9 +1458,15 @@ export function Guitsetgel() {
   const [sweepTick, setSweepTick] = useState(0);
   /** «Дахин оролдох» дарагдсан — дараагийн НЭГ дуудлагын үр дүн шар мөрийг шинэчилнэ (тэг ч) */
   const sweepRetryRef = useRef(false);
+  /*
+   * 2026-11-30 (аудит): олон шаттай аккаунт эхний (доод) шатан дээрээ нээгддэг тул нөхөлт зөвхөн дэлгэц дээрх шатаар
+   * шалгагдаж, дээд шат руу ШИЛЖИХГҮЙ бол огт ажилладаггүй байв. Одоо хэрэглэгчийн АЛЬ Ч шат (шийдвэрлэх эрхтэй) дээд шат бол ажиллана.
+   */
+  const sweepOn = flow.stages
+    ? flow.stages.some((x) => (UPPER_SWEEP as readonly string[]).includes(x) && !isViewOnly(user?.username, x))
+    : canReview && ((UPPER_SWEEP as readonly string[]).includes(stage) || sweepBypass);
   useEffect(() => {
-    if (loading || !canReview) return;
-    if (!(UPPER_SWEEP as readonly string[]).includes(stage) && !sweepBypass) return;
+    if (loading || !sweepOn) return;
     let alive = true;
     const isRetry = sweepRetryRef.current;
     sweepRetryRef.current = false;
@@ -1467,16 +1476,19 @@ export function Guitsetgel() {
       if (r.done > 0) reload();
     });
     return () => { alive = false; };
-  }, [loading, canReview, stage, sweepBypass, user?.username, who, reload, sweepTick]);
+  }, [loading, sweepOn, sweepBypass, user?.username, who, reload, sweepTick]);
   /**
    * БАГЦААР ХУВААРИЛАХ — хэн юуг хариуцахыг эрхийн панелаас (`flow.scope`).
    */
   const myBagts = flow.scope;
 
-  const works = useMemo(() => {
-    const all = groupWorks(rows);
-    return myBagts ? all.filter((w) => scopeHas(myBagts, w.bagts)) : all;
-  }, [rows, myBagts]);
+  const allWorks = useMemo(() => groupWorks(rows), [rows]);
+  const works = useMemo(
+    () => (myBagts ? allWorks.filter((w) => scopeHas(myBagts, w.bagts)) : allWorks),
+    [allWorks, myBagts],
+  );
+  /** Шат бүрийн багцын хүрээ — олон шаттай аккаунтад ӨӨРИЙН шат бүр өөрийн хүрээтэй (2026-11-30, аудит); бусад шат одоогийнхоор */
+  const scopeAt = (x: Stage): string[] | null => (flow.stages?.includes(x) ? bagtsFor(user?.username, x) : myBagts);
 
   /** Нэг ч багц хуваарилагдаагүй — жагсаалт хоосон байгаагийн ШАЛТГААН. */
   const noScope = Array.isArray(myBagts) && myBagts.length === 0;
@@ -1543,11 +1555,23 @@ export function Guitsetgel() {
   const mineBlocked = mine.filter((w) => blocked.has(w.key));
   const tabCount = !flow.canPick && authStatus !== 'off' && (isViewOnly(user?.username, stage) || !!flow.viewAll)
     ? 0 : myQueue.filter((w) => !blocked.has(w.key)).length;
+  /*
+   * 2026-11-30 (аудит): олон шаттай аккаунт өөрийн шатуудын хооронд шилжихэд нөгөө шатны ноорог (буцаах шалтгаан,
+   * гараар зөвшөөрсөн нүд) чимээгүй устдаг байв — зөвхөн ОДООГИЙН шатны дарааллаар цэвэрлэдэг байсан. Одоо ноорог нь
+   * шатаар түлхүүрлэгдэж (`draftKey`), хэрэглэгчийн БҮХ шатны (тус бүр өөрийн багцын хүрээгээр) дараалалд байгаа ажлынх үлдэнэ.
+   */
   useEffect(() => {
     if (loading || loadFailed) return;
     const me = (user?.username ?? '').trim().toLowerCase();
-    pruneDrafts(new Set(myQueue.map((w) => `${me}|${w.key}`)));
-  }, [loading, loadFailed, myQueue, user?.username]);
+    const live = new Set<string>();
+    for (const x of flow.stages ?? [stage]) {
+      const sc = flow.stages?.includes(x) ? bagtsFor(user?.username, x) : flow.scope;
+      for (const w of allWorks) {
+        if (w.owner === x && w.status !== STATUS.transferred && (!sc || scopeHas(sc, w.bagts))) live.add(draftKey(me, x, w.key));
+      }
+    }
+    pruneDrafts(live);
+  }, [loading, loadFailed, allWorks, flow, stage, user?.username]);
   const [doneMsg, setDoneMsg] = useState('');
   useEffect(() => {
     if (!doneMsg) return;
@@ -1641,8 +1665,16 @@ export function Guitsetgel() {
     ].filter(Boolean),
   }), [filtered, bagts, company, statusLabel, q]);
 
-  const countFor = (x: Stage) =>
-    works.filter((w) => w.owner === x && w.status !== STATUS.transferred).length;
+  /** Шатны товчны тоо — тэр шатыг нээхэд гарах жагсаалттай ИЖИЛ багцын хүрээгээр (`scopeAt`, 2026-11-30 аудит) */
+  const countFor = (x: Stage) => {
+    const sc = scopeAt(x);
+    return allWorks.filter((w) => w.owner === x && w.status !== STATUS.transferred && (!sc || scopeHas(sc, w.bagts))).length;
+  };
+  /* 2026-11-30 (аудит): ачаалж дуусаагүй / унасан / эрх уншигдаагүй үед тоо «0» биш — «…» (хүлээж буй) эсвэл «—» (унасан) */
+  /* Урсгалын томилгоо уншигдаагүй (дахин оролдоогүй) үед жагсаалт «уншигдаагүй» гэж харуулдаг — тоо ч «—» (2026-11-30) */
+  const flowCounts: Record<Stage, number> | 'wait' | 'fail' = loadFailed || (aclPending && !aclRetrying) ? 'fail'
+    : loading || aclPending ? 'wait'
+      : Object.fromEntries(STAGE_ORDER.map((x) => [x, countFor(x)])) as Record<Stage, number>;
 
   const dirty = q || bagts || company || status;
 
@@ -1683,7 +1715,7 @@ export function Guitsetgel() {
         {fixed && <span className={s.roleBadge}>{STAGE_LABEL[fixed]}</span>}
         {flow.viewAll && <span className={s.roleBadge}>{tr('Ерөнхий захирал · зөвхөн харна')}</span>}
         <Flow
-          counts={Object.fromEntries(STAGE_ORDER.map((x) => [x, countFor(x)])) as Record<Stage, number>}
+          counts={flowCounts}
           stage={stage}
           pick={flow.canPick || flow.viewAll || flow.stages ? (x) => { setPicked(x); setStatus(ALL); } : undefined}
           allowed={flow.stages}

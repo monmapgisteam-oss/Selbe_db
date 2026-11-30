@@ -51,7 +51,8 @@ const prog = readFileSync(new URL('./PkgProg.tsx', import.meta.url), 'utf8');
 /* 2026-11-24 (хэрэглэгч: 2-р унтраалга): «Багцын явц»-ын толгой (TsKpi) = бүх багцын «Багцын гүйцэтгэл»-ийн дундаж
    (`packagesAverage`), жагсаалт/«Төслийн төрөл» = `planPkgProgress` — орон сууцны биет % (physNow) руу буцахгүй */
 assert.match(prog, /const a = packagesAverage\(plan\);/, 'PkgProg.TsKpi бүх багцын дундаж (packagesAverage) биш');
-assert.match(prog, /\(\) => \(projQ\.state === 'ready' \? planPkgProgress\(projQ\.data\) : null\)/, 'PkgProg-ийн багцын хувь planPkgProgress-оос биш');
+/* 2026-11-27 (аудит №1): Дашбоардтай НЭГ ачаалагч — эх унасан бол «уншигдсангүй» (`planPkgProgressOrThrow`) */
+assert.match(prog, /const projQ = useAsync\(\(\) => loadPlanPkgProgress\(\), \[\]\);/, 'PkgProg-ийн багцын хувь loadPlanPkgProgress-оос биш');
 assert.match(prog, /mean = packagesAverage\(sub\)\.S \?\? 0;/, 'PkgProg.CatChart ангиллын дундаж packagesAverage-аас биш');
 assert.ok(!/physLatest\(|physNow\(fin|infraPhysNow\(/.test(prog), 'PkgProg багцын/ангиллын хувьд биет % (physLatest/physNow/infraPhysNow) руу буцав');
 assert.match(prog, /finQ\.state === 'ready' \? projectPlanOf\(finQ\.data, pc\) : pc\.months/, 'PkgProg-ийн төслийн графикийн төлөвлөгөө блокоор жигнэсэн хэвээр');
@@ -110,5 +111,21 @@ assert.ok(!gdSrc.includes('Санхүүжилтийн эх үүсвэр'), 'Ер
 const exSrc = readFileSync(new URL('./ExecReport.tsx', import.meta.url), 'utf8');
 assert.ok(!exSrc.includes('«Ажил», «Гэрээт» нь мөрийн тоо'), '«Гэрээт» багана мөнгө — мөрийн тоо гэж тайлбарлав');
 assert.ok(!exSrc.includes('Санхүүжилтийн эх үүсвэр'), 'Удирдлагын тайланд эх үүсвэрийн хэсэг буцав');
+
+/* 7 — (2026-11-30, аудит) блокийн түвшин · хоцорсон блок: «тайлангүй блок 0%» — блокийн жагсаалт ирэхээс өмнө (эсвэл унасан)
+       хэмжигдсэн блокоор л дутуу тоо зурахгүй; хүлээнэ / алдаа (`bagtsGate`) */
+assert.ok(!/levelCounts\(pm, [^)]*\? [^)]*: null\)/.test(src), 'блокийн түвшин жагсаалтгүйгээр (null) тоологдож байна');
+assert.match(src, /function levelCounts\(pm: BlockProgressMap, rows: readonly BagtsRow\[\]\): number\[\]/, 'levelCounts null жагсаалт хүлээн авна');
+assert.match(src, /function zeroBlocksByPkg\(pm: BlockProgressMap, rows: readonly BagtsRow\[\]\)/, 'zeroBlocksByPkg null жагсаалт хүлээн авна');
+assert.equal((src.match(/if \(!rowsB\) return bagtsGate\(/g) ?? []).length, 2, 'блокийн түвшний хоёр самбар жагсаалтыг хүлээхгүй');
+assert.match(src, /if \(!b\) return bagtsGate\(bagts\);\s*const byPkg = zeroBlocksByPkg\(pm, b\);/, '«Хоцорсон блок» жагсаалтыг хүлээхгүй');
+/* 8 — (2026-11-30, аудит) Ерөнхий дашбоард: «Нийт төсөв» · «Нийт гэрээлсэн дүн» — ТТБ-ийн Төслийн нийт ирэх хүртэл «…», унасан бол тэмдэгтэй */
+{
+  const kpi = gdSrc.slice(gdSrc.indexOf('function KpiStrip('), gdSrc.indexOf('/* ══════════════════════ ЗҮҮН'));
+  assert.match(kpi, /budgetQ\.state === 'loading'/, '«Нийт төсөв» ТТБ-ийн нийтийг хүлээхгүй');
+  assert.match(kpi, /contractQ\.state === 'loading'/, '«Нийт гэрээлсэн дүн» ТТБ-ийн нийтийг хүлээхгүй');
+  assert.match(kpi, /contractQ\.state === 'error'/, 'гэрээлсэн дүнгийн нөөц тоо тэмдэггүй');
+  assert.match(kpi, /budgetQ\.state === 'error'/, 'төсвийн нөөц тоо тэмдэггүй');
+}
 
 console.log('dashboardNumbers.check.mjs — БҮГД ТЭНЦЛЭЭ');

@@ -19,7 +19,7 @@ import { cached } from '@/lib/live';
  * ӨДӨР ТУТАМ ЗАСАГДДАГ хүснэгтийн кэшийн хугацаа.
  */
 const LIVE_TTL = 60_000;
-import { cachedBlockWeights, loadBlockHistory, loadBlockUniverse, loadInfraHistory, loadInfraUniverse } from '@/lib/blockProgress';
+import { blockWeightsMissing, cachedBlockWeights, loadBlockHistory, loadBlockUniverse, loadInfraHistory, loadInfraUniverse } from '@/lib/blockProgress';
 import { loadPlanCurveCached, planPctAt, measureDayOf, planCoverage, coverageOk, type PlanCurve, type PlanPoint } from '@/lib/planProgress';
 import { buildPhys, type PhysAtMap } from '@/lib/finPhys';
 import {
@@ -32,6 +32,7 @@ import {
 import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { MAP_PKG_ALIAS } from '@/lib/pkgAlias';
 import { loadHoRows, groupHo, type HoContract } from '@/lib/ipc';
+import { splitListPay } from '@/lib/paidShare';
 import {
   finXlRowHidden, finXlChartCat,
 } from '@/lib/finExcelLayout';
@@ -547,7 +548,9 @@ export function ComboChart({
  * Санхүүжилтийн бүх дата — CASHFLOW_NEW (гэрээ) + IPC (олгосон, цэвэрлэсэн) +
  * TASK_SHEET (биет гүйцэтгэл, сарын эцсийн байдлаар).
  */
-export const loadFinData = cached(loadFinDataRaw, LIVE_TTL, ['HO_IPC', 'CASHFLOW_NEW', 'BAGTS_SHEET', 'HUVAARI_OBYEM'], () => planCurveComplete());
+/* 2026-11-27 (аудит №8): блокийн жин уншигдаагүй бол (биет % энгийн дундажтай) кэшлэхгүй — дараагийн нээлтэд дахин уншина */
+export const loadFinData = cached(loadFinDataRaw, LIVE_TTL, ['HO_IPC', 'CASHFLOW_NEW', 'BAGTS_SHEET', 'HUVAARI_OBYEM'],
+  () => planCurveComplete() && !blockWeightsMissing());
 
 /**
  * ГЭРЭЭНИЙ БҮРТГЭЛ — НЭГ кэштэй эх (2026-08-24 аудит): урьд нь
@@ -773,6 +776,44 @@ export function infraPhysNow(d: FinData, nowYm: string = monthKey()): { pct: num
   );
 }
 
+/**
+ * HO төлбөр → БАГЦ БҮРИЙН олголт: нийт (`givenTotal`, огноогүй ч орно) ба сар → ₮ (`given`). Цэвэр (тестлэгдэнэ).
+ *   · ТЭЗҮ · зураг төслийн гэрээний төлбөр («ТЭЗҮ, Судалгаа») багцын БАРИЛГЫН олголтод орохгүй (2026-11-23, аудит) — «Төсөл
+ *     төлөвлөгөө биелэлт» түүнийг зургийн үе шатанд бүртгэдэг (Багц-2: 181.95 ↔ 179.82 тэрбум ₮). Нийт олголтод хэвээр (`hoTotals`).
+ *   · 2026-11-27 (аудит №5): олон багцын жагсаалттай төлбөр — `planPaidSync`-ийн дүрмээр багц бүрд гэрээний дүнгийн жингээр
+ *     (`splitListPay`); муж («Багц-1-4») хуваагдахгүй («Хэд хэдэн багцад олгосон»).
+ *   · 2026-11-27 (аудит №7): тэнхлэгээс гадуурх огноо захын сард (`aggregateMonths`-тай нэг дүрэм) — урьд нь хаягдаж «Огноогүй» гардаг байв.
+ */
+export function pkgGivenOf(
+  ipc: readonly Row[],
+  contracts: readonly Row[],
+  axis: readonly string[] = cfMonthAxis(),
+): { given: GivenMap; givenTotal: Map<string, number> } {
+  const HC = HO_IPC.contractFields;
+  const first = axis[0];
+  const last = axis[axis.length - 1];
+  const given: GivenMap = new Map();
+  const givenTotal = new Map<string, number>();
+  for (const r of ipc) {
+    const amt = hoAmount(r);
+    if (amt == null || amt === 0) continue;
+    if (/тэзү|судалгаа/i.test(String(r[HC.workType] ?? ''))) continue;
+    const k0 = pkgKeyOf(r[HC.pkg]);
+    const parts = k0 ? [{ key: k0, amount: amt }] : splitListPay(r[HC.pkg], r[HC.workType], amt, contracts, r[HC.contractNo]) ?? [];
+    const raw = ym(hoPayDate(r));
+    const mon = !raw || !first ? null : raw < first ? first : raw > last ? last : raw;
+    for (const { key: k, amount: v } of parts) {
+      if (!k || k === '0') continue;
+      givenTotal.set(k, (givenTotal.get(k) ?? 0) + v);
+      if (!mon) continue; // огноогүй — цувааны гадна
+      const byMon = given.get(k) ?? new Map<string, number>();
+      byMon.set(mon, (byMon.get(mon) ?? 0) + v);
+      given.set(k, byMon);
+    }
+  }
+  return { given, givenTotal };
+}
+
 async function loadFinDataRaw(): Promise<FinData> {
     const [contracts, ipc, histB, universeB, histI, universeI] = await Promise.all([
       loadCashflowNewRows(),
@@ -806,29 +847,8 @@ async function loadFinDataRaw(): Promise<FinData> {
       planTotal.set(k, (planTotal.get(k) ?? 0) + v);
     });
 
-    const HC = HO_IPC.contractFields;
     const axis = cfMonthAxis();
-    const first = axis[0];
-    const last = axis[axis.length - 1];
-    const given: GivenMap = new Map();
-    const givenTotal = new Map<string, number>();
-    ipc.forEach((r) => {
-      const amt = hoAmount(r);
-      if (amt == null || amt === 0) return;
-      /* 2026-11-23 (аудит): ТЭЗҮ · зураг төслийн гэрээний төлбөр («ТЭЗҮ, Судалгаа») багцын БАРИЛГЫН олголтод орохгүй — «Төсөл
-         төлөвлөгөө биелэлт» түүнийг зургийн үе шатанд бүртгэдэг (Багц-2: 181.95 ↔ 179.82 тэрбум ₮). Нийт олголтод хэвээр (`hoTotals`). */
-      if (/тэзү|судалгаа/i.test(String(r[HC.workType] ?? ''))) return;
-      const k = pkgKeyOf(r[HC.pkg]);
-      if (!k || k === '0') return;
-      givenTotal.set(k, (givenTotal.get(k) ?? 0) + amt);
-      const raw = ym(hoPayDate(r));
-      if (!raw) return; // огноогүй — цувааны гадна (дээрх)
-      if (raw < first || raw > last) return;
-      const mon = raw;
-      const byMon = given.get(k) ?? new Map<string, number>();
-      byMon.set(mon, (byMon.get(mon) ?? 0) + amt);
-      given.set(k, byMon);
-    });
+    const { given, givenTotal } = pkgGivenOf(ipc, contracts, axis);
 
     /*
      * Биет гүйцэтгэл → багц бүрд: сар → % (0–100).

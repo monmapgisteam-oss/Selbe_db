@@ -330,4 +330,13 @@ assert.equal(scorePermit({ counts: { ok: 0, wait: 0, no: 0, unknown: 0 } }).scor
   assert.deepEqual([...mapPkgKeySet(['БАГЦ8'])], ['БАГЦ8'], 'Багц 8 — зургийн код ижил (2026-11-23)');
 }
 
+/* ── 2026-11-30 (аудит): бүлэг (газар) ирэхээс өмнө төлөвийн тоо · анхааруулга · бүлгийн тархалт эцсийнх мэт гарахгүй ── */
+{
+  const { readFileSync } = await import('node:fs');
+  const ui = readFileSync(new URL('../../components/CeoScorecard.tsx', import.meta.url), 'utf8');
+  assert.match(ui, /<StatusPanel [^>]*loading=\{loadingDims\.size > 0\}/, 'төлөвийн хэсэг ачаалж буй бүлгийг хүлээхгүй');
+  assert.match(ui, /loadingDims\.size === 0 && alerts\.length > 0/, 'анхааруулга ачаалж буй бүлгийг хүлээхгүй');
+  assert.match(ui, /loadingDims\.size > 0\s*\?\s*<span className=\{s\.gBar\}/, 'бүлгийн тархалт ачаалж буй бүлгийг хүлээхгүй');
+}
+
 console.log('scorecard.check ✓');

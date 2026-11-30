@@ -247,6 +247,13 @@ async function main() {
     fields.find((f) => f.name === 'population')?.meaning?.includes('орон сууц') ?? false,
   );
 
+  /* 2026-11-30 (аудит): ХАБЭА-ийн эх сурвалж «ХАБЭА — багцаар харах» хүрээгээр (`agent/habeaScope`) — нэвтэрсэн, хүснэгтэд
+     мөргүй (хязгааргүй) хэрэглэгч; хүснэгт уншигдаагүй / хэрэглэгч тодорхойгүй бол fail-closed (тусдаа шалгуур
+     `agent/habeaScope.check.mjs`) */
+  const { setCurrentUser } = await import('@/lib/who.ts');
+  const { _syncRemoteHabea } = await import('@/lib/habeaAcl.ts');
+  setCurrentUser('agent_tester');
+  _syncRemoteHabea([]);
   // Өгөгдлийн эх сурвалж ч ижил замаар ажиллана
   const habea = await runTool(
     'query_feature',
@@ -254,6 +261,12 @@ async function main() {
     'all',
   );
   check('`ds:habea` ижил хэрэгслээр асуугдана', !habea.isError, habea.text.slice(0, 120));
+  _syncRemoteHabea([{ user: 'agent_tester', grants: [{ role: 'viewer', bagts: ['Багц 1'] }] }]);
+  check(
+    'багцаар хязгаарлагдсан хэрэглэгчид `ds:habea` (өдрийн нэгдсэн тайлан) хаалттай',
+    (await runTool('query_feature', { id: 'ds:habea', stats: [{ op: 'count', field: 'objectid', as: 'n' }] }, 'all')).isError,
+  );
+  _syncRemoteHabea([]);
 
   /* ── Тест 4b: бүсийн нэгдсэн тойм ── */
   console.log('\n4b. Бүсийн нэгдсэн тойм (zone_overview)');

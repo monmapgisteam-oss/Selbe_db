@@ -39,7 +39,8 @@ import { rasterTypeOf } from '@/lib/uzlegReport';
 import { usePlanTotals } from '@/lib/totals';
 import { mergedRowPerDay, companyReported, ubDayKey } from '@/lib/ceo/workforce';
 import { isBlankIncident } from '@/lib/ceo/safety';
-import { normIncident, incKindClass, INC_KIND_HUE, INC_CODED_FIELDS, type Inc, type IncKindClass } from '@/lib/habeaIncident';
+import { normIncident, incKindClass, incRaw, incNamed, INC_KIND_HUE, INC_CODED_FIELDS, type Inc, type IncKindClass } from '@/lib/habeaIncident';
+import { craneLinks, craneByLink } from '@/lib/habeaCrane';
 import { hoursByDay, rateByMonth, rateByPkg, markCurMonth, CUR_MONTH_MARK, ltiFreeHours, ltiFreeHoursFor, incCompanySfx, laborPkgOfCo, laborPkgRaw } from './habeaRate';
 import { mixByDay, mixByMonth, mixLines } from './habeaMix';
 import { cached } from '@/lib/live';
@@ -227,15 +228,18 @@ const CRANE_HUE: Record<string, string> = LAYER_BY_ID['habea:crane']?.paint?.val
 type Crane = {
   /** Цэг [50]-ийн OBJECTID — зураг · бүс · чартын ГАНЦ түлхүүр (`HABEA.crane.fields.oid`) */
   oid: number;
-  /** Бүсийн `ORIG_FID`-тэй тулгах түлхүүр — `orig_oid` (Enterprise), байхгүй бол `oid` (2026-10-21, `HABEA.crane.fields.link`) */
+  /**
+   * Бүсийн `ORIG_FID`-тэй тулгах түлхүүр — `orig_oid` (Enterprise), байхгүй бол `oid` (2026-10-21, `HABEA.crane.fields.link`).
+   * 2026-11-30: `oid` нөөц нь өөр краны `orig_oid`-той давхцвал 0 (холбоосгүй) — `craneLinks`
+   */
   link: number;
   dugaar: string; blok: string; bagtsRaw: string; bagtsK: string;
   undur: number; sunUrt: number; tuluv: string;
 };
 
-const normCrane = (r: Row): Crane => ({
+const normCrane = (r: Row, links: ReadonlyMap<number, number>): Crane => ({
   oid: nn(r[C.oid]),
-  link: nn(r[C.link]) || nn(r[C.oid]),
+  link: links.get(nn(r[C.oid])) ?? 0,
   dugaar: text(r[C.dugaar], '—'),
   blok: text(r[C.blok], '—'),
   bagtsRaw: text(r[C.bagts], '—'),
@@ -597,8 +601,11 @@ function pickRows(id: string, a: Record<string, unknown>, dom: CodedMaps): [stri
   if (id === 'habea:osol') {
     return ([
       [tr('Огноо'), date(a[I.ognoo] as number)],
-      [tr('Төрөл'), tr(codedName(dom[I.turul], a[I.turul]) || '—')],
-      [tr('Багц'), text(a[I.bagts], '—')],
+      /* 2026-11-30 (аудит): жагсаалт, KPI, тайлантай НЭГ дүрэм (`incRaw`/`incNamed` — «Бусад» → `<field>_other`) ба
+         «Осол / зөрчил» ангилал; урьд нь «Бусад» сонгосон мөрт картад «other» гэж гардаг байв */
+      [tr('Осол / зөрчил'), tr(incNamed(dom, a as Row, I.osolZurchil).trim() || '—')],
+      [tr('Төрөл'), tr(incNamed(dom, a as Row, I.turul) || '—')],
+      [tr('Багц'), text(incRaw(a as Row, I.bagts), '—')],
       [tr('Компани'), clean(codedName(dom[I.company], a[I.company]))],
       [tr('Мэдээлэл'), text(a[I.medeelel], '—')],
       [tr('Шалтгаан'), text(a[I.shaltgaan], '—')],
@@ -1059,6 +1066,15 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const laborFailed = !!all?.laborFailed;
   const incFailed = !!all?.incFailed;
   const craneFailed = !!all?.craneFailed;
+  /**
+   * ХАРАХ ХҮРЭЭ ХООСОН (`[]`, 2026-11-30 аудит) — эрхийн хүснэгт уншигдаагүй, мөр эвдэрсэн эсвэл багц оноогдоогүй: бүх мөр
+   * хүрээгээр хасагдах тул KPI-н 0 нь бодит тоо биш — «—» ба тайлбар.
+   */
+  const scopeNa = habScope?.length === 0;
+  /* Нүдэнд богино; бүтэн тайлбар шүүлтийн мөрөнд (`coNote`) */
+  const scopeNaNote = tr('харах багц алга');
+  const incNa = incFailed || scopeNa;
+  const craneNa = craneFailed || scopeNa;
   const inc = useMemo(
     () => (all
       ? all.incident.filter((r) => !isBlankIncident(r)).map((r) => normIncident(r, all.incDom))
@@ -1071,7 +1087,12 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   /** Ослын давтамжийн алхам — багцаар / сараар */
   const [rateStep, setRateStep] = useState<'pkg' | 'month'>('pkg');
   const cranes = useMemo(
-    () => (all ? all.crane.map(normCrane).filter((x) => !habScope || habScope.includes(x.bagtsK)) : []),
+    () => {
+      if (!all) return [];
+      /* Холбоосын давхцлыг ХҮРЭЭНЭЭС ӨМНӨ бүх кранаар шалгана — өөр багцын краны `orig_oid` ч давхцал (2026-11-30) */
+      const links = craneLinks(all.crane.map((r) => ({ oid: nn(r[C.oid]), origOid: nn(r[C.link]) })));
+      return all.crane.map((r) => normCrane(r, links)).filter((x) => !habScope || habScope.includes(x.bagtsK));
+    },
     [all, habScope],
   );
   /* 2026-11-20 (засвар): нэг өдрийн өөр компанийн маягтыг нийлүүлнэ — дашбоард, тайлантай ИЖИЛ тоо */
@@ -1170,7 +1191,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const pickOsol = picked?.id === 'habea:osol' ? nn(picked.attrs['objectid']) : 0;
   const pickCraneOid = picked && (picked.id === 'habea:crane' || picked.id === 'habea:buffer')
     ? (picked.id === 'habea:buffer'
-      ? (cranes.find((c) => c.link === nn(picked.attrs[C.bufferLink]))?.oid ?? 0)
+      ? craneByLink(cranes, nn(picked.attrs[C.bufferLink]))
       : nn(picked.attrs[C.oid]))
     : 0;
   /** Үл нийцэл (HSE_Action) — зурагт дарвал «Үл нийцлийн мэдээлэл»-ийн БҮХ чарт тэр цэгийн (үзлэгийн) бүх мөрөөр (2026-11-03) */
@@ -1882,12 +1903,14 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           tr('Хөдөлмөрийн чадвар түр алдсан осолгүй ажилласан цаг'),
         ))(laborFailed || incFailed || sel.day.length || sel.month.length || coEff?.length === 0 || ltiShown.hours == null ? '—' : num(ltiShown.hours))}
         {kpiTile(KPI_LOOK.tech, laborKpi('tehnik'), tr('Нийт ажилласан техникийн тоо'))}
+        {/* 2026-11-30 (аудит): харах хүрээ хоосон (`[]` — эрхийн хүснэгт уншигдаагүй / багц оноогдоогүй) бол «0» биш «—» —
+            мөрүүд хүрээгээр бүгд хасагдсан тул 0 нь бодит тоо биш */}
         {kpiTile(KPI_LOOK.crane,
-          craneFailed ? '—' : craneUp === fCrane.length ? num(fCrane.length) : `${num(craneUp)}/${num(fCrane.length)}`,
+          craneNa ? '—' : craneUp === fCrane.length ? num(fCrane.length) : `${num(craneUp)}/${num(fCrane.length)}`,
           tr('Кран'),
-          craneFailed || craneUp === fCrane.length ? undefined : tr('идэвхтэй'),
-          undefined,
-          craneFailed || craneUp === fCrane.length || !fCrane.length ? null : craneUp / fCrane.length,
+          craneNa || craneUp === fCrane.length ? undefined : tr('идэвхтэй'),
+          scopeNa ? scopeNaNote : undefined,
+          craneNa || craneUp === fCrane.length || !fCrane.length ? null : craneUp / fCrane.length,
         )}
         {/* «Осол» · «Зөрчил» — тус тусдаа (2026-11-30); төрөл заагаагүй бүртгэл байвал «Зөрчил»-ийн доор тэмдэглэнэ */}
         {/* 2026-11-30 (хэрэглэгч: «доор нь өнгөөр бас харуул»; «нийтийн N%» бичвэрийг хасуулав): нийтэд эзлэх хувь —
@@ -1896,11 +1919,11 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           const share = (n: number) => (tot ? n / tot : 0);
           return (
             <>
-              {kpiTile(KPI_LOOK.osol, incFailed ? '—' : num(incCounts.osol), tr('Осол'), incFailed ? undefined : tr('тохиолдол'),
-                undefined, incFailed ? null : share(incCounts.osol))}
-              {kpiTile(KPI_LOOK.zurchil, incFailed ? '—' : num(incCounts.zurchil), tr('Зөрчил'), incFailed ? undefined : tr('тохиолдол'),
-                !incFailed && incCounts.none ? tr('+{0} төрөл заагаагүй', num(incCounts.none)) : undefined,
-                incFailed ? null : share(incCounts.zurchil))}
+              {kpiTile(KPI_LOOK.osol, incNa ? '—' : num(incCounts.osol), tr('Осол'), incNa ? undefined : tr('тохиолдол'),
+                scopeNa ? scopeNaNote : undefined, incNa ? null : share(incCounts.osol))}
+              {kpiTile(KPI_LOOK.zurchil, incNa ? '—' : num(incCounts.zurchil), tr('Зөрчил'), incNa ? undefined : tr('тохиолдол'),
+                scopeNa ? scopeNaNote : !incNa && incCounts.none ? tr('+{0} төрөл заагаагүй', num(incCounts.none)) : undefined,
+                incNa ? null : share(incCounts.zurchil))}
             </>
           );
         })(incCounts.osol + incCounts.zurchil + incCounts.none)}

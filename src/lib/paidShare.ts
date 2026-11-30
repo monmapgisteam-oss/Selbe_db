@@ -16,7 +16,7 @@ import type { Row } from '@/lib/query';
 import { CASHFLOW_NEW, HO_IPC, hoAmount, pkgKeyOf } from '@/lib/services';
 import { finXlInTotal } from '@/lib/finExcelLayout';
 import { finPkgKey } from '@/lib/pkgAlias';
-import { hoPkgParts } from '@/lib/hoSync/compute';
+import { cfMatches, hoPkgParts, phasesOf } from '@/lib/hoSync/compute';
 
 /**
  * ГЭРЭЭЛСЭН ХУВЬ · ОЛГОСОН ХУВЬ (ТӨСӨЛД) — төслийн нийт дүнд (2026-11-04, хэрэглэгч).
@@ -129,6 +129,55 @@ export function paidShareOf(
     paidKnown,
     paidDesign: Math.abs(paidDesign) < 0.5 ? 0 : paidDesign,
   };
+}
+
+/**
+ * ОЛОН БАГЦЫН ЖАГСААЛТТАЙ ТӨЛБӨРИЙГ БАГЦ БҮРД ХУВААХ (2026-11-27, аудит №5) — `hoSync/compute.planPaidSync`-ийн дүрмээр:
+ * HO-ийн `bagts` нь жагсаалт («БАГЦ-10, БАГЦ-11, БАГЦ-13, БАГЦ-15») бол тэдгээр багцын «Гэрээлсэн дүн» мөрүүдэд (үе шат нь
+ * ажлын төрлөөр — `cfMatches`) гэрээний дүнгийн жингээр, 2 оронтой бутархайгаар, үлдэгдлийг сүүлийн мөр авна. Урьд нь «Багцын
+ * санхүү» эдгээрийг багцад огт оноодоггүй байсан тул «Төсөл төлөвлөгөө биелэлт»-ийн багцын олгосон дүнгээс бага гардаг байв.
+ * Буцаах: багц (`pkgKeyOf`) бүрийн хэсэг; жагсаалт биш (нэг багц, муж «Багц-1-4») эсвэл таарах мөр алга бол `null`. Цэвэр.
+ */
+export function splitListPay(
+  raw: unknown,
+  workType: unknown,
+  amount: number,
+  cfRows: ReadonlyArray<Record<string, unknown>>,
+  /** HO мөрийн гэрээний дугаар (`geree_dugaar`) — 2026-11-30: `planPaidSync`-ийн `ownCfRows`-ийн адил ЭНЭ гэрээний мөрүүдэд л */
+  contractNo?: unknown,
+): { key: string; amount: number }[] | null {
+  const parts = hoPkgParts(raw);
+  if (parts.length < 2) return null;
+  const F = CASHFLOW_NEW.fields;
+  const matched = cfRows.filter((r) => cfMatches(r, parts, phasesOf(workType)) && !!pkgKeyOf(r[F.pkg]));
+  /* Ижил багцад ӨӨР гэрээний мөр байж болно — дугаар ижил (дугааргүй гэрээнд дугааргүй) мөр байвал зөвхөн тэдгээрт;
+     ийм мөр огт алга бол бүгд (182-т дугаар засагдсан үеийн нөөц — `ownCfRows`-тэй ижил санаа) */
+  const no = str(contractNo);
+  const own = matched.filter((r) => str(r[F.contractNo]) === no);
+  const rows = own.length ? own : matched;
+  if (!rows.length) return null;
+  const w = rows.map((r) => Math.max(nn(r[F.contractAmount]), 0));
+  const tw = w.reduce((a, x) => a + x, 0);
+  const out = new Map<string, number>();
+  let left = amount;
+  rows.forEach((r, i) => {
+    const share = i === rows.length - 1
+      ? Math.round(left * 100) / 100
+      : Math.round((tw > 0 ? (amount * w[i]) / tw : amount / rows.length) * 100) / 100;
+    left -= share;
+    const k = pkgKeyOf(r[F.pkg]);
+    out.set(k, (out.get(k) ?? 0) + share);
+  });
+  return [...out].map(([key, v]) => ({ key, amount: v }));
+}
+
+/** HO мөрүүдээс багцад ХУВААГДААГҮЙ олон багцын олголтыг л үлдээнэ — «Хэд хэдэн багцад олгосон» (`rangePaysOf`)-ийн оролт */
+export function unsplitPays<R extends Record<string, unknown>>(hoRows: ReadonlyArray<R>, cfRows: ReadonlyArray<Record<string, unknown>>): R[] {
+  const HC = HO_IPC.contractFields;
+  return hoRows.filter((r) => {
+    const n = hoAmount(r as Row);
+    return n == null || splitListPay(r[HC.pkg], r[HC.workType], n, cfRows, r[HC.contractNo]) == null;
+  });
 }
 
 /** HO мөр ТЭЗҮ · судалгаа · зураг төслийн гэрээний олголт уу (`ajliin_turul` «ТЭЗҮ,Судалгаа» г.м.) */

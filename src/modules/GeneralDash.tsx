@@ -2,7 +2,7 @@
 
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState,
-  type Dispatch, type SetStateAction,
+  type Dispatch, type ReactNode, type SetStateAction,
 } from 'react';
 import { useSyncRef } from '@/lib/useSyncRef';
 import { t as tr } from '@/lib/i18nCore';
@@ -685,8 +685,8 @@ function PeriodBar({
 
 /* ══════════════════════ ЗУРГИЙН ДЭЭРХ ИНДИКАТОР ══════════════════════ */
 
-function FailMark({ error, retry }: { error?: unknown; retry?: () => void }) {
-  const why = error == null ? tr('Өгөгдөл татагдсангүй') : friendlyError(error);
+function FailMark({ error, retry, why: whyIn }: { error?: unknown; retry?: () => void; /** Тайлбарыг дарж бичнэ (нөөц тооны тэмдэг) */ why?: string }) {
+  const why = whyIn ?? (error == null ? tr('Өгөгдөл татагдсангүй') : friendlyError(error));
   const style = { color: 'var(--bad-ink)', font: 'inherit', background: 'none', border: 0, padding: 0 } as const;
   return retry ? (
     <button
@@ -738,12 +738,27 @@ function KpiStrip({
   }, [rows, period, contracts, xs, wbsPct, budgetTotal, contractTotal]);
   /** Шүүлтгүй ба нэгтгэл хараахан ирээгүй — «…» */
   const progWait = k.whole && wbsQ.state === 'loading';
+  /*
+   * 2026-11-30 (аудит): шүүлтгүй үед «Нийт төсөв» · «Нийт гэрээлсэн дүн» = ТТБ-ийн Төслийн нийт. Түүнийг ирэхээс өмнө ажлын мөрийн
+   * нийлбэр (ТЭЗҮ · зураг төслийн гэрээгүй, ≈2,034.8 ↔ 2,046.5 тэрбум) эцсийн тоо мэт гарч, дараа нь үсэрдэг байв — «…» хүлээнэ;
+   * унасан бол мөрийн нийлбэр (нөөц) ⚠ тэмдэгтэй.
+   */
+  const FALLBACK_WHY = tr('«Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт уншигдсангүй — ажлын мөрийн нийлбэрээр (нөөц тоо)');
+  const budgetVal: ReactNode = k.outOfTotal ? tr('Нийт төсөвт ордоггүй')
+    : k.whole && budgetQ.state === 'loading' ? '…'
+      : k.whole && budgetQ.state === 'error' ? <>{kpiMnt(k.budget)} <FailMark why={FALLBACK_WHY} retry={budgetQ.retry} /></>
+        : kpiMnt(k.budget);
+  const contractVal: ReactNode = !contracts ? (contractsErr ? <FailMark /> : '…')
+    : k.outOfTotal ? tr('Нийт төсөвт ордоггүй')
+      : k.whole && contractQ.state === 'loading' ? '…'
+        : k.whole && contractQ.state === 'error' ? <>{kpiMnt(k.contract)} <FailMark why={FALLBACK_WHY} retry={contractQ.retry} /></>
+          : kpiMnt(k.contract);
 
   return (
     <div className={g.kpis}>
       <Stats cols={3}>
-        <Stat icon="calc" value={k.outOfTotal ? tr('Нийт төсөвт ордоггүй') : kpiMnt(k.budget)} label={tr('Нийт төсөв')} />
-        <Stat icon="file" value={contracts ? (k.outOfTotal ? tr('Нийт төсөвт ордоггүй') : kpiMnt(k.contract)) : contractsErr ? <FailMark /> : '…'} label={tr('Нийт гэрээлсэн дүн')} />
+        <Stat icon="calc" value={budgetVal} label={tr('Нийт төсөв')} />
+        <Stat icon="file" value={contractVal} label={tr('Нийт гэрээлсэн дүн')} />
         {/*
           * Тэр тоо нь `төсөв × гүйцэтгэлийн хувь` гэсэн ДЕРИВАТИВ байсан —
           * бодитоор олгосон мөнгө БИШ. Гүйцэтгэлийн ТӨЛБӨРИЙН АКТ (IPC) нь

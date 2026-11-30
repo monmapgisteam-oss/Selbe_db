@@ -55,15 +55,18 @@ const STATUS_RULE = (st: WorkStatus): string => ({
  * ТӨЛӨВИЙН ХЭСЭГ — 4 төлөвийн нягт карт (2026-09-17, гурав дахь хувилбар).
  */
 function StatusPanel({
-  counts, selected, onStatus,
+  counts, selected, onStatus, loading = false,
 }: {
   counts: Record<WorkStatus, number>;
   selected: readonly WorkStatus[];
   onStatus: (st: WorkStatus) => void;
+  /** 2026-11-30 (аудит): бүлэг (газар чөлөөлөлт) хараахан ирээгүй — нийт оноо эцсийнх биш тул төлөвийн тоо «…» */
+  loading?: boolean;
 }) {
   const total = STATUSES.reduce((acc, st) => acc + counts[st], 0);
   const pcts = roundPctsTo100(STATUSES.map((st) => counts[st]), total, PCT_DEC);
   const pctOf = (st: WorkStatus): string => {
+    if (loading) return '…';
     if (!total) return '—';
     const p = pcts[STATUSES.indexOf(st)];
     return counts[st] > 0 && p === 0 ? '<0.01%' : pct(p);
@@ -77,7 +80,7 @@ function StatusPanel({
         <span>{tr('Нийт {0} багц ажил · дарж шүүнэ, дахин дарж цуцална', num(total))}</span>
         {/* Нийт тархалт — нэг нимгэн зурвас */}
         <span className={s.statusMini} aria-hidden>
-          {STATUSES.filter((st) => counts[st] > 0).map((st) => (
+          {!loading && STATUSES.filter((st) => counts[st] > 0).map((st) => (
             <i key={st} style={{ flexGrow: counts[st], ['--h']: STATUS_TONE[st] } as CSSProperties} className={faded(st) ? s.segDim : ''} />
           ))}
         </span>
@@ -90,7 +93,7 @@ function StatusPanel({
             className={`${s.stCard} ${stOn(st) ? s.stOn : ''} ${faded(st) ? s.segDim : ''}`}
             style={{ ['--h']: STATUS_TONE[st] } as CSSProperties}
             aria-pressed={stOn(st)}
-            disabled={counts[st] === 0 && !stOn(st)}
+            disabled={(loading || counts[st] === 0) && !stOn(st)}
             onClick={() => onStatus(st)}
           >
             <span className={s.stDot} aria-hidden>{stOn(st) ? '✓' : ''}</span>
@@ -99,7 +102,7 @@ function StatusPanel({
               <span className={s.stRule}>{STATUS_RULE(st)}</span>
             </span>
             <span className={s.stNums}>
-              <b className={`${s.stNum} num`}>{num(counts[st])}</b>
+              <b className={`${s.stNum} num`}>{loading ? '…' : num(counts[st])}</b>
               <span className={`${s.stPct} num`}>{pctOf(st)}</span>
             </span>
           </button>
@@ -353,7 +356,7 @@ export function CeoScorecard({ onView }: { onView: (key: ViewKey) => void }) {
       </header>
 
       {works && (
-        <StatusPanel counts={counts} selected={filter.status} onStatus={toggleStatus} />
+        <StatusPanel counts={counts} selected={filter.status} onStatus={toggleStatus} loading={loadingDims.size > 0} />
       )}
 
       {/* ── Төслийн нийт — 6 бүлэг + нийт; хавтан дарахад тухайн бүлэгт АСУУДАЛТАЙ ажлууд шүүгдэнэ ── */}
@@ -392,7 +395,8 @@ export function CeoScorecard({ onView }: { onView: (key: ViewKey) => void }) {
           {tr('Татагдсангүй: {0}', [...partFailed, ...failedDims].join(', '))}
         </p>
       ) : null}
-      {alerts.length > 0 && (
+      {/* 2026-11-30 (аудит): анхааруулга — бүх бүлэг ирсний дараа (хагас ачаалсан оноогоор дүгнэхгүй) */}
+      {loadingDims.size === 0 && alerts.length > 0 && (
         <ul className={s.alerts} role="status" aria-label={tr('Анхааруулга')}>
           {alerts.map((a) => (
             <li key={a.kind} className={s.alert} style={{ ['--h']: ALERT_TONE[a.tone] } as CSSProperties}>
@@ -475,7 +479,10 @@ export function CeoScorecard({ onView }: { onView: (key: ViewKey) => void }) {
                         </button>
                       </th>
                       <td className={s.statusCell}>
-                        <GroupStatusBar type={g.type} counts={statusCounts(g.works)} filter={filter} onCell={toggleCell} />
+                        {/* 2026-11-30 (аудит): бүх бүлэг ирэхээс өмнө нийт оноо эцсийнх биш — тархалт «…» */}
+                        {loadingDims.size > 0
+                          ? <span className={s.gBar} aria-busy="true">…</span>
+                          : <GroupStatusBar type={g.type} counts={statusCounts(g.works)} filter={filter} onCell={toggleCell} />}
                       </td>
                       {DIMS.map((d) => <td key={d} className={s.cell}><Score v={g.dims[d]} pending={g.pending[d]} loading={loadingDims.has(d)} dim={d} /></td>)}
                       <td className={s.cell}><Score v={g.total} loading={loadingDims.size > 0} /></td>

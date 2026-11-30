@@ -217,12 +217,21 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
   assert.ok(habea.includes("if (id === 'habea:osol' && incLegend)"), 'газрын зургийн тайлбар pin-ий өнгөөр');
   /* 2026-11-30 (хэрэглэгч): «Осол» · «Зөрчил» — тус тусдаа хоёр KPI, шүүгдсэн бүртгэлээр, pin-ий өнгөөр */
   assert.ok(habea.includes('for (const x of fInc) n[incKindClass(x.kind)] += 1;'), 'KPI fInc-ээр (динамик)');
-  assert.ok(habea.includes("kpiTile(KPI_LOOK.osol, incFailed ? '—' : num(incCounts.osol), tr('Осол')"), '«Осол» KPI');
-  assert.ok(habea.includes("kpiTile(KPI_LOOK.zurchil, incFailed ? '—' : num(incCounts.zurchil), tr('Зөрчил')"), '«Зөрчил» KPI');
+  /* 2026-11-30 (аудит): эх татагдаагүй ЭСВЭЛ харах хүрээ хоосон (`[]`) бол «0» биш «—» (`incNa` = `incFailed || scopeNa`) */
+  assert.ok(habea.includes("kpiTile(KPI_LOOK.osol, incNa ? '—' : num(incCounts.osol), tr('Осол')"), '«Осол» KPI');
+  assert.ok(habea.includes("kpiTile(KPI_LOOK.zurchil, incNa ? '—' : num(incCounts.zurchil), tr('Зөрчил')"), '«Зөрчил» KPI');
+  assert.ok(habea.includes('const scopeNa = habScope?.length === 0;') && habea.includes('const incNa = incFailed || scopeNa;')
+    && habea.includes('const craneNa = craneFailed || scopeNa;'), 'хүрээ хоосон — KPI «—»');
+  assert.ok(habea.includes("craneNa ? '—' : craneUp === fCrane.length"), '«Кран» KPI хүрээ хоосонд «—»');
+  /* 2026-11-30 (аудит): газрын зургийн ослын карт — жагсаалттай ижил `incRaw`/`incNamed`, «Осол / зөрчил» мөртэй */
+  const pr = habea.slice(habea.indexOf('function pickRows('), habea.indexOf('const meters = '));
+  assert.ok(pr.includes("[tr('Осол / зөрчил'), tr(incNamed(dom, a as Row, I.osolZurchil).trim() || '—')]"), 'картад «Осол / зөрчил»');
+  assert.ok(pr.includes("[tr('Төрөл'), tr(incNamed(dom, a as Row, I.turul) || '—')]") && pr.includes("[tr('Багц'), text(incRaw(a as Row, I.bagts), '—')]"),
+    'карт «Бусад» → `<field>_other`');
   assert.ok(!habea.includes("tr('Осол, зөрчил'), incFailed ? undefined : tr('тохиолдол')"), 'нэгтгэсэн нүд үлдээгүй');
   /* «доор нь өнгөөр» — нийтэд эзлэх хувь: pin-ий өнгөт зурвас (`ratio`); «нийтийн N%» бичвэр хасагдсан (хэрэглэгч) */
-  assert.ok(habea.includes('undefined, incFailed ? null : share(incCounts.osol))'), 'осол — зурвас, бичвэргүй');
-  assert.ok(habea.includes('incFailed ? null : share(incCounts.zurchil))'), 'зөрчил — зурвас');
+  assert.ok(habea.includes('scopeNa ? scopeNaNote : undefined, incNa ? null : share(incCounts.osol))'), 'осол — зурвас, бичвэргүй');
+  assert.ok(habea.includes('incNa ? null : share(incCounts.zurchil))'), 'зөрчил — зурвас');
   assert.ok(!habea.includes("tr('нийтийн {0}'"), '«нийтийн N%» бичвэр алга');
   assert.ok(habea.includes('})(incCounts.osol + incCounts.zurchil + incCounts.none)}'), 'хувь нь заагаагүйг оруулсан нийтээс');
   assert.ok(habea.includes('osol: { tone: INC_KIND_HUE.osol }') && habea.includes('zurchil: { tone: INC_KIND_HUE.zurchil }'), 'pin-ий өнгө');

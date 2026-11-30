@@ -25,7 +25,7 @@ import {
   projectPlanScope, type FinData,
 } from '@/modules/Finance';
 import { useAsync, type Async } from '@/lib/useAsync';
-import { loadProjectPlan, planPkgProgress } from '@/lib/projectPlanInputs';
+import { loadPlanPkgProgress } from '@/lib/projectPlanInputs';
 import { packagesAverage, type PlanPkgProgress } from '@/lib/projectPlan';
 import { levelCounts, type BlockProgressMap } from '@/lib/blockProgress';
 import {
@@ -277,15 +277,14 @@ export function PkgProg({ dim, setDim }: {
   const planQ = useAsync(loadPlanCurveCached, []);
   /* 2026-11-19 (аудит): «Нийгмийн барилга» · «Өндөржилт»-ийн хувь — «Төсөл төлөвлөгөө биелэлт»-ийн «Барилга угсралт ажил»
      доорх хэсгийн мөрөөс. Урьд нь эдгээр багц блокгүй тул график ҮРГЭЛЖ 0.0% үзүүлдэг байв. */
-  const projQ = useAsync(() => loadProjectPlan(), []);
   /* 2026-11-24 (хэрэглэгч: 2-р унтраалга): БАГЦЫН ГҮЙЦЭТГЭЛ — «Төсөл төлөвлөгөө биелэлт»-ийн 2-р унтраалга асаалттай БҮХ
      мөрөөс (ТЭЗҮ, зураг төсөл, газар, зөвшөөрөл, сонгон, барилга угсралт …) багц бүрт НЭГ тоо (`planPkgProgress`). Жагсаалт,
      толгойн KPI, «Төслийн төрөл» бүгд ҮҮНЭЭС; блокийн өнгө, блокийн жагсаалт, графикийн муруй биет (бөглөх хуудас) хэвээр.
-     `null` = ачаалж байна/уншигдсангүй. */
-  const pkgPlan = useMemo<Map<string, PlanPkgProgress> | null>(
-    () => (projQ.state === 'ready' ? planPkgProgress(projQ.data) : null),
-    [projQ],
-  );
+     `null` = ачаалж байна/уншигдсангүй.
+     2026-11-27 (аудит №1): Дашбоард · Тайлантай НЭГ ачаалагч (`loadPlanPkgProgress`) — эх унасан (`plan.failed`) бол ТАТГАЛЗАНА
+     («уншигдсангүй»); урьд нь уншигдаагүй мөр 0%-иар хэмжилт мэт харагдаж байв (хуваарь унахад P = 0, хоцрогдолгүй). */
+  const projQ = useAsync(() => loadPlanPkgProgress(), []);
+  const pkgPlan: Map<string, PlanPkgProgress> | null = projQ.state === 'ready' ? projQ.data : null;
   /** Сонгосон багцын KPI — `progress` нь «Багцын гүйцэтгэл» (S) */
   const kpiActive = useMemo<Pack | null>(
     () => (active ? { ...active, progress: pkgPlan?.get(active.key)?.S ?? null } : null),
@@ -519,7 +518,12 @@ export function PkgProg({ dim, setDim }: {
           (2026-08-21, хэрэглэгчийн жагсаалтаар); багц сонгоход тухайн
           багцын KPI хэвээр ── */}
       <div className={ts.kpi}>
-        {errQ ? null : loading || projQ.state === 'loading' ? <Loading /> : kpiActive ? (
+        {errQ ? null : loading || projQ.state === 'loading' ? <Loading /> : kpiActive && projQ.state === 'error' ? (
+          /* 2026-11-27 (аудит №1): «Багцын гүйцэтгэл» уншигдаагүй — сонгосон багцын хувийг 0% гэж харуулахгүй */
+          <div className={o.tile} style={{ '--tone': 'var(--bad)' } as CSSProperties}>
+            <Data q={projQ}>{() => null}</Data>
+          </div>
+        ) : kpiActive ? (
           <PackKpi active={kpiActive} packs={packs} />
         ) : (
           <TsKpi packs={packs} plan={pkgPlan} projQ={projQ} planQ={planQ} />
@@ -660,6 +664,9 @@ export function PkgProg({ dim, setDim }: {
           </>
         ) : errQ ? (
           <Data q={errQ}>{() => null}</Data>
+        ) : !active && loading ? (
+          /* 2026-11-27 (аудит №4): барилгын өгөгдөл ачаалж байхад «Барилга угсралт · 0 · 0.00%» гэж ЭЦСИЙН мэт харуулахгүй */
+          <Section tone="primary" title={tr('Төслийн төрөл')}><Loading /></Section>
         ) : !active ? (
           /* Багц сонгоогүй — ТӨСЛИЙН НЭГДСЭН: гэрээ/төсөв · эх үүсвэр · төлөв · блок гүйцэтгэл */
           <>

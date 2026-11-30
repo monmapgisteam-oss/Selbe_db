@@ -26,8 +26,14 @@ import {
   cashflowCurve, housingMoney, fillMonths,
   housingPct, housingSeries, pkgCostWeight, pkgCostTotal, cfWeightRow, CF, contractedScope, housingPlanSeries,
   isContracted, planScope, pts, gapPts, gapPtsWord, planScopeNote, effectivePeriod, periodActive,
-  weighted, lvl3Pct, wbsGroupPct, DESIGN_WBS,
+  weighted, lvl3Pct, wbsGroupPct, DESIGN_WBS, cfStartKeyOf,
 } from './gdash.ts';
+
+/* 2026-11-30 (аудит): сарын түлхүүр Улаанбаатарын хуанлиар — хөтчийн бүсээс үл хамаарна (`monthKey`-тэй нэг) */
+assert.equal(cfStartKeyOf(Date.UTC(2026, 9, 31, 16)), '2026-11', 'UB-ийн 11-01 00:00 (UTC 10-31 16:00) → 2026-11');
+assert.equal(cfStartKeyOf(Date.UTC(2026, 10, 1)), '2026-11', 'UTC шөнө дунд хэвээр');
+assert.equal(cfStartKeyOf(Date.UTC(2026, 10, 30, 15, 59)), '2026-11', 'UB-ийн 11-30 23:59');
+assert.equal(cfStartKeyOf('x'), '');
 
 assert.equal(isContracted({ [CF.note]: '  Гэрээлсэн   дүн ' }), true, 'зай нэгтгэнэ');
 assert.equal(isContracted({ [CF.note]: 'Урьдчилсан дүн', [CF.contract]: 900 }), false, 'дүнтэй ч тайлбаргүй → гэрээгүй');

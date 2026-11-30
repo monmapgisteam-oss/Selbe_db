@@ -66,3 +66,42 @@ export function planCellRemove(cur: CellCur, stage: Stage, pkg: string, allPkgs:
   if (!left.length) return { kind: 'drop', stage };
   return held === 'all' ? { kind: 'narrow', stage, bagts: left } : { kind: 'set', stage, bagts: left };
 }
+
+/** Шийдвэрлэх шатууд — `hyanalt.REVIEW_STAGES`-тай ИЖИЛ дараалал (тестээр батлагдана) */
+export const GRID_REVIEW: readonly Stage[] = ['engineer', 'manager', 'planner', 'director', 'head', 'chief'];
+
+/**
+ * ӨӨРИЙГӨӨ БАТЛАХ ДҮРМЭЭР ЗААВАЛ ГАЦАХ ШАТУУД — нэг багцад (2026-11-30, аудит).
+ *
+ * Нэг аккаунт олон шатанд томилогдох болсон тул «шийдвэрлэх аккаунт байна» гэдэг нь хангалтгүй: `hyanaltStore.selfApprovalDeny`
+ * нэг илгээлтийг нэг хүн ХОЁР шатанд батлахыг, `submitterDeny` өөрийн илгээснийг хянахыг хориглоно. Тиймээс шат бүрт
+ * ӨӨР ӨӨР хүн хэрэгтэй: өмнөх шатуудад давхардалгүй оноосон хүмүүсээс өөр хүн `st`-д олдохгүй бол ажил `st` дээр ЗААВАЛ гацна.
+ * Гүйцэтгэгчийн (`company`) шатанд ГАНЦ хүн байвал илгээгч нь үргэлж тэр тул түүнийг хяналтын шатуудаас хасна.
+ * `deciders` — шат бүрийн ШИЙДВЭРЛЭХ («Зөвхөн харна» биш, идэвхтэй) аккаунтууд. Хоосон шатыг энд тэмдэглэхгүй (тусдаа дүрэм).
+ * Энэ нь ЗААВАЛ гацах тохиолдол л: хүрэлцэх хүн байсан ч өмнөх шатанд «буруу» хүн баталбал гацаж болно — үүнийг тэмдэглэхгүй.
+ */
+export function selfLockedStages(deciders: Partial<Record<Stage, readonly string[]>>): Set<Stage> {
+  const lc = (u: string) => u.trim().toLowerCase();
+  const company = [...new Set((deciders.company ?? []).map(lc))];
+  const sole = company.length === 1 ? company[0] : null;
+  const cand = GRID_REVIEW.map((st) => [...new Set((deciders[st] ?? []).map(lc))].filter((u) => u !== sole));
+  const out = new Set<Stage>();
+  /* Хоёр талт тааруулалт (Kuhn) — шат ↔ хүн */
+  const owner = new Map<string, number>();
+  const tryStage = (i: number, seen: Set<string>): boolean => {
+    for (const u of cand[i]) {
+      if (seen.has(u)) continue;
+      seen.add(u);
+      const j = owner.get(u);
+      if (j === undefined || tryStage(j, seen)) { owner.set(u, i); return true; }
+    }
+    return false;
+  };
+  for (let i = 0; i < GRID_REVIEW.length; i += 1) {
+    /* Хоосон шат — «аккаунт алга» дүрэм тусад нь тэмдэглэнэ; энд алгасаж дараагийн шатуудыг үргэлжлүүлэн шалгана */
+    if (!(deciders[GRID_REVIEW[i]] ?? []).length) continue;
+    /* Өмнөх шатуудад оноогдсон хүмүүсээс ӨӨР хүн олдохгүй → энэ шатны хүн бүр давхар томилогдсон, ажил энд гацна */
+    if (!tryStage(i, new Set())) out.add(GRID_REVIEW[i]);
+  }
+  return out;
+}

@@ -308,9 +308,11 @@ export function execDeltaRows(d: ExecDeltas, arrows = true): DeltaRow[] {
       now: tr('зөвшөөрсөн {0} · татгалзсан {1}', num(d.zov.ok), num(d.zov.no)), delta: null, trend: null,
     });
   }
+  /* 2026-11-30 (аудит): багцын мөрийн хувь — бөглөх хуудасны БИЕТ түүх (`execPeriodProgress`); тайлангийн «Багцын гүйцэтгэл»
+     (ТТБ-ийн S)-ээс ӨӨР хэмжигдэхүүн тул нэрэнд эхийг нь заана — нэг багцад нэргүй хоёр өөр хувь гарахгүй */
   for (const p of d.packs) {
     if (p.now == null) continue;
-    rows.push({ key: `pkg:${p.key}`, label: p.label, prev: pct(p.prev, 1), now: pct(p.now, 1), delta: p.delta, trend: deltaText(p.delta, 'pp', { upGood: true, arrows }) });
+    rows.push({ key: `pkg:${p.key}`, label: tr('{0} — биет гүйцэтгэл (бөглөх хуудас)', p.label), prev: pct(p.prev, 1), now: pct(p.now, 1), delta: p.delta, trend: deltaText(p.delta, 'pp', { upGood: true, arrows }) });
   }
   return rows;
 }

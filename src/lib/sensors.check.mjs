@@ -102,4 +102,13 @@ assert.equal(sOk.faultValue, null);
 
 const iot = (await import('node:fs')).readFileSync(new URL('../modules/Iot.tsx', import.meta.url), 'utf8');
 assert.match(iot, /has \? num\(c\.m\.latest \?\? 0, c\.m\.dp\) : '—'/, 'Iot карт `null`-ийг «—» гэж харуулна');
+/* 2026-11-30 (аудит): «N / M цэг» — M нь сонгосон хугацааны заалт, бүх хугацааных (`total`) биш */
+{
+  const many = Array.from({ length: 168 }, (_, k) => ({ t: T0 + k * 3_600_000, v: 20 + (k % 5) }));
+  const s = summarize(moist, many, 3512);
+  assert.equal(s.total, 3512, 'нийт заалт хэвээр');
+  assert.equal(s.inPeriod, 168, '7 хоногийн 168 заалт');
+  assert.ok(s.points.length <= 90, 'зурагт ≤ 90');
+  assert.ok(iot.includes('{num(c.m.points.length)} / {num(c.m.inPeriod)}'), 'карт хугацааны тоогоор');
+}
 console.log('sensors.check: OK');

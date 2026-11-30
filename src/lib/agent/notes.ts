@@ -3,7 +3,7 @@
  */
 
 import { t as tr, perLocale } from '@/lib/i18nCore';
-import { PARCEL_CLEARED, PARCEL_LEFT } from '@/lib/services';
+import { HABEA, PARCEL_CLEARED, PARCEL_LEFT } from '@/lib/services';
 
 export type AgentNote = {
   /** Хэрэглэгчийн хэлдэг үг — «хүн ам», «оршин суугч», «population» */
@@ -133,6 +133,20 @@ export const AGENT_NOTES: Record<string, AgentNote> = {
     get synonyms() { return lzSynonymsGreen(); },
     get warn() { return tr('⚠️ Энэ давхаргын бүсийн талбар нь `ZONE_ID` БИШ (каталогийн мөрд заасан нэрийг ашигла). ') +
       tr('`sb:1` нь ижил сэдвийн өөр давхарга — хоёуланг нийлүүлбэл талбай давхардана.'); },
+  },
+
+  /**
+   * Осол, зөрчил (2026-11-30, аудит) — ХАБЭА хуудсан дээр «Осол» ба «Зөрчил» ТУСДАА хоёр KPI (`field_12`); туслах бүгдийг
+   * нийлүүлж «осол» гэж хэлдэг байв. Хоосон ноорог хатуу шүүлтээр (`HABEA_INC_BASE_WHERE`) хасагдана.
+   */
+  /* Талбарын утга `describe_feature`-д; «тусад нь тоол» заавар нь жорд (`links`) — системийн зааврын хэмжээ хязгаартай */
+  "habea:osol": {
+    fields: {
+      get [HABEA.incident.fields.osolZurchil]() { return tr('Осол / зөрчил — ангилал («Осол» эсвэл «Зөрчил»)'); },
+      get [HABEA.incident.fields.turul]() { return tr('Нарийвчилсан төрөл'); },
+      get [HABEA.incident.fields.bagts]() { return tr('Багц'); },
+      get [HABEA.incident.fields.ognoo]() { return tr('Огноо'); },
+    },
   },
 
   /** Усан сан — бүх усан сан, нэг багцын ажил БИШ */

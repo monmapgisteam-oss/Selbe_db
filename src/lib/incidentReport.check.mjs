@@ -74,12 +74,36 @@ assert.ok(xl instanceof Uint8Array && xl[0] === 0x50 && xl[1] === 0x4b, 'xlsx (z
 const xs = Buffer.from(xl).toString('latin1');
 assert.ok(xs.includes('xl/worksheets/sheet1.xml'), 'нэг хуудас');
 
+/* 2026-11-30 (аудит): хавсралтын жагсаалтын алдаа чимээгүй биш — унасан багцын бүртгэлийн тоо, бусад нь зурагтай */
+{
+  const { loadIncidentPhotos } = await import('./incidentReport.ts');
+  const many = Array.from({ length: 150 }, (_, k) => ({ ...items[0], oid: k + 1 }));
+  const calls = [];
+  const load = async (_url, oids) => {
+    calls.push(oids.length);
+    if (oids[0] > 100) throw new Error('rate limit');
+    return new Map(oids.map((o) => [o, [{ id: 7, keywords: '', contentType: 'image/jpeg' }, { id: 8, keywords: '', contentType: 'application/pdf' }]]));
+  };
+  const { photos, failedRecords } = await loadIncidentPhotos(many, load);
+  assert.deepEqual(calls, [100, 50], '100-гаар багцлана');
+  assert.equal(failedRecords, 50, '2-р багц унасан — 50 бүртгэл');
+  assert.equal(photos.size, 100, '1-р багцын зураг үлдэнэ');
+  assert.equal(photos.get(1).length, 1, 'зөвхөн image/*');
+  const none = await loadIncidentPhotos([], load);
+  assert.equal(none.failedRecords, 0, 'хоосон');
+}
+
 /* Цонх ба холболт */
 const dlg = readFileSync(new URL('../modules/IncidentExport.tsx', import.meta.url), 'utf8');
 assert.ok(dlg.includes('loadIncidents()') && dlg.includes('scope.includes(r.bagtsK)'), 'бүх бүртгэл · эрхийн хүрээгээр');
 assert.ok(dlg.includes('label: pkgLabel.get(k) ?? k, n: 0'), 'хугацаанд бүртгэлгүй болсон сонгосон багц — түлхүүр биш нэрээр');
 assert.ok(dlg.includes('buildIncidentPdf(chosen, meta, logo, photos, images)') && dlg.includes('buildIncidentXlsx(chosen, meta, photos, images)'), 'PDF · Excel — хоёулаа зурагтай');
 assert.match(dlg, /loadPhotoImages\(incidentPdfRefs\(photos\), \{\s*mode: 'pdf',/, 'PDF-д data URL');
+/* 2026-11-30 (аудит): HEIC ба хавсралтын жагсаалтын алдаа — PDF, Excel хоёуланд анхааруулна (`UzlegExport`-ийн адил) */
+assert.equal(dlg.split('const { images, failed, heic } = await loadPhotoImages(').length - 1, 2, 'HEIC-ийг хоёр форматад уншина');
+assert.equal(dlg.split('warnPhotos(failedRecords, failed.length, heic.length);').length - 1, 2, 'анхааруулга хоёр форматад');
+assert.ok(dlg.includes("tr('{0} зураг HEIC — хөрвүүлэх боломжгүй', num(heicN))"), 'HEIC анхааруулга');
+assert.ok(dlg.includes("tr('{0} бүртгэлийн зураг татагдсангүй', num(records))"), 'жагсаалт нь татагдаагүй бүртгэл');
 const uz = readFileSync(new URL('../modules/UzlegExport.tsx', import.meta.url), 'utf8');
 /* 2026-11-30 (хэрэглэгч): «зөвхөн захиалагч л татна» — «ХАБЭА-ийн бүртгэл оруулах» (`habeaData`) эрхтэйд; товч ба цонх хоёуланд */
 assert.ok(uz.includes("onIncident={canIncident ? () => setOpen('inc') : undefined}"), 'эрхгүйд «Осол, зөрчил» товч харагдахгүй');

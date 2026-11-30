@@ -7102,7 +7102,6 @@ const en: Record<string, string> = {
   "өөрчлөлт {0} → {1}": "change {0} → {1}",
   "Сүүлийн багана: хугацаанд ({0} → {1}) олгосон дүн.": "Last column: amount paid in the period ({0} → {1}).",
   "Орон сууцны барилга угсралт — төлөвлөгөө ба бодит": "Housing construction — plan and actual",
-  "Сараар — хэмжилттэй сарууд, багц бүр": "By month — measured months, per package",
   "Сар бүрийн олголт, ₮ — сүүлийн {0} сар": "Monthly payments, ₮ — last {0} months",
   "Бүлгийн доторх ажлуудын огноо ба сарын обьём {0} блокт дарагдана. Үргэлжлүүлэх үү?": "The dates and monthly volumes of the works in this group will be overwritten in {0} blocks. Continue?",
   "Огноо, сарын обьём нь 3-р давхрын «{0}» бүлгийн төлөвлөлтөөс автоматаар бодогдоно — тэр бүлгийг нээж төлөвлөнө үү.": "Dates and monthly volumes are calculated automatically from the plan of the level-3 group «{0}» — open that group to plan it.",
@@ -7642,7 +7641,6 @@ const en: Record<string, string> = {
   "Бөглөх хуудасны мөрийн тоо": "Row count of the progress sheets",
   "ХАБЭА — ажилтан, техник?": "HSE — workers, equipment?",
   "Осол, зөрчил?": "Incidents and violations?",
-  "`habea:osol` — бүртгэл бүр нэг мөр (`ds:habea`-д осол БАЙХГҮЙ). Талбарын нэрийг эхлээд `describe_feature`-ээр ав; тоог `stats`-аар бод.": "`habea:osol` — each record is one row (`ds:habea` has NO incidents). Get field names with `describe_feature` first; compute counts with `stats`.",
   "- ОЛГОСОН санхүүжилт → `ds:ipc`-ийн төлбөрийн дүн (бүх мөрийн нийлбэр; дүнгүй мөр нь төлбөр биш). Гэрээний түвшний талбарууд": "- DISBURSED funding → the payment amount in `ds:ipc` (sum of all rows; a row with no amount is not a payment). Contract-level fields",
   "- СУУТГАЛ, цэвэр дүн, төлөгдөөгүй үлдэгдэл → системд ОГТ БҮРТГЭГДДЭГГҮЙ.": "- Deductions, net amounts and outstanding balances are NOT RECORDED anywhere.",
   "- IPC-ИЙН ТӨЛӨВ → `ds:ipc`.`ipc_tuluv` (Гүйцэтгэл · IPC үүссэн · Гарын үсэг зурсан · Олгосон · Цуцлагдсан): төлөвөөр нь тоолж хариул.": "- IPC STATUS → `ds:ipc`.`ipc_tuluv` (Гүйцэтгэл · IPC үүссэн · Гарын үсэг зурсан · Олгосон · Цуцлагдсан): answer by counting per status.",
@@ -8430,7 +8428,23 @@ const en: Record<string, string> = {
   "«{0}»-г {1} шатнаас хасах уу? Бусад шатны томилгоо нь хэвээр үлдэнэ.": "Remove “{0}” from the {1} stage? Assignments at other stages stay as they are.",
   "Мөр = багц, багана = шат. «+»-ээр аккаунт нэмж, ✕-ээр хасна. Нэг аккаунтыг хэд хэдэн шатанд (бүх шатанд ч) томилж болно — шат бүр өөрийн багц ба «Зөвхөн харна»-тай. Нэг илгээлтийг нэг хүн хоёр шатанд батлахгүй, өөрийн илгээснийг өөрөө хянахгүй.": "Rows = packages, columns = stages. Add an account with “+”, remove it with ✕. One account can be assigned to several stages (even all of them) — each stage has its own packages and “View only” setting. One person cannot approve the same submission at two stages or review their own submission.",
   "«Зөвхөн харна» ({0}) — асаавал энэ шатанд гүйцэтгэлийг ХАРНА, батлах/буцаах товч идэвхгүй. Шатны нэг тохиргоо: энд солиход «{1}»-ийн {2} шатны бүх багцад нэгэн адил үйлчилнэ.": "“View only” ({0}) — when on, execution at this stage is VIEW-ONLY and the approve/return buttons are disabled. One setting per stage: changing it here applies to all of “{1}”’s packages at the {2} stage.",
-  "Нэг аккаунт хэд хэдэн шатанд томилогдож болно — өөр шат нэмбэл одоогийн шат хэвээр үлдэнэ.": "One account can be assigned to several stages — adding another stage keeps the current one."
+  "Нэг аккаунт хэд хэдэн шатанд томилогдож болно — өөр шат нэмбэл одоогийн шат хэвээр үлдэнэ.": "One account can be assigned to several stages — adding another stage keeps the current one.",
+  "Энэ шатны шийдвэрлэх аккаунт өмнөх шатанд эсвэл гүйцэтгэгчээр давхар томилогдсон — нэг илгээлтийг нэг хүн хоёр шатанд батлахгүй, өөрийн илгээснийг хянахгүй тул ажил энд гацна. Энэ шатанд өөр аккаунт нэмнэ үү.": "This stage's deciding account is also assigned to an earlier stage or as the contractor — one person cannot approve one submission at two stages or review their own submission, so work gets stuck here. Add another account to this stage.",
+  "«Төсөл төлөвлөгөө биелэлт»-ийн гэрээлсэн нийт дүн уншигдсангүй": "The total contracted amount of «Төсөл төлөвлөгөө биелэлт» could not be loaded",
+  "харах багц алга": "no package to view",
+  "{0} багц татагдсангүй — нийт дутуу": "{0} package(s) failed to load — total incomplete",
+  "ХАБЭА-ийн энэ мэдээллийг таны «ХАБЭА — багцаар харах» эрхээр AI туслах уншихгүй (багц оноогдоогүй, эрхийн мэдээлэл уншигдаагүй эсвэл эх нь багцаар хуваагддаггүй).": "The AI assistant will not read this HSE data under your «HSE — view by package» rights (no package assigned, rights data not loaded, or the source cannot be split by package).",
+  "Осол / зөрчил — ангилал («Осол» эсвэл «Зөрчил»)": "Accident / violation — category («Accident» or «Violation»)",
+  "`habea:osol` — бүртгэл бүр нэг мөр (`ds:habea`-д осол БАЙХГҮЙ). «Осол», «Зөрчил»-ийг ТУСДАА тоол: `field_12` («Осол / зөрчил») талбараар `groupBy` — нийлүүлж «осол» гэж бүү хэл. Тоог `stats`-аар бод.": "`habea:osol` — one row per record (`ds:habea` has NO incidents). Count «Accident» and «Violation» SEPARATELY: `groupBy` on the `field_12` («Accident / violation») field — do not add them together and call it «accidents». Compute counts with `stats`.",
+  "«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн хувийг харуулахгүй.": "«Package progress» could not be loaded — package percentages are not shown.",
+  "Сараар — биет гүйцэтгэл (бөглөх хуудас), багц бүр": "By month — physical progress (fill sheet), per package",
+  "{0} — биет гүйцэтгэл (бөглөх хуудас)": "{0} — physical progress (fill sheet)",
+  "«Багцын гүйцэтгэл» уншигдсангүй — багц бүрийн явц мэдээлэлгүй.": "«Package progress» could not be loaded — no data on package progress.",
+  "Эх сурвалж сэргэсний дараа тайланг дахин үүсгэнэ үү.": "Generate the report again once the source is restored.",
+  "{0} багц дээр чөлөөлөгдөөгүй нэгж талбар давхцаж байна; {1} багцын давхцал уншигдаагүй тул мэдээлэлгүй ({2}).": "Unreleased land parcels overlap {0} packages; overlaps for {1} packages could not be loaded, so there is no data ({2}).",
+  "«Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт уншигдсангүй — ажлын мөрийн нийлбэрээр (нөөц тоо)": "The project total of «Төсөл төлөвлөгөө биелэлт» could not be loaded — shown as the sum of work rows (fallback figure)",
+  "Портал шинэ хувилбараар шинэчлэгдсэн — хуучин хуудаснаас хадгалахгүй. Хуудсаа дахин ачаалаад дахин оролдоно уу.": "The portal has been updated to a new version — saving from the old page is blocked. Reload the page and try again.",
+  "Портал шинэчлэгдсэн — хадгалах боломжгүй. Хуудсаа дахин ачаална уу.": "The portal has been updated — saving is not possible. Please reload the page."
 };
 
 export default en;

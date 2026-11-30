@@ -12,7 +12,7 @@
 import { queryFeatures, type Row } from '@/lib/query';
 import { cached, SESSION_TTL_MS } from '@/lib/live';
 import { t as tr } from '@/lib/i18nCore';
-import { num, PCT_DEC } from '@/lib/format';
+import { monthKey, num, PCT_DEC } from '@/lib/format';
 import {
   CASHFLOW_NEW, CF_WORK_WHERE, HABEA, bagtsKey, isPkgRange,
   BUILDING, laborCompanyFields,
@@ -35,9 +35,10 @@ const loadLiveProgressLazy = (): Promise<ReadonlyMap<number, LiveProgress> | nul
 export const cfStartKeyOf = (ms: unknown): string => {
   const t = Number(ms);
   if (!Number.isFinite(t)) return '';
-  const d = new Date(t);
-  if (t % 86_400_000 === 0) return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  /* 2026-11-30 (аудит): УЛААНБААТАРЫН хуанлиар (`monthKey`) — урьд нь UTC шөнө дундаас бусад утгыг ХӨТЧИЙН цагийн бүсээр
+     бодож, Улаанбаатараас гадуурх хөтөчид UB-ийн шөнө дунд (16:00 UTC) өмнөх сар болдог байв. UTC шөнө дундын утга
+     UB-д тэр өдрийн 08:00 тул үр дүн хэвээр. */
+  return monthKey(t);
 };
 
 /* ══════════════════════ CASHFLOW — талбарууд ══════════════════════ */

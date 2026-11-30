@@ -280,6 +280,11 @@ export type MetricSeries = Metric & {
   /** Серверт БОДИТООР байгаа заалтын тоо (татсан хэмжээ БИШ). */
   total: number | null;
   /**
+   * СОНГОСОН ХУГАЦААНЫ (24 цаг · 7 · 30 хоног) хүчинтэй заалтын тоо — картын «N / M цэг»-ийн M (2026-11-30, аудит: урьд нь
+   * бүх хугацааны `total`-д хуваагдаж «90 / 3,512» гэж гардаг байв). N нь зурагт буусан (`points`, ≤ 90).
+   */
+  inPeriod: number;
+  /**
    * ХАНДЛАГА ба ТААМАГ — сүүлийн 24 цагийн шугаман тэгшитгэлээс.
    *
    * `etaHours` — босго хүртэл хэдэн цаг үлдсэн. Босгогүй, эсвэл хурд нь
@@ -534,6 +539,7 @@ export function summarize(
     latestAt: lastAt,
     ageHours: lastAt != null ? (Date.now() - lastAt) / 3_600_000 : null,
     total,
+    inPeriod: clean.length,
     min: vals.length ? Math.min(...vals) : null,
     max: vals.length ? Math.max(...vals) : null,
     avg: vals.length ? vals.reduce((s2, x) => s2 + x, 0) / vals.length : null,

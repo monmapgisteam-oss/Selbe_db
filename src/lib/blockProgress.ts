@@ -591,7 +591,11 @@ const nextMonth = (m: string) => {
  */
 const MEMO_TTL_MS = 5 * 60_000;
 
-function memo<T>(fn: () => Promise<T>, reads: readonly DataKey[] = [], ttlMs: number = MEMO_TTL_MS): () => Promise<T> {
+function memo<T>(
+  fn: () => Promise<T>, reads: readonly DataKey[] = [], ttlMs: number = MEMO_TTL_MS,
+  /** 2026-11-27 (аудит №8): `false` бол үр дүнг буцаана, гэхдээ КЭШЛЭХГҮЙ — дараагийн дуудалт дахин уншина (дутуу үр дүн) */
+  keep?: (v: T) => boolean,
+): () => Promise<T> {
   let p: Promise<T> | null = null;
   /** Хүсэлт ЭХЭЛСЭН агшин — явж буй хүсэлтийг TTL дуусахаас өмнө давхар татахгүй */
   let at = 0;
@@ -599,7 +603,10 @@ function memo<T>(fn: () => Promise<T>, reads: readonly DataKey[] = [], ttlMs: nu
   return () => {
     if (p && Date.now() - at < ttlMs) return p;
     at = Date.now();
-    const mine = fn().catch((e) => { if (p === mine) p = null; throw e; });
+    const mine: Promise<T> = fn().then(
+      (v) => { if (keep && !keep(v) && p === mine) p = null; return v; },
+      (e) => { if (p === mine) p = null; throw e; },
+    );
     p = mine;
     return mine;
   };
@@ -690,12 +697,21 @@ export const loadBlockWeights: () => Promise<ReadonlyMap<string, number>> = memo
   return out;
 }, ['CASHFLOW_NEW']);
 
+/**
+ * Жин уншигдаагүй (`loadBlockWeights` унасан, урьд нь ч уншигдаагүй) үеийн хуваарь — энгийн дундажтай ДУТУУ үр дүн тул
+ * кэшлэхгүй (2026-11-27, аудит №8: урьд нь 5 минут кэшлэгдэж багцын % «Төсөл төлөвлөгөө биелэлт»-ийн жинтэй S-ээс чимээгүй зөрдөг байв).
+ */
+const degradedUniverse = new WeakSet<object>();
+/** Блокийн жин уншигдаагүй (энгийн дундаж) эсэх — кэшийн `keep`-д (`Finance.loadFinData`) */
+export const blockWeightsMissing = (): boolean => blockWeights == null;
+
 export const loadBlockUniverse: () => Promise<BlockUniverse> = memo(async () => {
   /* Жинг хамт халаана — `pkgProgressOf`-ийн анхдагч жин (`cachedBlockWeights`) хуваарьтай хамт бэлэн байх ёстой;
-     унавал энгийн дундаж (урьдын зан), хуваарь өөрөө унахгүй */
+     унавал энгийн дундаж (урьдын зан), хуваарь өөрөө унахгүй — гэхдээ ийм үр дүн кэшлэгдэхгүй */
   const [u] = await Promise.all([sheetBlockKeys(), loadBlockWeights().catch(() => null)]);
+  if (blockWeights == null) degradedUniverse.add(u); else degradedUniverse.delete(u);
   return u;
-}, ['BAGTS_SHEET', 'CASHFLOW_NEW']);
+}, ['BAGTS_SHEET', 'CASHFLOW_NEW'], MEMO_TTL_MS, (u) => !degradedUniverse.has(u));
 
 /**
  * Багц бүрийн гүйцэтгэл (`pkgProgressOf`) — хэмжилт + хуваарийг хамт ачаална.

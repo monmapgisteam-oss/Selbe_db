@@ -12,7 +12,7 @@
  */
 import type { TDocumentDefinitions, Content } from 'pdfmake/interfaces';
 import { HABEA } from '@/lib/services';
-import { fmtDateTime, loadUzAttachments, attUrl, uzPhotoRef, type UzPhotoRef, type UzImg } from '@/lib/uzlegReport';
+import { fmtDateTime, loadUzAttachments, attUrl, uzPhotoRef, type UzAttachment, type UzPhotoRef, type UzImg } from '@/lib/uzlegReport';
 import { buildXlsx, type XlsxCell, type XlsxPic, type XlsxSheet } from '@/lib/xlsx';
 import { INK, MUTED, BAND, LINE, barChart, badge, countBy, pctTxt, type Bucket, type Obj } from '@/lib/actionReport';
 import { INC_KIND_HUE, incKindClass, type Inc, type IncKindClass } from '@/lib/habeaIncident';
@@ -188,20 +188,33 @@ export function buildIncidentPdf(
 const PHOTO_ROW_PT = 120;
 const PHOTO_COL_W = 30;
 
-/** Бүртгэл бүрийн хавсаргасан зураг (Survey123 маягтын хавсралт) — `objectid` → зургууд; алдаа гарвал зураггүй */
-export async function loadIncidentPhotos(items: readonly Inc[]): Promise<Map<number, UzPhotoRef[]>> {
+/** Хавсралтын жагсаалтын нэг хүсэлтэд орох бүртгэлийн тоо (`loadUzAttachments`-ийн багцтай ижил) */
+const ATT_CHUNK = 100;
+
+/**
+ * Бүртгэл бүрийн хавсаргасан зураг (Survey123 маягтын хавсралт) — `objectid` → зургууд.
+ * 2026-11-30 (аудит): алдааг ЧИМЭЭГҮЙ залгидаг байв — 2-р багц унахад сүүлийн бүртгэлүүд зураггүй гарч «Татагдлаа» гэдэг
+ * байв. Одоо багц бүрийг тусад нь уншиж, жагсаалт нь татагдаагүй бүртгэлийн тоог (`failedRecords`) буцаана — цонх
+ * анхааруулна (`UzlegExport`-ийн адил ил); тайлан бусад зурагтайгаа гарна.
+ */
+export async function loadIncidentPhotos(
+  items: readonly Inc[],
+  load: (url: string, oids: number[]) => Promise<Map<number, UzAttachment[]>> = loadUzAttachments,
+): Promise<{ photos: Map<number, UzPhotoRef[]>; failedRecords: number }> {
   const url = HABEA.incident.url;
-  const out = new Map<number, UzPhotoRef[]>();
+  const photos = new Map<number, UzPhotoRef[]>();
   const oids = items.map((x) => x.oid).filter((o) => o > 0);
-  if (!oids.length) return out;
-  try {
-    const atts = await loadUzAttachments(url, oids);
+  let failedRecords = 0;
+  for (let i = 0; i < oids.length; i += ATT_CHUNK) {
+    const chunk = oids.slice(i, i + ATT_CHUNK);
+    let atts: Map<number, UzAttachment[]>;
+    try { atts = await load(url, chunk); } catch { failedRecords += chunk.length; continue; }
     for (const [oid, list] of atts) {
       const refs = list.filter((a) => a.contentType.startsWith('image/')).map((a) => uzPhotoRef(a, attUrl(url, oid, a.id)));
-      if (refs.length) out.set(oid, refs);
+      if (refs.length) photos.set(oid, refs);
     }
-  } catch { /* хавсралт идэвхгүй / эрхгүй — зураггүй тайлан */ }
-  return out;
+  }
+  return { photos, failedRecords };
 }
 
 /**

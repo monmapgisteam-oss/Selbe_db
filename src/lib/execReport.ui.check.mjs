@@ -31,7 +31,9 @@ if (!g.navigator) g.navigator = {};
 g.fetch = () => Promise.reject(new Error('execReport.ui.check: сүлжээгүй'));
 process.on('unhandledRejection', noop);
 
-const { negtgelProjectPlan, execFindings, execFacts, householdsMissingOf, execFinRanges, execNoneUnlisted, execAppendix, measuredLabel } = await import('./execReport.ts');
+const mod = await import('./execReport.ts');
+const fmt = await import('./format.ts');
+const { negtgelProjectPlan, execFindings, execFacts, householdsMissingOf, execFinRanges, execNoneUnlisted, execAppendix, measuredLabel } = mod;
 
 let n = 0;
 const ok = (name, fn) => { fn(); n += 1; console.log('  ✓', name); };
@@ -231,6 +233,22 @@ ok('2026-11-09: хэмжигдээгүй багцын явц 0% («—» биш)
   for (const f of ['../modules/HeadKpi.tsx', '../modules/Dashboard.tsx', '../modules/ExecReport.tsx', './ceo/ipc.ts', './audienceReport.ts']) {
     for (const t of trs(f)) assert.ok(!/ГИШС|HO хүснэгт|н\.х(?![а-яөү])|Excel/.test(t), `${f}: ${t}`);
   }
+});
+
+ok('2026-11-30: «Багцын гүйцэтгэл» уншигдаагүй бол багцын хувь «уншигдсангүй» (0% биш) — дэлгэц · PDF · PNG · текст', () => {
+  const { execPkgText } = mod;
+  const { pct } = fmt;
+  assert.equal(execPkgText({ pkgUnread: true }, null, 2), 'уншигдсангүй');
+  assert.equal(execPkgText({ pkgUnread: false }, null, 1), pct(0, 1), 'уншигдсан үед хэмжилтгүй = 0%');
+  assert.equal(execPkgText({}, 42.1, 2), pct(42.1, 2));
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(src('./execReport.ts'), /pkgUnread: !pkgPlan,/, 'pkgUnread тавигдахгүй байна');
+  assert.match(src('../modules/ExecReport.tsx'), /x\.prog\.pkgUnread \?/, 'дэлгэц уншигдаагүйг шалгахгүй');
+  assert.match(src('./execPdf.ts'), /p\.pkgUnread \?/, 'PDF уншигдаагүйг шалгахгүй');
+  assert.match(src('./execInfographic.ts'), /if \(p\.pkgUnread\)/, 'PNG уншигдаагүйг шалгахгүй');
+  /* Хугацааны сум (бөглөх хуудасны биет) ТТБ-ийн S-ийн хажууд зурагдахгүй */
+  assert.ok(!src('../modules/ExecReport.tsx').includes('packTrendOf('), 'дэлгэцэнд биет сум S-ийн хажууд');
+  assert.ok(!src('./execPdf.ts').includes('packTrendOf('), 'PDF-д биет сум S-ийн хажууд');
 });
 
 console.log(`execReport.ui.check: ${n} шалгуур ✅`);
