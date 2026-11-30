@@ -137,6 +137,7 @@
 @dyn modules/HabeaAction.tsx  tr(habeaPkgLabel(r.site))
 @dyn modules/HabeaAction.tsx  tr(habeaPkgLabel(x.site))
 @dyn modules/HabeaNotify.tsx  tr(habeaPkgLabel(r.site))
+@dyn modules/IncidentExport.tsx  tr(habeaPkgLabel(r.bagtsRaw))
 
 # [pass] DedButets систем бүрийн км (2026-10-01) — INFRA_SYSTEMS.title нь getter-ээр аль хэдийн tr()-тэй
 @dyn modules/DedButets.tsx  tr(s.title)

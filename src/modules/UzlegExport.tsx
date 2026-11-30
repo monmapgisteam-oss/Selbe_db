@@ -25,6 +25,7 @@ import {
 import { loadUzlegBoth, uzScoreLevel, UZLEG_SHORT, type UzlegKind, type UzlegRow } from './habeaUzleg';
 import { queryFeatures, type Row } from '@/lib/query';
 import { ActionExportDialog } from './ActionExport';
+import { IncidentExportDialog } from './IncidentExport';
 import x from './uzlegExport.module.css';
 
 const KINDS: UzlegKind[] = [
@@ -96,12 +97,17 @@ const scoreTone = (p: number | null) => {
 /** `domFail` — 2026-10-09: кодын тайлбар (domain) уншигдсангүй (`loadUzlegBoth`) */
 type Loaded = { kind: UzlegKind; raw: Row[]; rows: UzlegRow[]; domFail?: boolean };
 
-export function UzlegExportButton({ kind, scope = null }: {
+export function UzlegExportButton({ kind, scope = null, canIncident = false }: {
   kind?: UzlegKind | null;
   /** ХАБЭА харах хүрээ (`habeaScope`, `habeaPkgKey` түлхүүр) — `null` = бүх багц; өгвөл тайланд зөвхөн тэр багцууд (2026-11-03) */
   scope?: readonly string[] | null;
+  /**
+   * «Осол, зөрчил» тайлан (2026-11-30, хэрэглэгч: «зөвхөн захиалагч л татна — хэрэглэгчийн эрхээр») — ЗӨВХӨН «ХАБЭА-ийн
+   * бүртгэл оруулах» (`habeaData`) эрхтэйд. Багцаар харах гүйцэтгэгчийн аккаунтад товч ч харагдахгүй.
+   */
+  canIncident?: boolean;
 }) {
-  const [open, setOpen] = useState<'uz' | 'action' | null>(null);
+  const [open, setOpen] = useState<'uz' | 'action' | 'inc' | null>(null);
   return (
     <>
       <button type="button" className={x.trigger} onClick={() => setOpen('uz')}>
@@ -110,14 +116,19 @@ export function UzlegExportButton({ kind, scope = null }: {
         </svg>
         {tr('Тайлан татах')}
       </button>
-      {open === 'uz' && <UzlegExportDialog initialKind={kind ?? 'zahialagch'} scope={scope} onClose={() => setOpen(null)} onAction={() => setOpen('action')} />}
+      {open === 'uz' && <UzlegExportDialog initialKind={kind ?? 'zahialagch'} scope={scope} onClose={() => setOpen(null)} onAction={() => setOpen('action')}
+        onIncident={canIncident ? () => setOpen('inc') : undefined} />}
       {open === 'action' && <ActionExportDialog scope={scope} onClose={() => setOpen(null)} onBack={() => setOpen('uz')} />}
+      {/* Осол, зөрчлийн тайлан (2026-11-30) — зөвхөн `habeaData` эрхтэйд */}
+      {open === 'inc' && canIncident && <IncidentExportDialog scope={scope} onClose={() => setOpen(null)} onBack={() => setOpen('uz')} />}
     </>
   );
 }
 
-function UzlegExportDialog({ initialKind, scope, onClose, onAction }: {
+function UzlegExportDialog({ initialKind, scope, onClose, onAction, onIncident }: {
   initialKind: UzlegKind; scope: readonly string[] | null; onClose: () => void; onAction?: () => void;
+  /** «Осол, зөрчил» тайлан руу (2026-11-30) */
+  onIncident?: () => void;
 }) {
   const [kind, setKind] = useState<UzlegKind>(initialKind);
   const [data, setData] = useState<Loaded | null>(null);
@@ -346,6 +357,13 @@ function UzlegExportDialog({ initialKind, scope, onClose, onAction }: {
                   className={x.form} title={tr('Үл нийцлийн арилгалт (HSE Action)')} onClick={onAction}>
                   <span className={x.formDot} style={{ background: LAYER_BY_ID['habea:action']?.hue ?? 'var(--data)' }} aria-hidden />
                   <span className={x.formName}>{tr('Үл нийцлийн мэдээлэл')}</span>
+                </button>
+              )}
+              {onIncident && (
+                <button type="button" role="radio" aria-checked={false} disabled={lock}
+                  className={x.form} title={tr('Осол, зөрчлийн бүртгэл — PDF, Excel тайлан')} onClick={onIncident}>
+                  <span className={x.formDot} style={{ background: LAYER_BY_ID['habea:osol']?.hue ?? 'var(--data)' }} aria-hidden />
+                  <span className={x.formName}>{tr('Осол, зөрчил')}</span>
                 </button>
               )}
             </div>

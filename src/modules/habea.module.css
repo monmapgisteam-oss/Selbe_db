@@ -1265,6 +1265,8 @@
     grid-auto-flow: row;
     grid-template-columns: repeat(3, 1fr);
   }
+  /* 2026-11-30: «Осол» · «Зөрчил» тусдаа болж 7 нүд — сүүлийнх ганцаараа үлдвэл мөрийг дүүргэнэ (3+3+1 биш) */
+  .kpi > .kt:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
   .fin { grid-template-columns: 1fr; }
 }
 
@@ -1413,6 +1415,9 @@
 /* ЖИЖИГ УТАС (≤420px, 2026-11-23): 3 баганат үзүүлэлтийн шошго («АЖИЛЛАСАН») тасардаг байв — 2 багана */
 @media (max-width: 420px) {
   .kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 2 баганад — ганцаараа үлдсэн сүүлийн нүд мөрийг дүүргэнэ (3 баганын дүрмийг цуцалж) */
+  .kpi > .kt:last-child:nth-child(3n + 1) { grid-column: auto; }
+  .kpi > .kt:last-child:nth-child(2n + 1) { grid-column: 1 / -1; }
 }
 
 /*

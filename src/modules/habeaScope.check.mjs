@@ -66,7 +66,7 @@ assert.equal(canDownloadHabea(true, ['A']), true, 'хоёр эрхтэй');
 assert.equal(canDownloadHabea(true, null), true, 'бүртгэл оруулагч — өмнөх шигээ');
 assert.equal(canDownloadHabea(false, null), false, 'хүснэгтэд байхгүй, эрхгүй аккаунт — өмнөх шигээ товчгүй');
 assert.equal(canDownloadHabea(false, []), false, 'хүрээ уншигдаагүй/эвдэрсэн — татах зүйлгүй');
-assert.ok(habea.includes('canDownloadHabea(canEnter, habScope) && <UzlegExportButton kind={uzlegKind} scope={habScope} />'), 'товч хүрээгээ цонхонд дамжуулна');
+assert.ok(habea.includes('canDownloadHabea(canEnter, habScope) && <UzlegExportButton kind={uzlegKind} scope={habScope} canIncident={canEnter} />'), 'товч хүрээгээ цонхонд дамжуулна; осол, зөрчлийн тайлан зөвхөн бүртгэл оруулах эрхтэйд');
 {
   const uzx = readFileSync(new URL('./UzlegExport.tsx', import.meta.url), 'utf8');
   assert.ok(uzx.includes('(!scope || scope.includes(r.bagtsK)) && (r.d > 0'), 'үзлэгийн тайлан: мөр хүрээгээр');

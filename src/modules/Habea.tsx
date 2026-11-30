@@ -39,6 +39,7 @@ import { rasterTypeOf } from '@/lib/uzlegReport';
 import { usePlanTotals } from '@/lib/totals';
 import { mergedRowPerDay, companyReported, ubDayKey } from '@/lib/ceo/workforce';
 import { isBlankIncident } from '@/lib/ceo/safety';
+import { normIncident, incKindClass, INC_KIND_HUE, INC_CODED_FIELDS, type Inc, type IncKindClass } from '@/lib/habeaIncident';
 import { hoursByDay, rateByMonth, rateByPkg, markCurMonth, CUR_MONTH_MARK, ltiFreeHours, ltiFreeHoursFor, incCompanySfx, laborPkgOfCo, laborPkgRaw } from './habeaRate';
 import { mixByDay, mixByMonth, mixLines } from './habeaMix';
 import { cached } from '@/lib/live';
@@ -102,7 +103,7 @@ const loadHabea = cached(async (): Promise<HabeaData> => {
     queryFormOrSource(HABEA.labor.url, { outFields: ['*'], orderBy: 'objectid ASC' }),
     queryFeatures(HABEA.incident.url, { outFields: ['*'], orderBy: 'objectid ASC' }),
     queryFeatures(HABEA.crane.url, { outFields: ['*'], orderBy: `${HABEA.crane.fields.oid} ASC` }),
-  ]), loadCodedMaps(HABEA.incident.url, [I.turul, I.shaltgaanTurul, I.company, I.osolZurchil])]);
+  ]), loadCodedMaps(HABEA.incident.url, INC_CODED_FIELDS)]);
   const bad = res.flatMap((r, i) => (r.status === 'rejected' ? [i] : []));
   if (bad.length === res.length) throw (res[0] as PromiseRejectedResult).reason;
   for (const i of bad) console.warn(`[selbe] ХАБЭА · «${names[i]}» татагдсангүй:`, (res[i] as PromiseRejectedResult).reason);
@@ -207,52 +208,11 @@ function riskRed<T extends { key: string; label: string; color: string }>(items:
   );
 }
 
-type Inc = {
-  oid: number; d: number; bagtsRaw: string; bagtsK: string; company: string;
-  type: string; cause: string; info: string; reason: string; action: string;
-  /** «Осол / зөрчил» (`field_12`, 2026-11-30); хоосон бол '—' */
-  kind: string;
-};
-
-/**
- * «Осол / зөрчил» (`field_12`) — донат ба газрын зургийн PIN нэг өнгөөр (2026-11-30, хэрэглэгч: «осол улаан, зөрчил шар
- * pin — энэ чартын төлөвөөр»). ArcGIS тэмдэг CSS хувьсагч уншдаггүй тул hex.
- */
-const INC_KIND_HUE = { osol: '#dc2626', zurchil: '#eab308', none: '#94a3b8' } as const;
-type IncKindClass = keyof typeof INC_KIND_HUE;
-/** Домэйн нэр эсвэл код (`osol` / `zurchil`) → ангилал */
-const incKindClass = (kind: string): IncKindClass =>
-  /^(осол|osol)/i.test(kind) ? 'osol' : /(зөрчил|zurchil|zorchil)/i.test(kind) ? 'zurchil' : 'none';
+/* Ослын мөрийн загвар (`Inc`, `normIncident`, «Осол / зөрчил» ангилал ба өнгө) — `@/lib/habeaIncident` (2026-11-30:
+   «Тайлан татах»-ын ослын тайлантай нэг дүрэм) */
 
 /** Ослын огноо — 0 (маягтад огноо алга) бол «1970.01.01» биш «огноогүй» */
 const incDate = (d: number): string => (d > 0 ? date(d) : tr('огноогүй'));
-
-/**
- * Кодлогдсон талбарын нэр — Survey123-ийн «Бусад» (`other`) сонголтод жинхэнэ бичвэр `<field>_other`-д.
- */
-const incRaw = (r: Row, field: string): unknown => {
-  const v = r[field];
-  const o = r[`${field}_other`];
-  return String(v ?? '').trim().toLowerCase() === 'other' && o != null && String(o).trim() ? String(o).trim() : v;
-};
-const incNamed = (dom: CodedMaps, r: Row, field: string): string => {
-  const v = incRaw(r, field);
-  return v === r[field] ? codedName(dom[field], v) : String(v);
-};
-
-const normIncident = (r: Row, dom: CodedMaps): Inc => ({
-  oid: nn(r['objectid']),
-  d: nn(r[I.ognoo]),
-  bagtsRaw: text(incRaw(r, I.bagts), '—'),
-  bagtsK: habeaPkgKey(incRaw(r, I.bagts)),
-  company: clean(codedName(dom[I.company], r[I.company])),
-  type: incNamed(dom, r, I.turul) || '—',
-  cause: incNamed(dom, r, I.shaltgaanTurul) || '—',
-  info: text(r[I.medeelel], '—'),
-  reason: text(r[I.shaltgaan], '—'),
-  action: text(r[I.argaHemjee], '—'),
-  kind: incNamed(dom, r, I.osolZurchil).trim() || '—',
-});
 
 /* ─────────── Цамхагт кран ─────────── */
 
@@ -458,12 +418,14 @@ function byMonthSeries(daily: { key: string; value: number }[], curYm = '') {
  * хүсэлтээр хасагдсан («icon-уудыг нь хас»).
  */
 type KpiLook = { tone: string };
-const KPI_LOOK: Record<'people' | 'hours' | 'tech' | 'crane' | 'inc' | 'score', KpiLook> = {
+const KPI_LOOK: Record<'people' | 'hours' | 'tech' | 'crane' | 'osol' | 'zurchil' | 'score', KpiLook> = {
   people: { tone: cat(2) },
   hours: { tone: cat(1) },
   tech: { tone: cat(4) },
   crane: { tone: 'var(--data)' },
-  inc: { tone: cat(6) },
+  /* 2026-11-30 (хэрэглэгч): «Осол, зөрчил» нэг нүд → тус тусдаа хоёр үзүүлэлт, газрын зургийн pin-ий өнгөөр */
+  osol: { tone: INC_KIND_HUE.osol },
+  zurchil: { tone: INC_KIND_HUE.zurchil },
   score: { tone: 'var(--good)' },
 };
 
@@ -1246,6 +1208,15 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   [pkgEff, sel.incType, sel.incKind, sel.cause, sel.incCompany, sel.day, sel.month, pickOsol]);
 
   const fInc = useMemo(() => inc.filter((x) => incPass(x)), [inc, incPass]);
+  /**
+   * «Осол» · «Зөрчил» KPI — ТУС ТУСДАА хоёр үзүүлэлт (2026-11-30, хэрэглэгч). Шүүгдсэн бүртгэлээс (`fInc`) — донат ба
+   * газрын зургийн pin-тэй ижил ангилал (`incKindClass`).
+   */
+  const incCounts = useMemo(() => {
+    const n: Record<IncKindClass, number> = { osol: 0, zurchil: 0, none: 0 };
+    for (const x of fInc) n[incKindClass(x.kind)] += 1;
+    return n;
+  }, [fInc]);
 
   /** Краны мөр — `incPass`-ийн ижил «өөрийгөө хасах» дүрэм. Кран огноогүй. */
   const cranePass = useCallback((x: (typeof cranes)[number], except?: SelDim | 'pkg') =>
@@ -1918,7 +1889,21 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           undefined,
           craneFailed || craneUp === fCrane.length || !fCrane.length ? null : craneUp / fCrane.length,
         )}
-        {kpiTile(KPI_LOOK.inc, incFailed ? '—' : num(fInc.length), tr('Осол, зөрчил'), incFailed ? undefined : tr('тохиолдол'))}
+        {/* «Осол» · «Зөрчил» — тус тусдаа (2026-11-30); төрөл заагаагүй бүртгэл байвал «Зөрчил»-ийн доор тэмдэглэнэ */}
+        {/* 2026-11-30 (хэрэглэгч: «доор нь өнгөөр бас харуул»; «нийтийн N%» бичвэрийг хасуулав): нийтэд эзлэх хувь —
+            ЗӨВХӨН pin-ий өнгөт зурвасаар */}
+        {((tot: number) => {
+          const share = (n: number) => (tot ? n / tot : 0);
+          return (
+            <>
+              {kpiTile(KPI_LOOK.osol, incFailed ? '—' : num(incCounts.osol), tr('Осол'), incFailed ? undefined : tr('тохиолдол'),
+                undefined, incFailed ? null : share(incCounts.osol))}
+              {kpiTile(KPI_LOOK.zurchil, incFailed ? '—' : num(incCounts.zurchil), tr('Зөрчил'), incFailed ? undefined : tr('тохиолдол'),
+                !incFailed && incCounts.none ? tr('+{0} төрөл заагаагүй', num(incCounts.none)) : undefined,
+                incFailed ? null : share(incCounts.zurchil))}
+            </>
+          );
+        })(incCounts.osol + incCounts.zurchil + incCounts.none)}
         {/**
           * ӨМНӨХ БҮТЭН ДОЛОО ХОНОГИЙН ДУНДАЖ ОНОО (2026-09-17, хэрэглэгчийн хүсэлт).
           * Дүрэм, тооцоо: `habeaUzleg.prevWeek` ба `loadWeekScore`.
@@ -2309,7 +2294,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
               )}
             </div>
             {/* ҮЗЛЭГИЙН ТАЙЛАН ТАТАХ (2026-10-06) — асуумж · хугацаа · компани сонгоод PDF / Excel. */}
-            {canDownloadHabea(canEnter, habScope) && <UzlegExportButton kind={uzlegKind} scope={habScope} />}
+            {canDownloadHabea(canEnter, habScope) && <UzlegExportButton kind={uzlegKind} scope={habScope} canIncident={canEnter} />}
             {/* Гүйцэтгэгчийн үл нийцлийн мэдэгдэл (2026-11-21) — багц оноогдсон аккаунтад л */}
             {notify.enabled && <NotifyBell n={notify} now={now} onOpen={openNotice} onOpenStage={openStage} />}
           </div>

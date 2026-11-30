@@ -257,7 +257,7 @@ export function byStage(s: Pick<ActionSummary, 'stages'>): Bucket[] {
 
 export type Bucket = { label: string; value: number; color?: string };
 /** Түлхүүрээр тоолж ихээс бага руу; хоосныг `none` нэрээр */
-export function countBy(items: readonly ActionItem[], of: (x: ActionItem) => string, none: string): Bucket[] {
+export function countBy<T>(items: readonly T[], of: (x: T) => string, none: string): Bucket[] {
   const m = new Map<string, number>();
   for (const x of items) { const k = of(x) || none; m.set(k, (m.get(k) ?? 0) + 1); }
   return [...m.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'mn'));
@@ -305,18 +305,19 @@ export function reportPkgs(sel: readonly string[], scope: readonly string[] | nu
 
 /* ═════════════════ PDF ═════════════════ */
 
-const INK = '#1f2a44';
-const MUTED = '#6b7280';
-const BAND = '#e8edf5';
-const LINE = '#d7dce6';
+/* Өнгө, чарт, тэмдэг — ослын тайлан (`incidentReport`, 2026-11-30) ижил загвараар хэрэглэнэ */
+export const INK = '#1f2a44';
+export const MUTED = '#6b7280';
+export const BAND = '#e8edf5';
+export const LINE = '#d7dce6';
 const BAR_W = 230;
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
 /** Хувь — 2 аравтын оронтой (2026-11-23) */
-const pctTxt = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(2)}%` : '—');
+export const pctTxt = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(2)}%` : '—');
 
 /** Хэвтээ баганан чарт — нэр · зурвас · тоо (хувь) */
-function barChart(title: string, buckets: Bucket[], total: number, color = '#3b82f6'): Obj {
+export function barChart(title: string, buckets: Bucket[], total: number, color = '#3b82f6'): Obj {
   const max = Math.max(1, ...buckets.map((b) => b.value));
   const body = buckets.map((b) => [
     { text: b.label, fontSize: 8.5, margin: [0, 2, 6, 2] },
@@ -337,7 +338,7 @@ function barChart(title: string, buckets: Bucket[], total: number, color = '#3b8
   };
 }
 
-const badge = (text: string, bg: string, fg = '#ffffff'): Obj => ({
+export const badge = (text: string, bg: string, fg = '#ffffff'): Obj => ({
   table: { body: [[{ text, fontSize: 8, bold: true, color: fg, fillColor: bg, margin: [5, 2, 5, 2] }]] },
   layout: 'noBorders',
 });
