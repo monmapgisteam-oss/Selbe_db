@@ -173,4 +173,35 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
   assert.ok(ent.includes('askConfirm(') && (ent.match(/dirty=\{/g) ?? []).length === 2, 'хоёр цонх dirty дамжуулна');
 }
 
+/* 2026-11-30 (хэрэглэгч): ослын фокуст «Төрөл» донат «Ослын дэлгэрэнгүй мэдээлэл»-ийн ЯГ дээр — ижил суурь, шүүлт */
+{
+  const r = habea.slice(habea.indexOf('<div className={h.r} ref={rRef}>'));
+  const tIdx = r.indexOf("title={tr('Осол / зөрчил')}");
+  const dIdx = r.indexOf("title={tr('Ослын дэлгэрэнгүй мэдээлэл')}");
+  assert.ok(tIdx > 0 && dIdx > tIdx, 'баруун баганад «Төрөл» нь дэлгэрэнгүй жагсаалтын дээр');
+  assert.equal(r.slice(tIdx, dIdx).split('<Section').length - 1, 1, 'хооронд өөр хэсэггүй (зөвхөн дэлгэрэнгүйн өөрийн нээлт)');
+  assert.ok(r.slice(tIdx, dIdx).includes('<Donut items={incByKind}') && r.slice(tIdx, dIdx).includes("toggleDim('incKind', k)"),
+    'донат — Осол / Зөрчил хэмжээсээр шүүнэ (жагсаалт, газрын зураг fInc-ээр)');
+  /* Осол / Зөрчил — `field_12` (хэрэглэгч), нарийвчилсан `field_7` биш */
+  const scene = readFileSync(new URL('../lib/services/scene.ts', import.meta.url), 'utf8');
+  assert.match(scene, /osolZurchil: "field_12"/, 'талбар field_12');
+  assert.ok(habea.includes("kind: incNamed(dom, r, I.osolZurchil).trim() || '—'"), 'домэйн нэрээр');
+  assert.ok(habea.includes('I.company, I.osolZurchil])'), 'кодлогдсон домэйн ачаална');
+  assert.ok(habea.includes("&& (except === 'incKind' || inSet(sel.incKind, x.kind))"), 'хөндлөн шүүлт');
+  assert.ok(habea.includes("(['incType', 'incKind', 'cause', 'incCompany', 'craneState'] as const)"), 'идэвхтэй шүүлтийн чип');
+  /* Хөндлөн шүүлт (хэрэглэгч: «чартууд динамик шүүгддэг») — ослын бүх чарт, KPI, зураг, жагсаалт, газрын зураг нэг `incPass`-аар */
+  for (const s of [
+    "const incTypeBase = inc.filter((x) => incPass(x, 'incType'));",
+    "const incKindBase = inc.filter((x) => incPass(x, 'incKind'));",
+    "countBy(inc.filter((x) => incPass(x, 'cause') && x.cause !== '—'), (x) => x.cause)",
+    "leadRed(countBy(inc.filter((x) => incPass(x, 'incCompany')), (x) => x.company))",
+    "rateByPkg(hourDays, inc.filter((x) => incPass(x, 'pkg'))",
+    'rateByMonth(hourDays, fInc,',
+    '<PhotoWall list={[...fInc]',
+    "num(fInc.length), tr('Осол, зөрчил')",
+    'const ids = fInc.map((x) => x.oid);',
+  ]) assert.ok(habea.includes(s), `хөндлөн шүүлт: ${s.slice(0, 50)}`);
+  assert.ok(/pkgEff \|\| sel\.incType\.length \|\| sel\.incKind\.length/.test(habea), 'сонголт газрын зургийн шүүлтийг асаана');
+}
+
 console.log('habeaUzleg.ui.check: OK');

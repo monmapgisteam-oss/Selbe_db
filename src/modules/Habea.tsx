@@ -102,7 +102,7 @@ const loadHabea = cached(async (): Promise<HabeaData> => {
     queryFormOrSource(HABEA.labor.url, { outFields: ['*'], orderBy: 'objectid ASC' }),
     queryFeatures(HABEA.incident.url, { outFields: ['*'], orderBy: 'objectid ASC' }),
     queryFeatures(HABEA.crane.url, { outFields: ['*'], orderBy: `${HABEA.crane.fields.oid} ASC` }),
-  ]), loadCodedMaps(HABEA.incident.url, [I.turul, I.shaltgaanTurul, I.company])]);
+  ]), loadCodedMaps(HABEA.incident.url, [I.turul, I.shaltgaanTurul, I.company, I.osolZurchil])]);
   const bad = res.flatMap((r, i) => (r.status === 'rejected' ? [i] : []));
   if (bad.length === res.length) throw (res[0] as PromiseRejectedResult).reason;
   for (const i of bad) console.warn(`[selbe] ХАБЭА · «${names[i]}» татагдсангүй:`, (res[i] as PromiseRejectedResult).reason);
@@ -210,6 +210,8 @@ function riskRed<T extends { key: string; label: string; color: string }>(items:
 type Inc = {
   oid: number; d: number; bagtsRaw: string; bagtsK: string; company: string;
   type: string; cause: string; info: string; reason: string; action: string;
+  /** «Осол / зөрчил» (`field_12`, 2026-11-30); хоосон бол '—' */
+  kind: string;
 };
 
 /** Ослын огноо — 0 (маягтад огноо алга) бол «1970.01.01» биш «огноогүй» */
@@ -239,6 +241,7 @@ const normIncident = (r: Row, dom: CodedMaps): Inc => ({
   info: text(r[I.medeelel], '—'),
   reason: text(r[I.shaltgaan], '—'),
   action: text(r[I.argaHemjee], '—'),
+  kind: incNamed(dom, r, I.osolZurchil).trim() || '—',
 });
 
 /* ─────────── Цамхагт кран ─────────── */
@@ -686,11 +689,12 @@ const infoHue = (k: (typeof FOCUS_CHIPS)[number]['key']): string => {
  *   pkg        → осол · кран · ажилтан · гурван давхарга   (бүх эх сурвалжид бий)
  *   co         → ажилтан (яг), багцаараа дамжин бусад
  *   incType    → ЗӨВХӨН осол
+ *   incKind    → ЗӨВХӨН осол (Осол / Зөрчил — `field_12`)
  *   cause      → ЗӨВХӨН осол
  *   incCompany → ЗӨВХӨН осол
  *   craneState → ЗӨВХӨН кран
  */
-type Dim2 = 'pkg' | 'co' | 'incType' | 'cause' | 'incCompany' | 'craneState' | 'wasteKind'
+type Dim2 = 'pkg' | 'co' | 'incType' | 'incKind' | 'cause' | 'incCompany' | 'craneState' | 'wasteKind'
   | 'uzSev' | 'uzShift' | 'uzCompany' | 'uzWeek'
   | 'day' | 'month';
 type SelDim = Exclude<Dim2, 'pkg' | 'co'>;
@@ -704,7 +708,7 @@ const NO_UZ_SEL: Pick<Sel, 'uzSev' | 'uzShift' | 'uzCompany' | 'uzWeek'> = {
 };
 
 const NO_SEL: Sel = {
-  incType: [], cause: [], incCompany: [], craneState: [], wasteKind: [],
+  incType: [], incKind: [], cause: [], incCompany: [], craneState: [], wasteKind: [],
   ...NO_UZ_SEL,
   day: [], month: [],
 };
@@ -732,6 +736,7 @@ const DIM_LABEL: Record<Dim2, string> = {
   get pkg() { return tr('Багц'); },
   get co() { return tr('Компани'); },
   get incType() { return tr('Ослын төрөл'); },
+  get incKind() { return tr('Осол / зөрчил'); },
   get cause() { return tr('Шалтгаан'); },
   get incCompany() { return tr('Ослын компани'); },
   get craneState() { return tr('Краны төлөв'); },
@@ -1210,7 +1215,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
     : null;
 
   const incOn = Boolean(
-    pkgEff || sel.incType.length || sel.cause.length || sel.incCompany.length
+    pkgEff || sel.incType.length || sel.incKind.length || sel.cause.length || sel.incCompany.length
     || sel.day.length || sel.month.length || pickOsol,
   );
   const craneOn = Boolean(pkgEff || sel.craneState.length || pickCraneOid);
@@ -1222,12 +1227,13 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const incPass = useCallback((x: Inc, except?: SelDim | 'pkg') =>
     (except === 'pkg' || !pkgEff || pkgEff.has(x.bagtsK))
     && (except === 'incType' || inSet(sel.incType, x.type))
+    && (except === 'incKind' || inSet(sel.incKind, x.kind))
     && (except === 'cause' || inSet(sel.cause, x.cause))
     && (except === 'incCompany' || inSet(sel.incCompany, x.company))
     && ((!sel.day.length && !sel.month.length)
       || (x.d > 0 && inSet(sel.day, ubDayKey(x.d)) && inSet(sel.month, ubDayKey(x.d).slice(0, 7))))
     && (!pickOsol || x.oid === pickOsol),
-  [pkgEff, sel.incType, sel.cause, sel.incCompany, sel.day, sel.month, pickOsol]);
+  [pkgEff, sel.incType, sel.incKind, sel.cause, sel.incCompany, sel.day, sel.month, pickOsol]);
 
   const fInc = useMemo(() => inc.filter((x) => incPass(x)), [inc, incPass]);
 
@@ -1417,6 +1423,18 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   /* Осол, зөрчил */
   const incTypeBase = inc.filter((x) => incPass(x, 'incType'));
   const incByType = riskRed(categoryColors(topN(countBy(incTypeBase, (x) => x.type), 4)));
+  /**
+   * «Осол / зөрчил» (2026-11-30, хэрэглэгч: «Осол, зөрчил гэсэн 2 төрөл — field_12») — «Ослын дэлгэрэнгүй мэдээлэл»-ийн дээр.
+   * Өөрийн хэмжээс (`incKind`) — дарахад жагсаалт, газрын зураг, бусад чарт дагана. Өнгө нь хүнд байдлаар: осол улаан,
+   * зөрчил улбар шар, заагаагүй саарал.
+   */
+  const incKindBase = inc.filter((x) => incPass(x, 'incKind'));
+  const incByKind = countBy(incKindBase, (x) => x.kind).map((it) => ({
+    ...it,
+    label: it.key === '—' ? tr('Төрөл заагаагүй') : it.label,
+    /* Домэйн уншигдаагүй бол код (`osol` / `zurchil`) ирж болно */
+    color: /^(осол|osol)/i.test(it.key) ? 'var(--bad)' : /(зөрчил|zurchil|zorchil)/i.test(it.key) ? 'var(--warn)' : 'var(--ink-3)',
+  }));
   const incByCause = countBy(inc.filter((x) => incPass(x, 'cause') && x.cause !== '—'), (x) => x.cause);
   /**
    * Шалтгааны төрлийн пай — ТЭРГҮҮЛЭГЧ шалтгаан улаан (`--bad`), бусад нь БҮГД
@@ -1600,9 +1618,11 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
       clear: () => setCos([]),
     });
   }
-  (['incType', 'cause', 'incCompany', 'craneState'] as const).forEach((d) => {
+  (['incType', 'incKind', 'cause', 'incCompany', 'craneState'] as const).forEach((d) => {
     const v = sel[d];
-    if (v.length) chips.push({ dim: d, label: DIM_LABEL[d], value: v.join(', '), clear: () => setSel((s) => ({ ...s, [d]: [] })) });
+    /* «Осол / зөрчил»-ийн хоосон утга — донатын шошготой ижил («—» биш) */
+    const show = d === 'incKind' ? v.map((k) => (k === '—' ? tr('Төрөл заагаагүй') : k)) : v;
+    if (v.length) chips.push({ dim: d, label: DIM_LABEL[d], value: show.join(', '), clear: () => setSel((s) => ({ ...s, [d]: [] })) });
   });
   if (sel.wasteKind.length) {
     chips.push({
@@ -2248,7 +2268,21 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           </div>
 
         </div>
-        {/* ── ОСЛЫН ФОКУС: дэлгэрэнгүй жагсаалт ЭНД (зүүнээс зөөгдсөн) ── */}
+        {/* ── ОСЛЫН ФОКУС: «Осол / зөрчил» донат (2026-11-30) ба дэлгэрэнгүй жагсаалт ЭНД (зүүнээс зөөгдсөн) ── */}
+        {incOpen && (
+        <Section
+          title={tr('Осол / зөрчил')}
+          note={sel.incKind.length
+            ? tr('{0} / {1} бүртгэл', num(fInc.length), num(incKindBase.length))
+            : tr('{0} бүртгэл', num(incKindBase.length))}
+        >
+          {incFailed ? incFailEmpty : incByKind.length
+            ? <Donut items={incByKind} stack fitLegend soft size="md" center={num(incKindBase.length)} centerLabel={tr('нийт')}
+                selected={sel.incKind} onSelect={(k) => toggleDim('incKind', k)}
+                selectHint={tr('Дарж шүүнэ — дэлгэрэнгүй жагсаалт, газрын зураг тухайн төрлөөр')} />
+            : noRecords}
+        </Section>
+        )}
         {incOpen && (
         <Section
           title={tr('Ослын дэлгэрэнгүй мэдээлэл')}

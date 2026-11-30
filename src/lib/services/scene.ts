@@ -320,6 +320,8 @@ export const HABEA = {
       ognoo: "field_22", company: "field_5", bagts: "field_6", dugaar: "field_9",
       turul: "field_7", medeelel: "field_14", shaltgaanTurul: "field_11",
       shaltgaan: "field_13", argaHemjee: "field_18",
+      /** «Осол / зөрчил» — хоёр утгатай ангилал (2026-11-30, хэрэглэгч); `turul` (field_7) нь нарийвчилсан төрөл */
+      osolZurchil: "field_12",
     },
   },
   /**
