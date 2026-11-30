@@ -273,6 +273,8 @@ export function buildModel(input: {
   projContract?: number | null;
   /** 2026-11-27: `projContract`-д орсон газрын нөхөх олговор (`loadProjectLandComp`) — «олгосон хувь»-ийн тоологчид */
   landComp?: number | null;
+  /** 2026-11-30 (аудит): гэрээлсэн нийт дүн эсвэл нөхөх олговрын эх УНАСАН — «олгосон хувь» «—» («Багцын санхүү»-тэй нэг дүрэм) */
+  paidPctFailed?: boolean;
   /** «Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт мөр (S/P) — `null`/өгөөгүй = уншигдаагүй (`Tuh.loadProjectRoot`) */
   project?: { S: number | null; P: number | null } | null;
   /**
@@ -464,7 +466,20 @@ export function buildModel(input: {
         return { planContractor: ln ? ln.planned : null, planExcluded: ln ? ln.excluded : [], planCoverage: ln ? ln.coverage : null };
       })(),
     },
-    paid: { total: tot.paid, pct: share.pct, ipcCount, pays: tot.pays, other: fin.pays.length ? share.paidOther : null },
+    /* 2026-11-30 (аудит): (1) хувийн эх (гэрээлсэн нийт · нөхөх олговор) ачаалж буй / унасан үед ажлын мөрийн хуваарьтай НӨӨЦ
+       хувийг эцсийн мэт харуулахгүй — `null` («…» / «—»; урьд нь 33.08% → 33.3% гэж үсэрдэг байв). (2) Дүн ба хувь НЭГ хүрээтэй:
+       хувийн тоологчид нэмэгдсэн газрын нөхөх олговор дүнд ч нэмэгдэнэ («Багцын санхүү»-ийн `share.paid`-тай ижил). */
+    paid: {
+      /* 2026-11-30 (засвар): нөхөх олговор нэмэгдэх эсэх нь гэрээлсэн нийт · олговрын эх ХОЁУЛАА уншигдсаны дараа л мэдэгдэнэ —
+         ачаалж байхад `null` («…»), 600 → 700 гэж үсрэхгүй («Багцын санхүү» мөн «…»). Аль нэг эх унасан бол олговоргүй дүн
+         («Багцын санхүү»-ийн унасан үеийн `hoTotals.paid`-тай ижил), хувь «—». */
+      total: tot.paid == null || input.loading?.has('budget') ? null
+        : Math.round((tot.paid + (input.paidPctFailed ? 0 : share.paid - share0.paid)) * 100) / 100,
+      pct: input.paidPctFailed || input.loading?.has('budget') ? null : share.pct,
+      ipcCount,
+      pays: tot.pays,
+      other: fin.pays.length ? share.paidOther : null,
+    },
     statusCount,
     failed: input.failed,
     cfGaps: input.cfGaps ?? null,

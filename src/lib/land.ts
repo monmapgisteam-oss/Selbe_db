@@ -100,9 +100,13 @@ export function compOf(r: Row): number | null {
   const F = PARCEL_LEFT.fields;
   const n = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const total = n(r[F.comp]);
-  if (total != null) return total;
+  /* 2026-11-30 (аудит): нийт нь 0 (хоосон биш) боловч задаргаа нь бөглөгдсөн мөр — 0-ийг «бодит дүн» гэж үзээд задаргааг
+     хаядаг байв (газар 80 сая + үл хөдлөх 40 сая → 0). Нийт > 0 бол нийт; эс бөгөөс задаргааны нийлбэр > 0 бол тэр. */
+  if (total != null && total !== 0) return total;
   const parts = [n(r[F.compLand]), n(r[F.compProp]), n(r[F.compGoods])].filter((x): x is number => x != null);
-  return parts.length ? parts.reduce((s, x) => s + x, 0) : null;
+  const sum = parts.reduce((s, x) => s + x, 0);
+  if (sum !== 0) return sum;
+  return total ?? (parts.length ? 0 : null);
 }
 
 export function parcelGroupRows(rows: readonly Row[], field: string = PARCEL_LEFT.fields.status): Row[] {

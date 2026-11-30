@@ -39,8 +39,8 @@ const PRESETS: { key: Preset; label: () => string }[] = [
   { key: 'custom', label: () => tr('Огноо сонгох') },
   { key: 'all', label: () => tr('Бүгд') },
 ];
-const KINDS: IncKindClass[] = ['osol', 'zurchil', 'none'];
-const kindLabel = (k: IncKindClass) => (k === 'osol' ? tr('Осол') : k === 'zurchil' ? tr('Зөрчил') : tr('Төрөл заагаагүй'));
+const KINDS: IncKindClass[] = ['osol', 'near', 'zurchil', 'none'];
+const kindLabel = (k: IncKindClass) => (k === 'osol' ? tr('Осол') : k === 'near' ? tr('Осол дөхсөн') : k === 'zurchil' ? tr('Зөрчил') : tr('Төрөл заагаагүй'));
 /** Багцын чип — хуудасны түлхүүрээр (`bagtsK`, «Багц 2.1» ба «Багц-2.1» нэг), нэр нь анх таарсан бичиглэлээр */
 const pkgKeyOf = (r: Inc) => r.bagtsK || '—';
 
@@ -124,7 +124,7 @@ export function IncidentExportDialog({ scope = null, onClose, onBack }: {
     [inRange, pkgs],
   );
   const kindCounts = useMemo(() => {
-    const n: Record<IncKindClass, number> = { osol: 0, zurchil: 0, none: 0 };
+    const n: Record<IncKindClass, number> = { osol: 0, near: 0, zurchil: 0, none: 0 };
     for (const r of byPkg) n[incKindClass(r.kind)] += 1;
     return n;
   }, [byPkg]);

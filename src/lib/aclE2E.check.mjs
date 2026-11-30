@@ -1201,6 +1201,59 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   console.log('✅ §12c «Дахин синк»: тарьсан super мөрийг бичихгүй — хаяж, анхааруулна');
 }
 
+/* ══════════ §12d. «Дахин синк»-ийн асуулт ЮУГ бичихийг мэднэ; ил зам зөвхөн админд (2026-11-30, аудит) ══════════
+ * Урьд нь асуултад зөвхөн аккаунтын нэр гардаг байсан тул хөтчид тарьсан `finEdit` · `ipcApprove`-ийг админ мэдэлгүй баталдаг байв. */
+{
+  const tag = '§12d';
+  const WHO = await import('@/lib/who.ts');
+  const CP = await import('@/lib/caps.ts');
+  const F = mkUser();
+  WHO.setCurrentUser(SUPER);
+  localStorage.setItem('selbe-perms-dirty-v1', JSON.stringify({ [F]: { by: 'x', e: { views: 'all', docs: true, role: 'zahiral' } } }));
+  localStorage.setItem('selbe-caps-dirty-v1', JSON.stringify({ [F]: { by: 'x', caps: ['finEdit', 'ipcApprove'] } }));
+  const fp = P.foreignDirty().find((f) => f.key === F);
+  ok(fp && fp.role === 'zahiral' && fp.views === 'all' && fp.docs === true && fp.removed === false, `${tag}: мөрийн үүрэг · харагдац · баримт ил (${JSON.stringify(fp)})`);
+  eq(CP.foreignCapsDirty().find((f) => f.key === F)?.caps, ['finEdit', 'ipcApprove'], `${tag}: бичигдэх нэмэлт эрхүүд ил`);
+  /* 2026-11-30 (хяналт): тарьсан / гэмтсэн мөр (`views` алга · `e` объект биш · `views` массив биш) асуултыг унагахгүй —
+     `views` ҮРГЭЛЖ 'all' эсвэл массив, `role` мөр эсвэл null */
+  {
+    const [B1, B2, B3, B4] = [mkUser(), mkUser(), mkUser(), mkUser()];
+    localStorage.setItem('selbe-perms-dirty-v1', JSON.stringify({
+      [B1]: { by: 'x', e: { role: 'viewer' } },
+      [B2]: { by: 'x', e: 'garbage' },
+      [B3]: { by: 'x', e: { role: { a: 1 }, views: 'nope', docs: 'yes' } },
+      [B4]: { by: 'x', e: { role: 'viewer', views: ['__no_such_view__'], removed: true } },
+    }));
+    let list;
+    assert.doesNotThrow(() => { list = P.foreignDirty(); }, `${tag}: гэмтсэн мөр — foreignDirty унахгүй`);
+    for (const f of list) {
+      ok(f.views === 'all' || Array.isArray(f.views), `${tag}: views нь 'all' эсвэл массив (${JSON.stringify(f)})`);
+      ok(f.role === null || typeof f.role === 'string', `${tag}: role нь мөр эсвэл null (${JSON.stringify(f)})`);
+      assert.doesNotThrow(() => String(f.views === 'all' ? 'all' : f.views.length), `${tag}: асуултын мөр угсрагдана`);
+    }
+    const by = (k) => list.find((f) => f.key === k);
+    ok(by(B1) && by(B1).role === 'viewer' && by(B1).removed === false, `${tag}: views-гүй мөр — үүрэг ил, хасалт биш`);
+    eq(by(B1).views, [], `${tag}: views-гүй мөр — хоосон массив`);
+    ok(by(B2) && by(B2).role === null && by(B2).removed === false, `${tag}: объект биш мөр — унахгүй`);
+    ok(by(B3) && by(B3).role === null && by(B3).docs === false, `${tag}: буруу төрлийн талбар — цэвэрлэгдэнэ`);
+    eq(by(B3).views, [], `${tag}: массив биш views — хоосон массив`);
+    ok(by(B4) && by(B4).removed === true, `${tag}: removed мөр — хасалт`);
+    localStorage.setItem('selbe-perms-dirty-v1', JSON.stringify({ [F]: { by: 'x', e: { views: 'all', docs: true, role: 'zahiral' } } }));
+  }
+  /* админ биш хүн ил замаар (бүгдийг илгээх) бичиж чадахгүй */
+  const guardsWere = WHO.writeGuardsOn();
+  WHO._setWriteGuards(true);
+  WHO.setCurrentUser(F);
+  await assert.rejects(() => P.retryDirty(false), undefined, `${tag}: админ биш — эрхийн мөрийн ил дахин илгээлт хаалттай`);
+  await assert.rejects(() => CP.retryCapsDirty(false), undefined, `${tag}: админ биш — нэмэлт эрхийн ил дахин илгээлт хаалттай`);
+  WHO._setWriteGuards(guardsWere);
+  eq(fake.find(`__cap__:${F}`), [], `${tag}: ArcGIS-т юу ч бичигдээгүй`);
+  localStorage.removeItem('selbe-perms-dirty-v1');
+  localStorage.removeItem('selbe-caps-dirty-v1');
+  WHO.setCurrentUser(null);
+  console.log('✅ §12d «Дахин синк»: асуултад бичигдэх эрх ил · ил зам зөвхөн админд');
+}
+
 /* ══════════ §13. «Хэрэглэгчийн эрх тохируулах» засварууд (2026-10-23, хэрэглэгч: «бүгдийг зас») ══════════
  * (а) ноорогийн хамгаалалт БҮХ хуудсанд (`aclOps.draftGuard` — урьд нь матрицад л);
  * (б) шатнаас хасахад админы ИЛ төрөл үлдэнэ, зөвхөн автоматаар тавьсан төрөл арилна (`Assign.autoRole`);

@@ -154,7 +154,8 @@ export const SENSORS: SensorDef[] = [
         get note() { return tr('Хөрсний эзлэхүүний харьцангуй чийгшил.'); },
         /**
          * ФИЗИК утгаараа асуудал нь ХУУРАЙШИЛТ тул «дээш давсан» нь энд хөрс
-         * ЧИЙГЛЭГ гэсэн үг — бүх чартад нэг чиглэл хэрэглэж байгаагийн үр дүн.
+         * ЧИЙГЛЭГ гэсэн үг. 2026-11-30 (аудит): чартад босгоос ДООШ (хуурай) цэг улаан
+         * (`HIGHER_IS_GOOD` → `Trend alertBelow`) — CEO хавтан, Telegram мэдэгдэлтэй ижил чиглэл.
          */
         alert: { value: 15, get note() { return tr('15%-аас дээш — хөрс хангалттай чийглэг'); } },
         valid: { min: 0, max: 100 },
@@ -645,7 +646,13 @@ async function loadOne(def: SensorDef, range: RangeKey): Promise<SensorLive> {
 /**
  * ХУГАЦААТАЙ кэштэй loader — амжилтгүй амлалтыг кэшлэхгүй («дахин оролдох» сэргэнэ).
  */
-function cached<T>(
+/**
+ * 2026-11-30 (аудит): TTL-ийн ЗАЙ. Дэлгэцийн дахин татах таймер (5 мин) нь TTL-тэй (5 мин) яг тэнцүү тул цагтаа ассан
+ * таймер `>` шалгалтад «хуучраагүй» гарч, өгөгдөл 10 минут хуучирдаг байв — TTL-ээс 5 секундийн өмнөөс хуучирсанд тооцно.
+ */
+const TTL_SLACK_MS = 5_000;
+
+export function cached<T>(
   fn: () => Promise<T>,
   ttlMs = 5 * 60_000,
   keep?: (v: T) => boolean,
@@ -654,7 +661,7 @@ function cached<T>(
   let at = 0;
   register(() => { p = null; }, []);
   return () => {
-    if (!p || Date.now() - at > ttlMs) {
+    if (!p || Date.now() - at >= ttlMs - TTL_SLACK_MS) {
       at = Date.now();
       const mine = fn();
       p = mine;

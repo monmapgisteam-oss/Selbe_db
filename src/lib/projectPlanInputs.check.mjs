@@ -483,4 +483,61 @@ const srow = (o) => ({
   console.log('✅ 7. нэг тоо — мөнгөний ачаалагч = ТТБ хуудас · зөвшөөрөл бүртгэлээс тооцоонд · зургийн багцын түлхүүр');
 }
 
+/* ══════════ 8. 2026-11-30 (аудит): бүртгэлийн уналт · бүртгэлээр дарагдсан мөрийн түгжээ · амьд гүйцэтгэлийн татгалзал ══════════ */
+{
+  const { registerFailed, registerLockOf, liveProgressOrThrow, zovOverride } = await import('./projectPlanInputs.ts');
+  const { computePlan } = await import('./projectPlan.ts');
+  const at = ubToday();
+  assert.deepEqual(registerFailed(false, false), [], 'хоёул уншигдсан — уналтгүй');
+  assert.deepEqual(registerFailed(true, false), ['Зургийн бүртгэл'], '«Зургийн бүртгэл» унасан → failed-д');
+  assert.deepEqual(registerFailed(true, true), ['Зургийн бүртгэл', 'Зөвшөөрөл'], 'хоёул унасан');
+  {
+    const { failedScope } = await import('./projectPlanSync.ts');
+    assert.equal(failedScope(registerFailed(false, true)), null, 'бүртгэл унасан → 182 · 187-д юу ч бичихгүй');
+  }
+  const R = (oid, code, parent, phase, extra = {}) => ({ objectid: oid, dd_kod: code, etseg_kod: parent, tuvshin: code.split('.').length - 1, uy_shat: phase, ajil_uilchilgee: `r${oid}`, ...extra });
+  const t = buildTree([
+    R(1, '3', null, 'Зөвшөөрөл'),
+    R(2, '3.1', '3', 'Зөвшөөрөл', { bagts: 'Багц-1' }),
+    R(3, '3.1.1', '3.1', 'Зөвшөөрөл', { bagts: 'Багц-1', guitsetgel_huvi: 100 }),
+    R(4, '3.1.2', '3.1', 'Зөвшөөрөл', { bagts: 'Багц-1', guitsetgel_huvi: 100 }),
+    R(5, '3.2', '3', 'Зөвшөөрөл', { bagts: 'Багц-2', guitsetgel_huvi: 40 }),
+    R(6, '3.3', '3', 'Зөвшөөрөл', { bagts: 'Багц-3', guitsetgel_huvi: 40 }),
+    R(7, '2', null, 'Ажлын зураг төсөл'),
+    R(8, '2.1', '2', 'Ажлын зураг төсөл', { bagts: 'Багц-2', guitsetgel_huvi: 10 }),
+    R(9, '2.2', '2', 'Ажлын зураг төсөл', { bagts: 'Багц-3', guitsetgel_huvi: 10 }),
+  ]);
+  const n = (oid) => t.nodes.find((x) => x.row?.objectid === oid);
+  const zov = new Map([[bagtsKey('Багц-1'), 50], [bagtsKey('Багц-2'), 25]]);
+  const lock = registerLockOf(zov, new Map([[bagtsKey('Багц-2'), 70]]));
+  assert.match(lock(n(2)) ?? '', /«Зөвшөөрөл» бүртгэлээс/, 'бүртгэлд мөртэй багцын дээд мөр — түгжээтэй');
+  assert.equal(lock(n(3)), null, 'доод мөр — хадгалсан утгаараа, түгжээгүй');
+  assert.match(lock(n(5)) ?? '', /«Зөвшөөрөл» бүртгэлээс/, 'навч багцын мөр ч түгжээтэй (оруулсан утга дарагддаг байв)');
+  assert.equal(lock(n(6)), null, 'бүртгэлд мөргүй багц — засагдана');
+  assert.match(lock(n(8)) ?? '', /«Зургийн бүртгэл»-ээс/, '«Зургийн бүртгэл»-д зурагтай багцын зураг төслийн навч — түгжээтэй');
+  assert.equal(lock(n(9)), null, 'бүртгэлд зураггүй багц — засагдана');
+  assert.equal(registerLockOf(null, null)(n(2)), null, 'бүртгэл уншигдаагүй — түгжээгүй');
+  /* «Зөвшөөрөл оруулах» хуудас ТТБ-тэй НЭГ тоо: ижил `zovOverride`-оор багцын мөр = бүртгэлийн хувь (оруулсан 100 биш) */
+  const local = computePlan(t, {}, at), same = computePlan(t, { override: zovOverride(zov) }, at);
+  assert.equal(local.values.get(n(2)).S, 100, 'хоосон оролтоор — оруулсан мөрүүдийн нийлбэр');
+  assert.equal(same.values.get(n(2)).S, 50, 'дарах дүрмээр — бүртгэлийн хувь (ТТБ-тэй ижил)');
+  assert.equal(same.values.get(n(5)).S, 25, 'навч багцын мөр — бүртгэлийн хувь');
+  /* амьд гүйцэтгэл: гүйцэтгэлийн эх унасан бол татгалзана; зөвхөн хуваарь унасан бол үгүй */
+  const pl = { empty: false, tree: t, result: local, inputs: {}, months: [], monthly: new Map(), failed: [] };
+  assert.ok(liveProgressOrThrow(pl) instanceof Map, 'уналтгүй — утгатай');
+  assert.ok(liveProgressOrThrow({ ...pl, failed: ['schedule:b1_9f', 'schedule'] }) instanceof Map, 'хуваарь зөвхөн P-д нөлөөлнө — S хаагдахгүй');
+  assert.throws(() => liveProgressOrThrow({ ...pl, failed: ['schedule:b1_9f', 'infraProgress'] }), /infraProgress/, 'гүйцэтгэлийн эх унасан → татгалзана');
+  assert.throws(() => liveProgressOrThrow({ ...pl, failed: registerFailed(false, true) }), /Зөвшөөрөл/, 'бүртгэл унасан → татгалзана');
+  const SRC = readFileSync(new URL('./projectPlanInputs.ts', import.meta.url), 'utf8');
+  assert.match(SRC, /loadLiveProgress = [^\n]*liveProgressOrThrow/, 'loadLiveProgress татгалздаг хувилбараар');
+  assert.match(SRC, /registerFailed\(zb\.status === 'rejected'/, 'loadProjectPlan бүртгэлийн уналтыг failed-д бичнэ');
+  /* «Үе шат оруулах» хуудсууд: ТТБ-тэй нэг тоо + эрхгүй сешнээс шууд синк */
+  const UI = readFileSync(new URL('../modules/UyShatOruulah.tsx', import.meta.url), 'utf8');
+  assert.match(UI, /computePlan\(tree, side\?\.override \? \{ override: side\.override \} : \{\}, at\)/, '«Зөвшөөрөл оруулах» бүртгэлийн дарах дүрмээр бодно');
+  assert.match(UI, /editableFields\(P, n\)\.filter\(\(f\) => !regWhy\(n, f\)\)/, 'бүртгэлээр дарагдсан мөрийн явц засагдахгүй');
+  assert.match(UI, /if \(canAutoSync\(user\?\.username\)\) schedulePlanSync\(\);\s+else \{[\s\S]{0,900}runPlanSync\(\{ fresh: true, force: true \}\)/, 'санхүү/IPC эрхгүй хадгалалт — шууд синк');
+  assert.ok(!/rowWarn\(P, n, res\.values\.get\(n\)\)/.test(UI), '«Ашиглалтад оруулах»-ын анхааруулга ТТБ-ийн утгаар (valOf)');
+  console.log('✅ 8. бүртгэлийн уналт failed-д · бүртгэлээр дарагдсан мөр түгжээтэй · амьд гүйцэтгэл дутуу тоогоор буцахгүй');
+}
+
 console.log('projectPlanInputs.check: бүгд ✅');

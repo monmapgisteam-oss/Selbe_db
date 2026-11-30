@@ -1902,6 +1902,8 @@ export function Trend({
   visible,
   showValues = true,
   alert,
+  alertBelow = false,
+  zeroBase = true,
   smooth = false,
 }: {
   points: TrendPoint[];
@@ -1925,9 +1927,19 @@ export function Trend({
   showValues?: boolean;
   /**
    * Анхааруулгын босго — шугам зурж, түүнээс ДЭЭШ гарсан цэгүүдийг улаанаар
-   * онцолно. Чиглэл нь үргэлж «дээш» (дуудагч тал утгаа тэр дагуу сонгоно).
+   * онцолно. Чиглэл нь анхдагчаар «дээш»; эсрэг чиглэлд `alertBelow`.
    */
   alert?: { value: number; note?: string };
+  /**
+   * 2026-11-30 (аудит): утга ИХ байх нь САЙН хэмжигдэхүүн (хөрсний чийг) — босгоос ДООШ орсон цэгийг улаанаар онцолно.
+   * Урьд нь чиглэл үргэлж «дээш» байсан тул хангалттай чийгтэй (сайн) заалт бүр улаан, хуурай (муу) нь энгийн гардаг байв.
+   */
+  alertBelow?: boolean;
+  /**
+   * Y тэнхлэгт 0-ийг ЗААВАЛ багтаах эсэх (анхдагч — тийм). 2026-11-30 (аудит): хуримтлагдсан тоолуурт (1,520 → 1,524 м³)
+   * `false` — 0-оос эхэлбэл өсөлт нь чартын өндрийн 0.25% болж шулуун зураас гардаг байв.
+   */
+  zeroBase?: boolean;
   /**
    * Хугарсан шугамын оронд ЗӨӨЛӨН муруй.
    */
@@ -1962,8 +1974,9 @@ export function Trend({
   }
 
   const meas = points.map((p) => p.value).filter((v): v is number => v != null && Number.isFinite(v));
-  const peak = Math.max(...meas, alert ? alert.value : 0, 0);
-  const low = Math.min(...meas, alert ? alert.value : 0, 0);
+  const ext = [...meas, ...(alert ? [alert.value] : []), ...(zeroBase ? [0] : [])];
+  const peak = Math.max(...ext);
+  const low = Math.min(...ext);
   const bot = low;
   const top = peak > bot ? peak : bot + 1;
   const H = height;
@@ -1979,7 +1992,8 @@ export function Trend({
   );
 
   /** Цэг нь босгонд ХҮРСЭН/давсан уу */
-  const over = (v: number | null) => alert != null && v != null && Number.isFinite(v) && v >= alert.value;
+  const over = (v: number | null) => alert != null && v != null && Number.isFinite(v)
+    && (alertBelow ? v < alert.value : v >= alert.value);
   const alertY = alert ? y(alert.value) : 0;
 
   /**

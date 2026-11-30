@@ -291,4 +291,28 @@ assert.equal(openReviewRow([], 500, TAG), null);
   console.log('✅ companyOf — уншилт унахад илгээлт амжилтгүй, компаниар тойрог хуваагдахгүй');
 }
 
+/* 2026-11-30 (аудит): компанийн нэр засагдсан / уншигч данс өөр — ажлын өмнөх тойргийн нэрээр үргэлжилнэ (ажил хуваагдахгүй) */
+{
+  const { inheritCompany } = await import('./hyanaltSubmit.ts');
+  const day = 'Гүйцэтгэл · 2026.11.10';
+  const mk = (o) => ({ objectid: 1, [F.bagts]: 'Багц 5', [F.ajil]: `${day} · Багц-5 · Шугам`, [F.company]: 'ABC ХХК', [F.ergelt]: 1, [F.sheetOid]: 700, [F.status]: STATUS.engineerReturned, ...o });
+  const lab = mk({})[F.ajil];
+  const sheet = lab.slice(day.length + 3);
+  assert.equal(inheritCompany([mk({})], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'ABC ХХК', 'нэр засагдсан — өмнөх тойргийн нэр');
+  assert.equal(inheritCompany([mk({})], 'Багц-5', day, sheet, 700, ''), 'ABC ХХК', 'уншигч эрхгүй (хоосон) — өмнөх тойргийн нэр');
+  assert.equal(inheritCompany([mk({})], 'Багц-5', day, sheet, 700, 'ABC ХХК'), 'ABC ХХК', 'ижил нэр — хэвээр');
+  assert.equal(inheritCompany([], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'АБС ХХК', 'анхны илгээлт — уншсан нэр');
+  assert.equal(inheritCompany([mk({ [F.bagts]: 'Багц 6' })], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'АБС ХХК', 'өөр багц — хамаагүй');
+  assert.equal(inheritCompany([mk({ [F.ajil]: 'Гүйцэтгэл · 2026.11.09 · Багц-5 · Шугам' })], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'АБС ХХК', 'өөр өдөр — хамаагүй');
+  assert.equal(inheritCompany([mk({ [F.ajil]: `${day} · Багц-5 · Зам` })], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'АБС ХХК', 'өөр хуудас — хамаагүй');
+  /* шошгогүй хуучин нэр — зөвхөн ижил илгээлтийн дугаартай үед */
+  assert.equal(inheritCompany([mk({ [F.ajil]: day })], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'ABC ХХК');
+  assert.equal(inheritCompany([mk({ [F.ajil]: day, [F.sheetOid]: 701 })], 'Багц-5', day, sheet, 700, 'АБС ХХК'), 'АБС ХХК');
+  /* олон тойрог — сүүлийнх */
+  assert.equal(inheritCompany([mk({}), mk({ objectid: 2, [F.ergelt]: 2, [F.company]: 'DEF ХХК' })], 'Багц-5', day, sheet, 700, ''), 'DEF ХХК');
+  const src = readFileSync(new URL('./hyanaltSubmit.ts', import.meta.url), 'utf8');
+  assert.match(src, /const company = inheritCompany\(rows, bagts, legacyAjil, sheet, sheetOid, company0\);/, 'submitForReview өвлөсөн нэрээр бүртгэнэ');
+  console.log('✅ inheritCompany — нэр өөрчлөгдсөн ч ажил хуваагдахгүй');
+}
+
 console.log('hyanaltSubmit.check.mjs — БҮГД ТЭНЦЛЭЭ');

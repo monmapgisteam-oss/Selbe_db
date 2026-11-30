@@ -19,6 +19,7 @@ import {
 } from '@/modules/sheet/bagts.pkg';
 import { applyUpdates, loadRows, msToDay, type SheetRow } from '@/modules/sheet/bagtsSheet';
 import { insertAdds, type NewRow } from '@/modules/sheet/sheetFrame';
+import { negjOf } from '@/modules/sheet/negj';
 import { hasCap, subscribeCaps } from '@/lib/caps';
 import { ajilScope, subscribeAjilAcl } from '@/lib/ajilAcl';
 import { huvaariViewScope } from '@/lib/huvaariView';
@@ -2202,7 +2203,8 @@ export function Huvaari({
       const p2 = toPlanRows(r2, sc2.bld.length, 'plan');
       const money2 = (k: number): number | null => {
         const r = r2[p2[k]?.i ?? -1];
-        const m = r?.money ?? (r?.vol != null && r?.unit != null ? r.vol * r.unit : null);
+        /* 2026-11-30 (аудит): муруйн жинтэй ижил дараалал — обьём × нэгж үнэ, эс бөгөөс `мөнгөн_дүн` (`useGroupPlan.moneyOf`) */
+        const m = r?.vol != null && r?.unit != null ? r.vol * r.unit : (r?.money ?? null);
         return m != null && Number.isFinite(m) ? m : null;
       };
       /* 2026-11-27: ижил нэртэй блок бүрд эх блокийн төлөвлөлтийг тусад нь (`copyUnitItems`) — урьд нь бүх блокийн мужийг
@@ -2505,7 +2507,11 @@ export function Huvaari({
         setObOids(fresh2.oids);
         setObDups(fresh2.dups);
         setObState('ok'); obLoadedRef.current = true;
-      } catch { /* задаргаагүйгээр үргэлжилнэ */ }
+      } catch {
+        /* 2026-11-30 (аудит): бичилтийн дараах сарын задаргааны дахин уншилт унавал урьд нь ХУУЧИН обьём · хуучин
+           dkey→objectid зураглалыг 'ok' төлөвтэй үлдээдэг байв — дээрх бичилт унасан замтай ижил: 'fail' төлөв + сануулга */
+        setObState('fail'); obLoadedRef.current = false; reloadFail = true;
+      }
       setNote(remapped
         ? tr('{0} ажлын хуваарь хадгалагдлаа — хуудас хооронд нь шинэчлэгдсэн тул шинэ хувилбарт зөөв', num(upd.length))
         : obN
@@ -4111,7 +4117,7 @@ export function Huvaari({
       today, user?.username ?? '');
     if (!live.length && !self.length && !old.length) return;
     for (const x of [...live, ...self, ...old]) asked.add(kOf(x));
-    const meta = { bagts: pkg.key, bagtsNer: pkg.name, des, ajilNo: modalRow.no, ajilNer: modalRow.work, negj: '', niit: modalRow.vol };
+    const meta = { bagts: pkg.key, bagtsNer: pkg.name, des, ajilNo: modalRow.no, ajilNer: modalRow.work, negj: negjOf(modalRow.work) ?? '', niit: modalRow.vol };
     void (async () => {
       const notes: string[] = [];
       if (self.length) {
@@ -5909,7 +5915,7 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
               start, value: pend?.obyem ?? ent?.obyem ?? null, vol: modalRow.vol, canEdit: canEdit && !locked && !busy,
               save: async (v: number | null) => {
                 /* батлагдсан утгыг арилгах хүсэлт = 0 (долоо хоногийн нэмэгдэлгүй) — мөн батлалтаар */
-                await saveWeek({ bagts: pkg.key, bagtsNer: pkg.name, des, ajilNo: modalRow.no, ajilNer: modalRow.work, negj: '', niit: modalRow.vol }, blok, start, v == null && ent ? 0 : v);
+                await saveWeek({ bagts: pkg.key, bagtsNer: pkg.name, des, ajilNo: modalRow.no, ajilNer: modalRow.work, negj: negjOf(modalRow.work) ?? '', niit: modalRow.vol }, blok, start, v == null && ent ? 0 : v);
                 const [w, p] = await Promise.all([loadPkgWeek(pkg.key), loadPkgWeek(pkg.key, TURUL_WEEK_PEND)]);
                 setWkPlan(w); setWkPend(p);
                 setNote(tr('Ирэх 7 хоногийн обьём батлуулахаар хадгалагдлаа — батлагч баталтал төлөвлөгөөт хувьд нөлөөлөхгүй.'));

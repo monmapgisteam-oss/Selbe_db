@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { loadZov, byBagts, summarize, TOLOV, validateZov, oidKey, oidField, F, URL as ZURL_KEY, mergePermits } from '@/lib/zovshoorol.ts';
+import { loadZov, byBagts, summarize, TOLOV, validateZov, oidKey, oidField, F, URL as ZURL_KEY, mergePermits, diffZov, zovConflictFields, zovRemainingDelta } from '@/lib/zovshoorol.ts';
 import { arcgisPost } from '@/lib/query.ts';
 
 const zovMetaRaw = () => arcgisPost(ZURL_KEY, {});
@@ -52,6 +52,35 @@ console.log('✅ засварлаж буй мөр өөртэйгөө зөрчи�
   assert.deepEqual(m.slice(1).map((z) => z.tolov), [TOLOV.ok, TOLOV.wait, TOLOV.wait], '100% = зөвшөөрсөн, бусад хүлээгдэж буй');
   assert.equal(mergePermits(null, null), null);
   console.log('✅ mergePermits — бүртгэл давамгайлна, шат багц дотор');
+}
+
+/* 2026-11-30 (аудит): зэрэгцээ засварын хамгаалалт — серверийн шинэ утга БИДНИЙ бичих утгатай тэнцүү бол зөрчил БИШ */
+{
+  const row = { oid: 9, bagts: 'Багц-1', shat: 1, ner: 'Барилга барих зөвшөөрөл', selbe: '', tolov: TOLOV.wait, ognoo: null, dugaar: '', baiguullaga: '', hariutsagch: '', tailbar: '' };
+  const draft = { ...row, dugaar: 'A-17', tailbar: 'шинэ тайлбар' };
+  const delta = diffZov(row, draft);
+  assert.deepEqual(Object.keys(delta).sort(), [F.dugaar, F.tailbar].sort(), 'ялгаа = хоёр талбар');
+
+  /* өөрийн өмнөх бичилт (хариу алдагдсан) → дахин «Хадгалах» */
+  const mine = { ...row, dugaar: 'A-17', tailbar: 'шинэ тайлбар' };
+  assert.deepEqual(zovConflictFields(row, mine, delta), [], 'өөрийн хадгалсан засвар зөрчил биш');
+  assert.deepEqual(zovRemainingDelta(mine, delta), {}, 'бичих зүйл үлдээгүй — хоёр дахь бичилт хэрэггүй');
+
+  /* өөр хэрэглэгч ӨӨР утга бичсэн */
+  const other = { ...row, dugaar: 'B-99' };
+  assert.deepEqual(zovConflictFields(row, other, delta), [F.dugaar], 'өөр утга = зөрчил');
+
+  /* өөр хэрэглэгч ИЖИЛ утга бичсэн (нэг талбар) — зөрчилгүй, үлдсэн талбар л бичигдэнэ */
+  const same = { ...row, dugaar: 'A-17' };
+  assert.deepEqual(zovConflictFields(row, same, delta), [], 'ижил утга зөрчил биш');
+  assert.deepEqual(zovRemainingDelta(same, delta), { [F.tailbar]: 'шинэ тайлбар' }, 'зөвхөн үлдсэн талбар');
+
+  /* хөндөөгүй талбарын өөрчлөлт зөрчил биш; хоосон мөр ба null ижил */
+  assert.deepEqual(zovConflictFields(row, { ...row, hariutsagch: 'Бат' }, delta), [], 'хөндөөгүй талбар');
+  const clear = diffZov({ ...row, dugaar: 'X' }, { ...row, dugaar: '' });
+  assert.deepEqual(zovConflictFields({ ...row, dugaar: 'X' }, { ...row, dugaar: '' }, clear), [], 'цэвэрлэсэн утга (null ↔ хоосон) ижил');
+  assert.deepEqual(zovRemainingDelta({ ...row, dugaar: '' }, clear), {}, 'цэвэрлэлт аль хэдийн хийгдсэн');
+  console.log('✅ zovConflictFields — өөрийн дахин хадгалалт ба ижил утга зөрчил биш, өөр утга зөрчил');
 }
 
 if (process.env.SELBE_LIVE_SKIP) {

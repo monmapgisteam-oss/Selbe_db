@@ -36,10 +36,12 @@ export function useGroupPlan({
   setNote: Dispatch<SetStateAction<string>>;
   setObDraft: Dispatch<SetStateAction<Map<string, Map<string, number>>>>;
 }) {
-  /** Мөрийн мөнгөн дүн — `мөнгөн_дүн`, байхгүй бол обьём × нэгж үнэ; `null` = мэдэгдэхгүй (бүлгээр төлөвлөх) */
+  /** Мөрийн мөнгөн дүн — обьём × нэгж үнэ, байхгүй бол `мөнгөн_дүн`; `null` = мэдэгдэхгүй (бүлгээр төлөвлөх) */
   const moneyOf = useCallback((k: number): number | null => {
     const r = rowsAll[plan[k]?.i ?? -1];
-    const m = r?.money ?? (r?.vol != null && r?.unit != null ? r.vol * r.unit : null);
+    /* 2026-11-30 (аудит): төлөвлөгөөт муруйн жинтэй (`bagtsSheet` computeAll: обьём × нэгж үнэ, эс бөгөөс `мөнгөн_дүн`) ИЖИЛ
+       дараалал — урьд нь эсрэгээр (`мөнгөн_дүн` эхэлж) тул обьём өөрчлөгдсөн мөрд бүлгийн төлөвлөлт муруйтай зөрдөг байв */
+    const m = r?.vol != null && r?.unit != null ? r.vol * r.unit : (r?.money ?? null);
     return m != null && Number.isFinite(m) ? m : null;
   }, [rowsAll, plan]);
   /**

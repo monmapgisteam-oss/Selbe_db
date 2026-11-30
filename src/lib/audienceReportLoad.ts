@@ -127,7 +127,7 @@ export async function loadAudienceInputs(period: ExecPeriod, user: string, now: 
     x,
     d: deltas,
     ...ph,
-    ipc: hoRows ? { ...ipcStatusTotals(hoRows, x.fin.given), advance: hoTotals(hoRows).advance, perfPaid: hoTotals(hoRows).work } : null,
+    ipc: hoRows ? { ...ipcStatusTotals(hoRows, x.fin.givenIpc !== undefined ? x.fin.givenIpc : x.fin.given), advance: hoTotals(hoRows).advance, perfPaid: hoTotals(hoRows).work } : null,
     lag: x.prog.pkgAvg ? lagInputs(x.prog.packs) : [],
     saad: ov ? ov.filter((o) => !o.failed).map((o) => ({ key: o.key, name: o.name, n: o.oids.length })) : null,
     ...(saadFailed.length ? { saadFailed } : {}),

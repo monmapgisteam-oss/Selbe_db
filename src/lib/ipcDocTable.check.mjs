@@ -14,11 +14,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   approveDoc, contextOf, cumulative, defaultAdvance, defaultDeductions, deleteDoc, deleteRaced, deductionsOf, docCodeOf, docWhy, dupPayDeletes, editDoc,
-  explainDeductions, fillBalance, isPayRow, newAdvanceDoc, newWorkDoc, nextDay, nextDocNo, paidAmountOf, payableOf, payWithheld, pendingFin, prevEndOf, recOfDoc,
+  docFills, explainDeductions, fillBalance, isPayRow, laterFixed, unlockedDocs, newAdvanceDoc, newWorkDoc, nextDay, nextDocNo, paidAmountOf, payableOf, payWithheld, pendingFin, prevEndOf, recOfDoc,
   recordsOf, rollbackRelease, sameNo, signDoc, stillFree, t7Of, unpaidFills, unpaidPkgs,
 } from './ipcDocTable.ts';
 import { planPaidSync } from './hoSync/compute.ts';
-import { groupHo, sumPaid } from './ipc.ts';
+import { groupHo, sameContractRows, sumPaid } from './ipc.ts';
 import { payRows } from './ipcTable.ts';
 import { contractCancelWhy, overContract } from './ipcFlow.ts';
 
@@ -527,6 +527,64 @@ assert.equal(contractCancelWhy([head].map((x) => ({ ...x, dun: null })), []), nu
   assert.equal(cumulative(recs, 1000)[1].finCum, 150, 'хуримтлалд 100 + 50');
   assert.equal(recordsOf([paid10], [{ ...d11, bagts: 'Багц 10' }]).length, 1, 'ижил багцын баримт төлбөрийг нууна');
   assert.equal(recordsOf([paid10], [{ ...d11, bagts: null }]).length, 1, 'багцгүй баримт бүх багцын төлбөрийг нууна');
+}
+
+/* ── 28. 2026-11-30 (аудит): холимог кодонд төлбөрийн мөр БАРИЛГЫН гэрээний талбарыг авна (зургийн мөр бага objectid-тай ч) ── */
+{
+  const design = { objectid: 1, murun_id: 'ХО-0075', geree_kod: 'Багц-2', bagts: 'Багц 2', ajliin_turul: 'ТЭЗҮ,Судалгаа', guitsetgegch: 'Зураг ХХК', geree_dugaar: 'З/1', gereet_tosov_niit: 500 };
+  const build = { objectid: 2, murun_id: 'ХО-0010', geree_kod: 'Багц-2', bagts: 'Багц 2', ajliin_turul: 'Барилга угсралт', guitsetgegch: 'Барилга ХХК', geree_dugaar: 'Б/7', gereet_tosov_niit: 100000 };
+  const fill = { objectid: 3, murun_id: 'AUTO|БАГЦ2|2026-11-01', geree_kod: 'Багц-2', bagts: 'Багц 2', tulult_turul: 'Гүйцэтгэл', guilgee_ognoo: '2026-11-01', guits_une: 1000, dun: null, ipc_dugaar: 1, ipc_tuluv: 'IPC үүссэн' };
+  const doc = { objectid: 40, turul: 'Гүйцэтгэл', ipc_dugaar: 1, geree_kod: 'Багц-2', geree_dugaar: 'Б/7', bagts: 'Багц 2', niit_dun: 1000, duusah_ognoo: '2026-11-01', tuluv: 'Гарын үсэг зурсан', barimt_id: 'x' };
+  const e = approveDoc(recOfDoc(doc), [design, build, fill], '2026-11-30');
+  assert.equal(e.pay.ajliin_turul, 'Барилга угсралт', 'ажлын төрөл барилгынх (урьд нь «ТЭЗҮ,Судалгаа»)');
+  assert.equal(e.pay.guitsetgegch, 'Барилга ХХК');
+  assert.equal(e.pay.geree_dugaar, 'Б/7');
+  assert.equal(e.pay.gereet_tosov_niit, 100000);
+  /* баримтад гэрээний дугаар алга ч барилгын мөр түрүүлнэ */
+  const e2 = approveDoc(recOfDoc({ ...doc, geree_dugaar: null }), [design, build, fill], '2026-11-30');
+  assert.equal(e2.pay.guitsetgegch, 'Барилга ХХК');
+  /* зөвхөн зургийн мөртэй код — хэвээр тэр мөрөөс */
+  const e3 = approveDoc(recOfDoc({ ...doc, geree_dugaar: null }), [design, fill], '2026-11-30');
+  assert.equal(e3.pay.guitsetgegch, 'Зураг ХХК');
+  /* 2026-11-30 (засвар): хуучин `headOf`-оор зургийн төрөл авсан `PAY|…` мөр барилгын картад үлдэнэ — дахин батлахад (сүлжээ
+     тасарсны дараах оролдлого) картын мөрүүдээс (`groupHo` · `sameContractRows`) бичигдсэн төлбөрөө олж, хоёр дахийг бичихгүй */
+  const advDoc = { objectid: 41, turul: 'Урьдчилгаа', ipc_dugaar: 2, geree_kod: 'Багц-2', geree_dugaar: 'Б/7', bagts: 'Багц 2', niit_dun: 5000, duusah_ognoo: '2026-11-02', tuluv: 'Гарын үсэг зурсан', barimt_id: 'y' };
+  const oldPay = { objectid: 4, murun_id: 'PAY|Багц-2|2', geree_kod: 'Багц-2', bagts: 'Багц 2', ajliin_turul: 'ТЭЗҮ,Судалгаа', tulult_turul: 'Урьдчилгаа', guilgee_ognoo: '2026-11-02', ipc_dugaar: 2, dun: 5000, ipc_tuluv: 'Олгосон' };
+  const all = [design, build, fill, oldPay];
+  const card = groupHo(all).find((c) => c.code === 'Багц-2');
+  assert.deepEqual(card.pays.map((r) => r.objectid), [2, 3, 4], 'төлбөрийн мөр барилгын картад (урьд нь зургийн гэрээнд)');
+  assert.equal(card.paidTotal, 5000, 'барилгын гэрээний олгосон дүнд орно');
+  for (const pays of [card.pays, sameContractRows(all, card.pays)]) {
+    const again = approveDoc(recOfDoc(advDoc), pays, '2026-11-30');
+    assert.equal(again.pay, null, 'байгаа төлбөрийн мөрийг харна (has) — хоёр дахь урьдчилгаа бичихгүй');
+  }
+  assert.notEqual(approveDoc(recOfDoc(advDoc), [build, fill], '2026-11-30').pay, null, 'төлбөрийн мөр харагдахгүй бол хоёр дахь мөр бичигдэх байсан');
+}
+
+/* ── 29. 2026-11-30 (аудит): баримтад орсон бөглөлтийн нийлбэр · дараагийн тогтсон IPC · бөглөлтгүй баримт ── */
+{
+  const a = (oid, day, une, no, st) => ({ objectid: oid, murun_id: `AUTO|БАГЦ2|${day}`, geree_kod: 'Г', bagts: 'Багц 2', tulult_turul: 'Гүйцэтгэл', guilgee_ognoo: day, guits_une: une, dun: null, ipc_dugaar: no, ipc_tuluv: st });
+  const rows = [a(1, '2026-10-01', 400, 1, 'IPC үүссэн'), a(2, '2026-10-02', 100, 1, 'IPC үүссэн'), a(3, '2026-10-20', 300, 2, 'Олгосон'), a(4, '2026-11-01', 70, null, 'Гүйцэтгэл')];
+  const d1 = { objectid: 10, turul: 'Гүйцэтгэл', ipc_dugaar: 1, geree_kod: 'Г', bagts: 'Багц 2', niit_dun: 500, duusah_ognoo: '2026-10-02', tuluv: 'IPC үүссэн' };
+  const d2 = { objectid: 11, turul: 'Гүйцэтгэл', ipc_dugaar: 2, geree_kod: 'Г', bagts: 'Багц 2', niit_dun: 300, duusah_ognoo: '2026-10-20', tuluv: 'Олгосон', guilgee_ognoo: '2026-10-25' };
+  const recs = recordsOf(rows, [d1, d2]);
+  const r1 = recs.find((x) => x.no === 1);
+  const r2b = recs.find((x) => x.no === 2);
+  assert.deepEqual(docFills(rows, r1), { n: 2, total: 500 }, 'IPC-1-д орсон бөглөлт 400 + 100');
+  assert.deepEqual(docFills(rows, { ...r1, pkg: 'Багц 9' }), { n: 0, total: 0 }, 'өөр багцын баримтад орохгүй');
+  assert.deepEqual(laterFixed(recs, r1), [2], 'IPC-1-ийн дараах IPC-2 олгогдсон — засвар түүний хуримтлалыг өөрчилнө');
+  assert.deepEqual(laterFixed(recs, r2b), [], 'сүүлийн баримтын дараа юу ч алга');
+  /* жишээ: IPC-1-ийг 900 болговол IPC-2-ын өмнөх 500 → 900 (хуримтлал хадгалагддаггүй) */
+  assert.equal(cumulative(recs, 1000)[1].finPrev, 500);
+  assert.equal(cumulative(recordsOf(rows, [{ ...d1, niit_dun: 900 }, d2]), 1000)[1].finPrev, 900);
+  assert.deepEqual(unlockedDocs(rows, recs), [], 'бүх баримт бөглөлттэй');
+  /* шинэ баримт 238-д бичигдсэн ч 185-д хараахан түгжээгүй (өөр хэрэглэгч үүсгэж байна) */
+  const d3 = { objectid: 12, turul: 'Гүйцэтгэл', ipc_dugaar: 3, geree_kod: 'Г', bagts: 'Багц 2', niit_dun: 70, duusah_ognoo: '2026-11-01', tuluv: 'IPC үүссэн' };
+  assert.deepEqual(unlockedDocs(rows, recordsOf(rows, [d1, d2, d3])).map((x) => x.no), [3]);
+  /* түгжигдсэний дараа — саадгүй; урьдчилгааны баримт бөглөлтгүй байх нь хэвийн */
+  const locked = rows.map((r) => (r.objectid === 4 ? { ...r, ipc_dugaar: 3, ipc_tuluv: 'IPC үүссэн' } : r));
+  const adv = { objectid: 13, turul: 'Урьдчилгаа', ipc_dugaar: 4, geree_kod: 'Г', bagts: 'Багц 2', niit_dun: 50, tuluv: 'IPC үүссэн' };
+  assert.deepEqual(unlockedDocs(locked, recordsOf(locked, [d1, d2, d3, adv])), []);
 }
 
 console.log('ipcDocTable: ok');

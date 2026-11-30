@@ -242,6 +242,46 @@ st.beforeAdd = () => {
   check(st.rows.filter((x) => x[F.ergelt] === 2).length === 1 && st.rows.some((x) => x.objectid === 50), '6: тойрог 2 ганцхан (түрүүлсэн) мөртэй');
 }
 
+/* ── 6b. «ok» ба «back» ЗЭРЭГ (2026-11-30, аудит F10): нөгөө хянагч манай `adds`-ын яг өмнө ХУУЧИН мөрийг гүйцэтгэгч рүү буцаасан
+   (бичихийн өмнөх шалгалтыг хоёулаа давсан) → өөрийн шинэ тойргийг устгана; буцаалт ганцаараа үлдэнэ ── */
+reset();
+st.beforeAdd = () => {
+  Object.assign(st.rows[0], {
+    [F.engineer]: 'Инженер Б', [F.engineerDecision]: DECISION.return, [F.engineerReason]: 'дахин хэмжинэ',
+    [F.engineerReturned]: T0 + 9_000_000, [F.status]: STATUS.engineerReturned,
+  });
+  st.beforeAdd = null;
+};
+{
+  const r = await ok('Инженер В');
+  check(r.ok === false && /Инженер Б/.test(r.error ?? ''), `6b: зэрэг буцаалт — татгалзаж, буцаасан хянагчийг нэрлэнэ (${r.error ?? ''})`);
+  check(st.deletes.length === 1 && st.deletes[0] === 100, `6b: өөрийн шинэ тойргийн мөрийг устгана (${JSON.stringify(st.deletes)})`);
+  check(st.rows.length === 1 && st.rows[0][F.status] === STATUS.engineerReturned, '6b: гүйцэтгэгчид очсон буцаалт л үлдэнэ');
+}
+
+/* ── 6c. «back» — бичихийн өмнөх шалгалтын ДАРАА нөгөө хянагч «ok» хийж шинэ тойрог нээсэн: буцаалт суусан ч анхааруулна ── */
+reset();
+{
+  let armed = false;
+  st.onQuery = (q) => {
+    /* 2 дахь уншилт = `movedSince`; түүний ДАРАА (бичилтийн өмнө) шинэ тойрог сууна */
+    if (q === 2) armed = true;
+    else if (armed) {
+      armed = false;
+      st.rows.push({ ...returnedRow(), objectid: 60, [F.id]: 'G-000002', [F.ergelt]: 2, [F.engineer]: 'Инженер Б',
+        [F.managerDecision]: '', [F.managerReason]: '', [F.managerReturned]: null, [F.status]: STATUS.managerReview });
+    }
+  };
+  const r = await back('Инженер В', 'хэмжилт дутуу');
+  check(r.ok === true, `6c: буцаалт суусан (алдаа: ${r.error ?? ''})`);
+  check(/Инженер Б/.test(r.warn ?? '') && /\b60\b/.test(r.warn ?? ''), `6c: зэрэг «ok»-ийг нэрлэсэн анхааруулга (${r.warn ?? ''})`);
+}
+reset();
+{
+  const r = await back('Инженер В', 'хэмжилт дутуу');
+  check(r.ok === true && !r.warn, `6c: хэвийн буцаалтад анхааруулга алга (${r.warn ?? ''})`);
+}
+
 /* ── 7. «ok» — ихэр олдсон ч ӨӨРИЙН мөрийг устгаж ЧАДААГҮЙ: чимээгүй биш — `ok:true` + ихэр OID-ийг нэрлэсэн `warn` (2026-10-12) ── */
 reset();
 st.failDelete = true;

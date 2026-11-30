@@ -36,8 +36,6 @@ import { _setRoleReader, stageOfUser } from './guitsetgelAcl';
 /** Нэг хэрэглэгчийн эрх — харагдацууд ('all' = бүгд) ба ТЭЗҮ-БОНУ баримт */
 export type Access = { views: ViewKey[] | 'all'; docs: boolean };
 
-const GRANT_ALL = false;
-
 /**
  * ЭРХ УДИРДЛАГЫН ХАРАГДАЦ (2026-11-20) — админ (super) хадгалсан харагдацаас үл хамааран авна. Админ самбар нь харагдац биш
  * (толгойн товч) тул порталд орох ганц хуудас хэрэгтэй: «Системийн баримт» — хэн юу засах эрхтэйг тайлбарласан лавлах.
@@ -236,10 +234,25 @@ export function dirtyKeys(): string[] {
  * ЭНЭ СЕШНД ҮҮСЭЭГҮЙ dirty мөрүүд (2026-09-25) — «Дахин синк» бичихээс өмнө
  * ИЛ баталгаажуулахад. `by` нь localStorage-оос — баталгаагүй лавлагаа.
  */
-export function foreignDirty(): { key: string; by: string; role: Role | null }[] {
+export function foreignDirty(): {
+  key: string; by: string; role: Role | null;
+  /** 2026-11-30 (аудит): ЮУГ бичих гэж буйг баталгаажуулах асуултад харуулна — `removed` = мөрийг хасах / устгах */
+  removed: boolean; views: ViewKey[] | 'all'; docs: boolean;
+}[] {
   return Object.entries(loadDirty())
     .filter(([k, v]) => mine.get(k) !== ser(v.e))
-    .map(([key, v]) => ({ key, by: v.by, role: v.e && !v.e.removed ? v.e.role ?? null : null }));
+    .map(([key, v]) => {
+      /* 2026-11-30 (хяналт): `e` нь хөтчийн хадгалалтаас ТҮҮХИЙГЭЭР ирдэг (`loadDirty` цэвэрлэдэггүй) — тарьсан / гэмтсэн мөр
+         (`views` алга, `e` объект биш) асуултыг унагаж «Дахин илгээх» товчийг дуугүй болгодог байв. Харуулах утгыг энд цэвэрлэнэ;
+         үүргийг шүүхгүй (тарьсан `super` · танигдаагүй үүрэг асуултад ИЛ харагдах ёстой). */
+      const raw: unknown = v.e;
+      const obj = raw && typeof raw === 'object' ? (raw as Partial<Entry>) : null;
+      const live = raw != null && !obj?.removed;
+      return {
+        key, by: v.by, role: live && typeof obj?.role === 'string' ? obj.role : null,
+        removed: !live, views: live ? sanitizeViews(obj?.views as ViewKey[] | 'all') : [], docs: live && obj?.docs === true,
+      };
+    });
 }
 
 function notify(): void {
@@ -379,6 +392,8 @@ function mineDirty(): Record<string, Entry | null> {
  * @param onlyMine `true` — админ өмнөх сешний мөрийг бичихийг ЗӨВШӨӨРӨӨГҮЙ үед
  */
 export async function retryDirty(onlyMine = false): Promise<number> {
+  /* 2026-11-30 (аудит): өмнөх сешний мөрийг ч бичдэг ИЛ зам — зөвхөн админ (урьд нь зөвхөн самбарын товч нуугдсан байв) */
+  if (!onlyMine) requireSuper();
   const done = await retryDirtyOnce(onlyMine);
   if (Object.keys(done).length) {
     const s = { ...loadStore() };
@@ -659,13 +674,11 @@ function resolveAccessRaw(username?: string | null): Access | null {
 export function resolveBaseAccess(username?: string | null): Access | null {
   if (!username) return null;
   const ov = loadStore()[username.trim().toLowerCase()];
-  // Устгагдсан аккаунт — GRANT_ALL ч эрх өгөхгүй. Хатуу super халдашгүй.
+  // Устгагдсан аккаунт — эрх өгөхгүй. Хатуу super халдашгүй.
   if (ov?.removed || ov?.untrusted) return isHardSuper(username) ? baseline(username) : null;
   /* 2026-11-20: хүснэгтийн super-ийн хадгалсан мөр бусдынхтай адил уншигдана (урьд нь үргэлж суурь «бүгд»). Кодын super-т
      мөр бичигддэггүй (`setUser` no-op) тул үлдсэн хуучин мөр үл тооцогдоно — загвараас (`baseline`) */
   if (isCodeSuper(username)) return baseline(username);
-  // ТҮР: бүх нэвтэрсэн аккаунт бүх эрхтэй
-  if (GRANT_ALL) return { views: 'all', docs: true };
   if (ov && remoteLoaded) return { views: ov.views, docs: ov.docs };
   const base = baseline(username);
   if (!ov || !base) return base;

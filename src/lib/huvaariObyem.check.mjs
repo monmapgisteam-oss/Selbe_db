@@ -580,6 +580,27 @@ console.log('huvaariObyem.check: ok — scheduleByMoney · orderByDeps · remapM
     'батлагч бусдын мөрийн утгыг сольсон бол өөрөө батлахгүй');
   assert.equal(H.weekSelfApproved([{ by: 'a1' }], 'boss'), false, 'өөр хүний утга — батална');
   assert.equal(H.weekSelfApproved([{ by: '' }], ''), false, 'нэвтрэлтгүй — шалгахгүй');
+  /* 2026-11-30: оруулсан хүн МЭДЭГДЭХГҮЙ мөр батлалтыг хаахгүй (editor tracking талбар хүснэгтэд байхгүй байж болно — хаавал
+     тэр мөр хэзээ ч батлагдахгүй); өөрөө батлахгүй дүрэм зөвхөн оруулсан хүн мэдэгдэж буй мөрөнд */
+  assert.equal(H.weekSelfApproved([{ by: H.weekAuthorOf({}) }], 'boss'), false, 'оруулсан хүн тодорхойгүй — өөрийнх гэж үзэхгүй, батална');
+  assert.equal(H.weekSelfApproved([{ by: H.weekAuthorOf({ created_user: null, last_edited_user: '' }) }], 'boss'), false, 'талбар байгаа ч хоосон — батална');
+  assert.equal(H.weekSelfApproved([{ by: '' }, { by: 'boss' }], 'Boss'), true, 'тодорхойгүй мөртэй хамт өөрийн мөр байвал — батлахгүй');
+  assert.equal(H.weekSelfApproved([{ by: '' }, { by: 'a1' }], 'boss'), false, 'тодорхойгүй + бусдын мөр — батална');
+  assert.equal(H.weekAuthorUnknown, undefined, 'тодорхойгүй зохиогчоор хаадаг туслах байхгүй');
+  {
+    const S = (await import('node:fs')).readFileSync(new URL('./huvaariObyem.ts', import.meta.url), 'utf8');
+    const aw = S.slice(S.indexOf('export async function approveWeek('), S.indexOf('export function weekExpiredEdits('));
+    assert.equal((aw.match(/throw new Error/g) ?? []).length, 2, 'approveWeek: зөвхөн «өөрийн оруулга» ба «өөрчлөгдсөн/алга» гэсэн 2 татгалзал');
+    assert.ok(aw.indexOf('weekSelfApproved(pend') > 0 && aw.indexOf('weekSelfApproved(pend') < aw.indexOf('weekApproveEdits('), 'approveWeek: өөрийн оруулгыг бичихээс өмнө шалгана');
+    assert.ok(!/тодорхойгүй тул батлах боломжгүй/.test(S), 'шинэчлээд ч арилдаггүй «оруулсан хүн тодорхойгүй» татгалзал байхгүй');
+    /* батлагчийн цонх ба approveWeek ижил шийднэ: тодорхойгүй мөр → live («Батлах уу?») → батлагдана */
+    const t0 = Date.UTC(2026, 10, 30), w0 = H.weekStart(t0);
+    const sp0 = H.weekPendSplit([{ week: w0 }, { week: w0, by: '' }, { week: w0, by: 'boss' }], t0, 'boss');
+    assert.equal(sp0.live.length, 2, 'оруулсан хүн тодорхойгүй 2 мөр — асууна');
+    assert.equal(sp0.self.length, 1, 'өөрийн мөр — асуухгүй');
+    assert.ok(sp0.live.every((x) => !H.weekSelfApproved([{ by: x.by ?? '' }], 'boss')), 'асуусан мөр бүрийг approveWeek батална');
+    assert.ok(sp0.self.every((x) => H.weekSelfApproved([{ by: x.by ?? '' }], 'boss')), 'асуугаагүй мөрийг approveWeek татгалзана');
+  }
   console.log('huvaariObyem.check: долоо хоногийн обьём батлалтаар ✓');
 }
 

@@ -19,6 +19,12 @@ import { invalidate } from '@/lib/dataBus';
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /* Хадгалсан хувь 8 оронгоор тоймлогддог (`0.92820295`) — түүнээс бага зөрүүг бичихгүй */
 const off = (a: number | null, b: number | null): boolean => (a == null || b == null ? a !== b : Math.abs(a - b) > 1e-6);
+/**
+ * «Төлөвлөгөө_биелэлт» (K) = гүйцэтгэл / төлөвлөгөө — `computeAll`-ын K-тай ЯГ ижил дүрэм (төлөвлөгөө 0 бол 0).
+ * 2026-11-30 (аудит): хадгалсан гүйцэтгэлийг (J) засах бүрд K-г мөн засна — эс бөгөөс нэг мөрийн хоёр тоо зөрнө.
+ */
+export const ratioOf = (act: number | null, plan: number | null): number | null =>
+  (plan == null || act == null ? null : (plan === 0 ? 0 : act / plan));
 
 /** `fromDay` (YYYY-MM-DD)-ээс ХОЙШХИ жаазны өдрүүд, өсөх дарааллаар */
 async function frameDaysAfter(pkg: Pkg, sc: Schema, fromDay: string): Promise<string[]> {
@@ -84,7 +90,12 @@ export function rebaseBackdated(
       const base = p ? num(p[f]) : null;
       const delta = built - (num(l[f]) ?? 0);
       const want = base == null && Math.abs(delta) < 1e-9 ? null : Math.max(0, Math.round(((base ?? 0) + delta) * 1e8) / 1e8);
-      if (off(built, want)) { a[f] = want; n += 1; }
+      if (off(built, want)) {
+        a[f] = want;
+        n += 1;
+        /* 2026-11-30 (аудит): мөрийн гүйцэтгэл (J) өөрчлөгдвөл «төлөвлөгөө_биелэлт» (K) мөн — жаазны өөрийн төлөвлөгөөт хувиар */
+        if (f === sc.f.act && sc.f.ratio && sc.f.plan) a[sc.f.ratio] = ratioOf(want, num(a[sc.f.plan]));
+      }
     }
   });
   return n;
@@ -334,6 +345,11 @@ export async function refreshStoredProgress(pkg: Pkg, sc: Schema, fromDay: strin
         }
       }
       if (sc.f.act && c[i].J != null && off(num(r.raw?.[sc.f.act]), c[i].J)) u[sc.f.act] = c[i].J;
+      /* 2026-11-30 (аудит): «төлөвлөгөө_биелэлт» (K) — J-г засахад хоцордог байв; жаазанд ХАДГАЛСАН төлөвлөгөөт хувиар дахин бодно */
+      if (sc.f.ratio && sc.f.plan && c[i].J != null) {
+        const wantK = ratioOf(c[i].J, num(r.raw?.[sc.f.plan]));
+        if (wantK != null && off(num(r.raw?.[sc.f.ratio]), wantK)) u[sc.f.ratio] = wantK;
+      }
       if (sc.f.wE && c[i].E != null && off(num(r.raw?.[sc.f.wE]), c[i].E)) u[sc.f.wE] = c[i].E;
       if (Object.keys(u).length) updates.push({ [sc.f.oid]: r.oid, ...u });
     });

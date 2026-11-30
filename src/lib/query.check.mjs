@@ -240,6 +240,16 @@ const ORG = `${HJ}/A/FeatureServer/0`;
   const e = await arcgisPost(URL_, {}, { timeoutMs: 40 }).catch((x) => x);
   assert.ok(e instanceof ArcGISError, `ArcGISError биш: ${e}`);
   assert.match(e.message, /хугацаа хэтэрлээ/);
+  assert.doesNotMatch(e.message, /хадгалагдсан байж болзошгүй/, 'уншилтын timeout-д бичилтийн анхааруулга алга');
+  /* 2026-11-30 (аудит): БИЧИХ хүсэлтийн timeout — сервер хадгалсан байж болохыг хэлнэ, дахин оролдохгүй */
+  let wCalls = 0;
+  const readStub = globalThis.fetch;
+  globalThis.fetch = (u, init) => { wCalls += 1; return readStub(u, init); };
+  const w = await arcgisPost(`${URL_}/applyEdits`, { adds: '[]' }, { timeoutMs: 40 }).catch((x) => x);
+  assert.ok(w instanceof ArcGISError, `ArcGISError биш: ${w}`);
+  assert.match(w.message, /хугацаа хэтэрлээ.*хадгалагдсан байж болзошгүй/);
+  assert.equal(wCalls, 1, 'бичилтийг дахин илгээхгүй');
+  globalThis.fetch = readStub;
   /* Хэрэглэгчийн цуцлалт — ArcGISError БИШ, шууд дамжина (дахин оролдохгүй) */
   const ac = new AbortController();
   const p = arcgisPost(URL_, {}, { signal: ac.signal }).catch((x) => x);

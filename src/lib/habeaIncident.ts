@@ -25,11 +25,13 @@ export type Inc = {
  * «Осол / зөрчил» (`field_12`) — донат, газрын зургийн PIN, KPI ба тайлан нэг өнгөөр (2026-11-30, хэрэглэгч: «осол улаан,
  * зөрчил шар pin — энэ чартын төлөвөөр»). ArcGIS тэмдэг ба PDF CSS хувьсагч уншдаггүй тул hex.
  */
-export const INC_KIND_HUE = { osol: '#dc2626', zurchil: '#eab308', none: '#94a3b8' } as const;
+export const INC_KIND_HUE = { osol: '#dc2626', near: '#f97316', zurchil: '#eab308', none: '#94a3b8' } as const;
 export type IncKindClass = keyof typeof INC_KIND_HUE;
-/** Домэйн нэр эсвэл код (`osol` / `zurchil`) → ангилал */
+/** Домэйн нэр эсвэл код (`osol` / `zurchil`) → ангилал. 2026-11-30 (хэрэглэгч: «тусдаа»): «Осол дөхсөн» нь осол БИШ —
+ *  тусдаа ангилал (`near`), «Осол»-ын тоо, ослын давтамжид орохгүй. */
+const NEAR_RE = /(осол\s*д[өо]хс[өо]н|д[өо]хс[өо]н\s*осол|near\s*-?\s*miss|osol\s*d[oö]hs[oö]n)/i;
 export const incKindClass = (kind: string): IncKindClass =>
-  /^(осол|osol)/i.test(kind) ? 'osol' : /(зөрчил|zurchil|zorchil)/i.test(kind) ? 'zurchil' : 'none';
+  NEAR_RE.test(kind) ? 'near' : /^(осол|osol)/i.test(kind) ? 'osol' : /(зөрчил|zurchil|zorchil)/i.test(kind) ? 'zurchil' : 'none';
 
 const nn = (v: unknown): number => {
   const x = Number(v);

@@ -185,13 +185,38 @@ console.log("✅ diffZov: танигдаагүй төлөв · null/'' хэви�
     assert.equal(await saveZov({ ...draft, oid: 7, dugaar: 'Z-9' }, before), 7);
     const ups = JSON.parse(edits()[0].p.updates);
     assert.deepEqual(ups[0].attributes, { objectid: 7, [F.dugaar]: 'Z-9' });
-    assert.equal(calls.filter((c) => c.u.endsWith('/query')).length, 0, 'багц/шат өөрчлөгдөөгүй — давхардлын асуулга алга');
+    /* 2026-11-30 (аудит): бичихийн өмнө мөрийг ДАХИН уншина (зэрэгцээ засварын шалгалт) — давхардлын асуулга алга */
+    const qs = calls.filter((c) => c.u.endsWith('/query'));
+    assert.deepEqual(qs.map((c) => c.p.where), ['objectid = 7'], 'багц/шат өөрчлөгдөөгүй — зөвхөн мөрийн дахин уншилт');
+    assert.ok(calls.indexOf(qs[0]) < calls.indexOf(edits()[0]), 'дахин уншилт бичилтээс ӨМНӨ');
+
+    /* 2026-11-30 (аудит): ЗЭРЭГЦЭЭ ЗАСВАР — маягт нээгдсэнээс хойш өөр хэрэглэгч ижил талбарыг өөрчилсөн бол бичихгүй */
+    const srv = (o) => ({ objectid: 7, [F.bagts]: 'Багц 1', [F.shat]: 3, [F.ner]: 'Шинэ', [F.tolov]: T.wait, ...o });
+    calls.length = 0;
+    queryQueue.push([srv({ [F.tolov]: T.ok, [F.ognoo]: Date.UTC(2026, 10, 25) })]);
+    await assert.rejects(
+      () => saveZov({ ...draft, oid: 7, tolov: T.no, ognoo: Date.UTC(2026, 10, 26) }, before),
+      (e) => e.name === 'ZovConflictError' && e.fields.includes(F.tolov) && e.fields.includes(F.ognoo),
+    );
+    assert.equal(edits().length, 0, 'зөрчилтэй засвар бичигдэхгүй — нөгөө хүний шийдвэр хэвээр');
+    /* нөгөө хүн ӨӨР талбар өөрчилсөн → зөрчил биш, зөвхөн манай талбар бичигдэнэ */
+    calls.length = 0;
+    queryQueue.push([srv({ [F.tailbar]: 'өөр хүний тайлбар' })]);
+    assert.equal(await saveZov({ ...draft, oid: 7, dugaar: 'Z-9' }, before), 7);
+    assert.deepEqual(JSON.parse(edits()[0].p.updates)[0].attributes, { objectid: 7, [F.dugaar]: 'Z-9' });
+    /* бичсэний ДАРАА багц+дараалал давхардсан (хоёр хүн зэрэг нэг байр руу зөөсөн) → хадгалагдсан, мэдээлнэ */
+    calls.length = 0;
+    queryQueue.push([srv({})], [], [{ objectid: 9, [F.ner]: 'Зэрэг зөөсөн' }]);
+    await assert.rejects(() => saveZov({ ...draft, oid: 7, shat: 4 }, before),
+      (e) => e.name === 'ZovClashError' && e.kept === true && e.oid === 7 && /Зэрэг зөөсөн/.test(e.message));
+    assert.equal(edits().length, 1, 'засвар бичигдсэн, буцаагаагүй');
 
     /* 2026-10-09: засвараар шатыг солиход давхардлыг ӨӨРИЙГӨӨ хасаж асууна */
     calls.length = 0;
+    queryQueue.push([srv({})]);
     dupRows = [{ objectid: 9, [F.ner]: 'Бусад' }];
     await assert.rejects(() => saveZov({ ...draft, oid: 7, shat: 4 }, before), /Бусад/);
-    assert.match(calls.find((c) => c.u.endsWith('/query')).p.where, /objectid <> 7/);
+    assert.match(calls.filter((c) => c.u.endsWith('/query'))[1].p.where, /objectid <> 7/);
     assert.equal(edits().length, 0);
     dupRows = [];
 

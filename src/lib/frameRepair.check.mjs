@@ -28,7 +28,7 @@ assert.match(src, /buildFrame\(ov\.rows, sc, nBld, frameAsOf,/, 'buildFrame-д f
 assert.match(src, /planPctFromMonths\(m, frameAsOf,/, 'төлөвлөгөөт хувь frameAsOf-оор');
 assert.match(src, /rebaseBackdated\(frame, loaded\.rows, bdSame\?\.rows \?\? prevRows, sc\);/, 'D-д жааз байвал хувь түүн дээр');
 const rep = readFileSync(new URL('./frameRepair.ts', import.meta.url), 'utf8');
-assert.ok(!/sc\.obyem\b[^\n]*u\[/.test(rep) && !rep.includes('sc.f.plan'), 'обьём, төлөвлөгөөт хувийг хөндөхгүй');
+assert.ok(!/sc\.obyem\b[^\n]*u\[/.test(rep) && !/\[sc\.f\.plan\]\s*=[^=]/.test(rep), 'обьём, төлөвлөгөөт хувийг хөндөхгүй'); /* 2026-11-30: уншихыг (K = J / I) зөвшөөрнө, БИЧИХИЙГ үгүй */
 /* ХҮРЭЭ (2026-11-11, амьд туршилт): зөвхөн тэр өдөр обьём бичигдсэн мөр × блок ба тэдгээрийн өвөг бүлэг — жаазыг бүхэлд нь биш */
 {
   const { touchedCodes, scopeIdx } = await import('./frameRepair.ts');
@@ -85,6 +85,23 @@ console.log('frameRepair.check: OK');
   assert.equal(frame[2].b2, null, 'хоосон нүд хоосон хэвээр');
   assert.equal(frame[3].b1, null, 'P-д байгаагүй, хөндөгдөөгүй мөр — хоосон');
   assert.ok(n > 0, 'өөрчилсөн нүдний тоо');
+  /* 2026-11-30 (аудит): J өөрчлөгдвөл «төлөвлөгөө_биелэлт» (K = J / I) мөн засагдана; төлөвлөгөө 0 бол 0 */
+  {
+    const { ratioOf } = await import('./frameRepair.ts');
+    const sc2 = { act: ['b1'], f: { des: 'des', act: 'J', wE: 'E', plan: 'I', ratio: 'K' } };
+    const ld = [{ des: 1, raw: { des: 1, b1: 0.6, J: 0.6, E: 0.3, I: 0.5, K: 1.2 } }, { des: 2, raw: { des: 2, b1: 0.3, J: 0.3, E: 0.1, I: 0, K: 0 } }];
+    const pv = [{ des: 1, raw: { b1: 0.4, J: 0.4, E: 0.2 } }, { des: 2, raw: { b1: 0.1, J: 0.1, E: 0.05 } }];
+    const fr = [{ des: 1, b1: 0.62, J: 0.62, E: 0.31, I: 0.5, K: 1.24 }, { des: 2, b1: 0.35, J: 0.35, E: 0.1, I: 0, K: 0 }];
+    rebaseBackdated(fr, ld, pv, sc2);
+    near(fr[0].J, 0.42, 'J = P + нэмэлт');
+    near(fr[0].K, 0.84, 'K = J / I (хуучин 1.24 үлдэхгүй)');
+    near(fr[1].J, 0.15, 'J (төлөвлөгөө 0-тэй мөр)');
+    assert.equal(fr[1].K, 0, 'төлөвлөгөө 0 → K = 0');
+    assert.equal(ratioOf(0.3, null), null);
+    assert.equal(ratioOf(null, 0.5), null);
+    const rs = readFileSync(new URL('./frameRepair.ts', import.meta.url), 'utf8');
+    assert.match(rs, /export async function refreshStoredProgress[\s\S]*u\[sc\.f\.ratio\] = wantK/, 'хожуу жаазны K-г мөн засна');
+  }
   /* Мөрийн тоо зөрвөл юу ч хөндөхгүй */
   const f2 = [{ des: 1, b1: 0.7 }];
   assert.equal(rebaseBackdated(f2, loaded, prev, sc), 0);

@@ -1,10 +1,15 @@
 /**
  * ӨӨРЧЛӨЛТИЙН ТҮҮХ (2026-11-20, хэрэглэгч: бодит ашиглалтад «хэн, хэзээ, юуг юу болгосон» харагдах ёстой).
  *
- * Системийн бүх бичилт (`tableWrite.applyAll`) амжилттай болсны дараа энд нэг мөр бүртгэгдэнэ: огноо, хэрэглэгч, хүснэгт,
+ * ХАМРАХ ХҮРЭЭ (2026-11-30, аудит — урьд «бүх бичилт» гэж бичсэн нь буруу байв): ЗӨВХӨН `tableWrite.applyAll`-аар явсан бичилт
+ * ба эрхийн хүснэгтийн бичилт (`permsRemote` — эрх олгох · хасах). Шууд `applyEdits` дууддаг урсгалууд (гүйцэтгэл · хуваарь ·
+ * ажил · тоо хэмжээний баталгаа, бөглөх хуудас, ХАБЭА г.м.) ЭНД БҮРТГЭГДЭХГҮЙ — тэд өөрийн төлөвийн мөртэй. Хуучин утга
+ * хадгалагдахгүй (зөвхөн шинэ утга); устгалд багана · утга алга.
+ *
+ * Бичилт амжилттай болсны дараа энд нэг мөр бүртгэгдэнэ: огноо, хэрэглэгч, хүснэгт,
  * мөр (objectid), үйлдэл (нэмсэн · зассан · устгасан), багана, тэр баганын утга (багана бүр нэг мөр). Хүснэгт: `Guitsetgel_talbe/235` «audit» (notebook-оор
- * үүсгэнэ). Бүртгэл унах нь ҮНДСЭН бичилтийг хэзээ ч зогсоохгүй — алдааг консолд л бичнэ. Хүснэгт байхгүй үед дахин
- * оролдохгүй (сешнд нэг удаа).
+ * үүсгэнэ). Бүртгэл унах нь ҮНДСЭН бичилтийг хэзээ ч зогсоохгүй — алдааг консолд л бичнэ. Хүснэгт БАЙХГҮЙ үед л дахин
+ * оролдохгүй (сешнд нэг удаа, `tableMissing`); бусад алдаа (нэг удаагийн 400 г.м.) дараагийн бичилтийн бүртгэлийг зогсоохгүй.
  */
 import { SYS_AUDIT } from '@/lib/services/env';
 import { arcgisPost } from './authToken';
@@ -46,16 +51,37 @@ export function auditRows(entries: readonly AuditEntry[], user: string | null, a
   return out;
 }
 
+/**
+ * ХҮСНЭГТ АЛГА гэсэн алдаа юу (цэвэр). 2026-11-30 (аудит): урьд нь мессежид «400» байхад л (`describeArcgisError` кодыг
+ * төгсгөлд нь нэмдэг — «… [Guitsetgel_talbe/FeatureServer/235/applyEdits 400]») бүртгэл сешний турш унтардаг байв. Одоо зөвхөн
+ * хүснэгт / хаяг олдоогүйг илтгэх бичвэр, эсвэл 404 код.
+ */
+export function tableMissing(message: string): boolean {
+  const m = message.trim();
+  return /not found|does not exist|Invalid URL/i.test(m) || /^HTTP 404$/.test(m) || / 404\]$/.test(m);
+}
+
+/** `applyEdits`-ийн хариунд БИЧИГДЭЭГҮЙ мөрийн тоо (цэвэр) — хариу ирээгүй мөр ч бичигдээгүйд тооцогдоно */
+export function auditRejected(res: unknown, sent: number): number {
+  const list = (res as { addResults?: unknown } | null)?.addResults;
+  const ok = Array.isArray(list) ? list.filter((r) => (r as { success?: unknown } | null)?.success !== false).length : 0;
+  return Math.max(0, sent - ok);
+}
+
 /** Бичилтийг бүртгэнэ — алдаа гаргахгүй, үндсэн урсгалыг хүлээлгэхгүй */
 export function logAudit(entries: readonly AuditEntry[]): void {
   if (broken || !entries.length || !SYS_AUDIT || typeof window === 'undefined') return;
   const rows = auditRows(entries, currentUser(), Date.now());
   void (async () => {
     for (let i = 0; i < rows.length; i += 500) {
-      await arcgisPost(`${SYS_AUDIT}/applyEdits`, { adds: JSON.stringify(rows.slice(i, i + 500)) });
+      const part = rows.slice(i, i + 500);
+      const res = await arcgisPost(`${SYS_AUDIT}/applyEdits`, { adds: JSON.stringify(part) });
+      /* 2026-11-30 (аудит): мөр бүрийн хариуг шалгана — урьд нь `success:false` чимээгүй алга болдог байв */
+      const bad = auditRejected(res, part.length);
+      if (bad) console.warn(`[selbe] өөрчлөлтийн түүх: ${bad}/${part.length} мөр бичигдсэнгүй`, res);
     }
   })().catch((e) => {
-    broken = /not found|does not exist|400|404|Invalid URL/i.test(String((e as Error)?.message ?? e));
+    broken = tableMissing(String((e as Error)?.message ?? e));
     console.warn('[selbe] өөрчлөлтийн түүх бичигдсэнгүй', e);
   });
 }

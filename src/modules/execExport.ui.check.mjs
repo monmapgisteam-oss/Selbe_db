@@ -66,7 +66,7 @@ const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
 } }).outputText;
 const context = {
-  exports: {}, console, AbortController, Date,
+  exports: {}, console, AbortController, Date, setInterval: () => 0, clearInterval: noop,
   window: { addEventListener: noop, removeEventListener: noop },
   require: (id) => mocks[id] ?? (id.endsWith('.css') ? { default: {} } : {}),
 };

@@ -152,13 +152,21 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
     let r: Awaited<ReturnType<typeof loadRows>>;
     /** Сарын обьёмын задаргаа — мөрийн уншилттай ЗЭРЭГ (доорх 2026-10-04) */
     let obP: Promise<Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null> = Promise.resolve(null);
+    let obFailed = false;
     try {
       /* 2026-11-20 (аудит): блокгүй багц (суурийн холболт, зам сүвлэх, Багц-11 …) — СИНТЕТИК нэг блокоор (`projectPlanInputs`-тэй
          ижил); урьд нь блок 0 тул дуугүй алгасагдаж багцын муруй (`byBagts`) гардаггүй байв */
       sc = await retry(() => loadSchema(pkg, pkg.floors != null ? {} : { synthetic: true }));
       if (!sc.bld.length) return;
       const s = sc;
-      obP = emptyP.then((empty) => (empty ? null : loadPkgPlan(pkg.key).then((x) => x.plan))).catch(() => null);
+      /* 2026-11-30 (аудит): сарын задаргаа уншигдаагүй бол урьд нь ЧИМЭЭГҮЙ огнооны шугаман муруй руу унаж, тэр нь эцсийн
+         утга мэт 5 минут кэшлэгддэг байв — нэг дахин оролдоод, болохгүй бол хуудас уншигдаагүйтэй адил `failed`
+         (`projectPlanInputs`-тэй ижил дүрэм). */
+      obP = emptyP.then((empty) => (empty ? null : retry(() => loadPkgPlan(pkg.key)).then((x) => x.plan))).catch((e: unknown) => {
+        obFailed = true;
+        console.warn(`[selbe] төлөвлөгөөт муруй: ${pkg.key} сарын задаргаа уншигдсангүй — багц/төслийн муруй гаргахгүй`, e);
+        return null;
+      });
       r = await retry(() => loadRows(pkg, s, undefined, planFields(s), { persist: true }));
     } catch (e) {
       failed.push({ key: pkg.key, group: bagtsKey(pkg.group) });
@@ -187,6 +195,10 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
      * САРЫН ОБЬЁМЫН ЗАДАРГАА — байвал төлөвлөгөөт хувь ТҮҮГЭЭР (S-муруй).
      */
     const obPlan = await obP;
+    if (obFailed) {
+      failed.push({ key: pkg.key, group: bagtsKey(pkg.group) });
+      return;
+    }
     const planPct = obPlan && obPlan.size
       ? (row: { des: number | null; start: (number | null)[]; end: (number | null)[] }, b: number, asOf: number): number | null => {
         if (row.des == null) return null;

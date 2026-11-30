@@ -16,7 +16,7 @@ import { invalidate } from '@/lib/dataBus';
 import { applyAll } from '@/lib/tableWrite';
 import { queryFeatures } from '@/lib/query';
 import { CASHFLOW_NEW, HO_IPC, IPC_DOC, num } from '@/lib/services';
-import { contractCancelled } from '@/lib/ipc';
+import { contractCancelled, sameContractRows } from '@/lib/ipc';
 import { entDeletePdf, entSearch, entUploadPdf } from '@/lib/entDocs';
 import { runHoSyncAfter } from '@/lib/hoSync/sync';
 import { cfMatches, hoPkgParts, phasesOf } from '@/lib/hoSync/compute';
@@ -30,8 +30,8 @@ import {
 } from '@/lib/ipcFlow';
 import {
   DEDUCTIONS, approveDoc, contextOf, cumulative, defaultDeductions, deleteDoc, docCodeOf, docWhy, dupPayDeletes, editDoc, explainDeductions,
-  deleteRaced, fillBalance, money2, newAdvanceDoc, newWorkDoc, nextDay, nextDocNo, paidAmountOf, payableOf, pctOf, pendingFin, pkgOf, prevEndOf, recOfDoc, recordsOf, rollbackRelease, sameNo,
-  signDoc, stillFree, unpaidFills, unpaidPkgs, type DocWhy, type IpcRec,
+  deleteRaced, docFills, fillBalance, laterFixed, money2, newAdvanceDoc, newWorkDoc, nextDay, nextDocNo, paidAmountOf, payableOf, pctOf, pendingFin, pkgOf, prevEndOf, recOfDoc, recordsOf, rollbackRelease, sameNo,
+  signDoc, stillFree, unlockedDocs, unpaidFills, unpaidPkgs, type DocWhy, type IpcRec,
 } from '@/lib/ipcDocTable';
 import s from './ipcTable.module.css';
 
@@ -43,13 +43,15 @@ const SG = IPC_DOC.signers;
 const money = (v: number | null | undefined): string => (v == null ? '—' : v === 0 ? `${(0).toFixed(MNT_DEC)} ₮` : `${mnt(v)}`);
 /* 2026-11-04: Улаанбаатарын хуанлийн өдөр (`dayKey`) — бөглөх хуудасны өдөртэй (`ajilApply.todayLocalMs`) нэг дүрэм; UTC биш */
 const today = (): string => dayKey(Date.now());
-/** Гэрээний мөрүүдийг сервероос ШИНЭЭР уншина — бичихийн өмнө, өөр хэрэглэгчийн өөрчлөлтийг харахын тулд */
+/** Гэрээний мөрүүдийг сервероос ШИНЭЭР уншина — бичихийн өмнө, өөр хэрэглэгчийн өөрчлөлтийг харахын тулд.
+    2026-11-30 (засвар): кодын бүх мөр биш, КАРТЫН гэрээний мөрүүд л (`sameContractRows` — `groupHo`-той нэг хуваалт):
+    холимог кодын зургийн гэрээний мөр барилгын гэрээний шалгалт · дугаар · цуцлалтад орохгүй */
 const freshPays = async (code: string, pays: readonly Row[]): Promise<readonly Row[]> => (code
-  ? queryFeatures(HO_IPC.url, {
+  ? sameContractRows(await queryFeatures(HO_IPC.url, {
     where: `${HO_IPC.contractFields.code} = N'${code.replace(/'/g, "''")}'`,
     outFields: ['*'],
     orderBy: `${HO_IPC.oid} ASC`,
-  })
+  }), pays)
   : pays);
 /* IPC үүсгэх · гэрээ үүсгэх — IPC-ийн өөрийн эрх (`ipcCreate`), санхүүгийн засвараас тусдаа */
 const CREATE_CAP = { cap: 'ipcCreate' } as const;
@@ -415,6 +417,14 @@ export function IpcFlowPanel({
     const f2 = unpaidFills(fp, ctx.end, ctx.pkg);
     const recs2 = recordsOf(fp, fd);
     const no = nextDocNo(fp, fd);
+    /* 2026-11-30 (аудит): бөглөлтөө хараахан түгжээгүй баримт байвал (өөр хэрэглэгч яг одоо үүсгэж байна) үүсгэхгүй —
+       хоёулаа ижил бөглөлтийг чөлөөтэй гэж уншаад нэг бөглөлт хоёр IPC-ийн дүнд ордог байв */
+    const half = unlockedDocs(fp, recs2);
+    if (half.length) {
+      invalidate('HO_IPC', 'IPC_DOC');
+      setErr(tr('IPC-{0} баримтад бөглөлт түгжигдээгүй байна — өөр хэрэглэгч яг одоо үүсгэж байгаа эсвэл дутуу үүссэн. Түр хүлээгээд дахин оролдоно уу; хэвээр байвал тэр баримтыг устгана уу.', half.map((x) => x.no).join(', IPC-')));
+      return;
+    }
     if (f2.rows.length !== f.rows.length || Math.abs(f2.total - f.total) >= 0.005 || !f2.rows.length) { changed(); return; }
     const pkg = f2.rows[0].pkg;
     /* Дугаар өөрчлөгдсөн бол (өөр хэрэглэгч энэ хооронд үүсгэсэн) анхдагч код дагана */
@@ -462,7 +472,36 @@ export function IpcFlowPanel({
     }
   });
 
+  /** Дараагийн IPC аль хэдийн гарын үсэгтэй / олгогдсон — түүний хуримтлал өөрчлөгдөнө гэсэн анхааруулга (2026-11-30, аудит) */
+  const laterWarn = (rec: IpcRec): string[] => {
+    const later = laterFixed(recs, rec);
+    return later.length
+      ? [`⚠ ${tr('IPC-{0} аль хэдийн гарын үсэг зурагдсан эсвэл олгогдсон — түүний «Хүснэгт 7»-гийн өмнөх · хуримтлагдсан · үлдэгдэл дүн өөрчлөгдөж, гарын үсэгтэй сканаас зөрнө.', later.join(', IPC-'))}`]
+      : [];
+  };
+  /** Нийт дүн орсон бөглөлтийн нийлбэрээс өөр гэсэн анхааруулга — гүйцэтгэлийн IPC-д, бөглөлт нь олдсон үед */
+  const fillWarn = (rec: IpcRec, total: number | null): string[] => {
+    const mine = docFills(pays, rec);
+    return !rec.advance && mine.n > 0 && total != null && Math.abs(total - mine.total) >= 0.5
+      ? [`⚠ ${tr('Нийт дүн бөглөлтийн нийлбэрээс ({0}) өөр байна.', money(mine.total))}`]
+      : [];
+  };
+
   const save = (rec: IpcRec, draft: Row) => run(async () => {
+    /* 2026-11-30 (аудит): «Засах» нь үүсгэх үеийн анхааруулгуудыг тойрдог байв (нийт дүн ↔ бөглөлтийн нийлбэр, гэрээний
+       дүнгээс хэтрэх) — анхааруулах зүйл байвал л асууна */
+    const total = num(draft[F.total]);
+    const next = recOfDoc({ ...rec.row, ...draft });
+    const fin = paidAmountOf(next) ?? total ?? 0;
+    const others = recs.filter((x) => !(x.src === 'doc' && x.oid === rec.oid));
+    const moneyMoved = Math.abs((paidAmountOf(rec) ?? 0) - fin) >= 0.005 || Math.abs((rec.total ?? 0) - (total ?? 0)) >= 0.005
+      || Math.abs((rec.payable ?? 0) - (payableOf(draft) ?? 0)) >= 0.005;
+    const warns = [
+      ...fillWarn(rec, total),
+      ...(overContract(paid, fin, contract, pendingFin(others)) ? [`⚠ ${tr('Энэ IPC-тэй хамт олгосон ба батлагдаагүй IPC-ийн дүн гэрээний дүнгээс хэтэрнэ.')}`] : []),
+      ...(moneyMoved ? laterWarn(rec) : []),
+    ];
+    if (warns.length && !(await askConfirm([tr('IPC-{0}-ийн засварыг хадгалах уу?', rec.no ?? ''), ...warns].join('\n'), { ok: tr('Хадгалах') }))) return;
     const fd = await freshDocs(code);
     const row = fd.find((r) => num(r[IPC_DOC.oid]) === rec.oid);
     const rec2 = row ? recOfDoc(row) : null;
@@ -485,7 +524,13 @@ export function IpcFlowPanel({
     /* 2026-11-27: олгосон дүнд нийт дүн биш — санхүүжилтийн эрх нээсэн дүн (`paidAmountOf`, 185-д бичигдэх `dun`) */
     const q = tr('IPC-{0}-г баталгаажуулах уу? Санхүүжилтийн эрх нээсэн дүн {1} олгосон дүнд нэмэгдэнэ (гүйцэтгэгчид төлөх {2}). Баталсны дараа устгах, буцаах боломжгүй.',
       rec.no ?? '', money(paidAmountOf(rec)), money(rec.payable));
-    if (!(await askConfirm(q, { ok: tr('Баталгаажуулах') }))) return;
+    /* 2026-11-30 (аудит): батлах алхамд ч анхааруулна — үүсгэсний дараа «Засах»-аар өөрчилсөн дүн батлагчид харагдахгүй байв.
+       `pendingFin(recs)` энэ баримтыг өөрийг нь агуулна (олгоогүй хэвээр) */
+    const warns = [
+      ...fillWarn(rec, rec.total),
+      ...(overContract(paid, 0, contract, pendingFin(recs)) ? [`⚠ ${tr('Энэ IPC-тэй хамт олгосон ба батлагдаагүй IPC-ийн дүн гэрээний дүнгээс хэтэрнэ.')}`] : []),
+    ];
+    if (!(await askConfirm([q, ...warns].join('\n'), { ok: tr('Баталгаажуулах') }))) return;
     const { fp, rec2 } = await freshRec(rec);
     const e = rec2 ? approveDoc(rec2, fp, today()) : 'status';
     if (!rec2 || typeof e === 'string') { changed(); return; }
@@ -511,7 +556,7 @@ export function IpcFlowPanel({
   });
 
   const removeNew = (rec: IpcRec) => run(async () => {
-    if (!(await askConfirm(tr('IPC-{0}-г устгах уу? Холбогдсон гүйцэтгэлүүд дахин сонгож болох болно.', rec.no ?? ''), { ok: tr('Устгах'), danger: true }))) return;
+    if (!(await askConfirm([tr('IPC-{0}-г устгах уу? Холбогдсон гүйцэтгэлүүд дахин сонгож болох болно.', rec.no ?? ''), ...laterWarn(rec)].join('\n'), { ok: tr('Устгах'), danger: true }))) return;
     const { fp, rec2 } = await freshRec(rec);
     const e = rec2 ? deleteDoc(rec2, fp) : 'paid';
     if (!rec2 || typeof e === 'string') { changed(); return; }
@@ -562,10 +607,22 @@ export function IpcFlowPanel({
     if (!t) return;
     void run(async () => {
       if (t.kind === 'doc') {
+        /* 2026-11-30 (аудит): дэлгэц дээр харсан (PDF-д хэвлэсэн) дүн серверийнхтэй ижил үед л скан холбоно — өөр хэрэглэгч энэ
+           хооронд дүнг зассан бол гарын үсэгтэй скан хуучин тоотой болно. Файл хуулсны ДАРАА дахин уншина (хуулах хооронд
+           засагдсан / устсан / скан орсон бол файлыг буцааж устгана) */
+        const same = (a: IpcRec, b: IpcRec): boolean => a.status === S.created && b.status === S.created
+          && Math.abs((a.total ?? 0) - (b.total ?? 0)) < 0.005 && Math.abs((a.payable ?? 0) - (b.payable ?? 0)) < 0.005
+          && Math.abs((paidAmountOf(a) ?? 0) - (paidAmountOf(b) ?? 0)) < 0.005;
         const { rec2 } = await freshRec(t.rec);
-        if (!rec2 || rec2.status !== S.created) { changed(); return; }
+        if (!rec2 || !same(t.rec, rec2)) { changed(); return; }
         const { item } = await entUploadPdf(file, docTitle(code, { no: rec2.no ?? 0, day: rec2.to || today() }), ['selbe-ipc'], HO_IPC.docFolder);
-        await applyAll(IPC_DOC.url, IPC_DOC.oid, { updates: [signDoc(rec2, item.id, today())] }, CREATE_CAP);
+        const { rec2: rec3 } = await freshRec(t.rec);
+        if (!rec3 || !same(rec2, rec3)) {
+          await dropScan(item.id).catch((x) => console.warn('[selbe] скан файл буцааж устсангүй:', x));
+          changed();
+          return;
+        }
+        await applyAll(IPC_DOC.url, IPC_DOC.oid, { updates: [signDoc(rec3, item.id, today())] }, CREATE_CAP);
         invalidate('IPC_DOC');
         return;
       }
@@ -780,7 +837,14 @@ export function ContractCancelButton({ code, pays, cfRows, docs }: { code: strin
   /* Бүрэн цуцлагдсан гэрээнд товч алга; хагас цуцлагдсан (182 бичигдээгүй үлдсэн) бол дахин оролдоно */
   if (dead && !rows.length) return null;
   const go = async () => {
-    if (!(await askConfirm(tr('«{0}» гэрээг цуцлах уу? Мөрүүд устахгүй, «Цуцлагдсан» төлөвтэй болно. Урьдчилсан төсөвт өртөг өөрчлөгдөхгүй.', code), { ok: tr('Цуцлах'), danger: true }))) return;
+    /* 2026-11-30 (аудит): IPC-д ороогүй батлагдсан гүйцэтгэл цуцлалтаар «Цуцлагдсан» болж шинэ гэрээнд шилжихгүй — дүнг нь
+       асуултад ил хэлнэ (урьд нь анхааруулгагүй) */
+    const due = unpaidFills(pays, '');
+    const lines = [
+      tr('«{0}» гэрээг цуцлах уу? Мөрүүд устахгүй, «Цуцлагдсан» төлөвтэй болно. Урьдчилсан төсөвт өртөг өөрчлөгдөхгүй.', code),
+      ...(due.rows.length ? [`⚠ ${tr('IPC-д ороогүй батлагдсан гүйцэтгэл {0} бөглөлт · {1} мөн «Цуцлагдсан» болж, шинэ гэрээнд шилжихгүй. Төлөх бол цуцлахаас өмнө IPC үүсгэнэ үү.', due.rows.length, money(due.total))}`] : []),
+    ];
+    if (!(await askConfirm(lines.join('\n'), { ok: tr('Цуцлах'), danger: true }))) return;
     setBusy(true);
     setErr(null);
     try {
@@ -901,7 +965,8 @@ export function ContractDialog({ cfRows, onClose }: { cfRows: readonly Row[]; on
           && String(r[S.field] ?? '').trim() !== S.cancelled);
         const code = String(head?.[HO_IPC.contractFields.code] ?? '').trim();
         if (!code) throw new Error(tr('Гэрээ хадгалагдсан ч IPC-д хараахан үүсээгүй. Цонхыг хаалгүй «Хадгалах»-ыг дахин дарж урьдчилгааг бичнэ үү.'));
-        const pays = ho.filter((r) => String(r[HO_IPC.contractFields.code] ?? '').trim() === code);
+        /* 2026-11-30 (засвар): шинэ гэрээний (толгой мөрийн) мөрүүд л — холимог кодын нөгөө гэрээнийх биш */
+        const pays = sameContractRows(ho.filter((r) => String(r[HO_IPC.contractFields.code] ?? '').trim() === code), head ? [head] : []);
         /* Дугаар — 185-ын хуучин мөрүүд ба 238-ийн баримтуудын нэг цуваа */
         const docs0 = await freshDocs(code);
         const first = nextDocNo(pays, docs0);
@@ -924,6 +989,17 @@ export function ContractDialog({ cfRows, onClose }: { cfRows: readonly Row[]; on
     } finally {
       setBusy(false);
     }
+  };
+
+  /* 2026-11-30 (аудит): гэрээ хадгалагдсан ч урьдчилгааны алхам дуусаагүй үед «Болих» анхааруулгагүй хаадаг байв — хаасны дараа
+     багц жагсаалтаас алга болж урьдчилгааг оруулах зам үлдэхгүй тул эхлээд асууна */
+  const cancel = async () => {
+    const advLeft = cfSaved && items.some((x) => (parseMoney(x.advance) || 0) > 0);
+    if (advLeft && !(await askConfirm(
+      tr('Гэрээ хадгалагдсан боловч урьдчилгааны IPC үүсээгүй байна. Одоо хаавал энэ гэрээний урьдчилгааг дахин оруулах боломжгүй — «Хадгалах»-ыг дахин дарж дуусгана уу. Тэгсэн ч хаах уу?'),
+      { ok: tr('Хаах'), danger: true },
+    ))) return;
+    onClose();
   };
 
   return (
@@ -974,7 +1050,7 @@ export function ContractDialog({ cfRows, onClose }: { cfRows: readonly Row[]; on
         <div className={s.flowBar}>
           <span>{tr('Гэрээний нийт дүн: {0}', money(sum))}</span>
           {err && <span className={s.warn} role="alert">{err}</span>}
-          <button type="button" className={s.btn} disabled={busy} onClick={onClose}>{tr('Болих')}</button>
+          <button type="button" className={s.btn} disabled={busy} onClick={() => void cancel()}>{tr('Болих')}</button>
           <button type="button" className={s.btn} disabled={busy} onClick={() => void save()}>{busy ? tr('Хадгалж байна…') : tr('Хадгалах')}</button>
         </div>
       </div>

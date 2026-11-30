@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { habeaRestriction, isHabeaSource, HABEA_INC_BASE_WHERE } = await import('./habeaScope.ts');
+const { habeaRestriction, isHabeaSource, HABEA_INC_BASE_WHERE, unknownUserScope } = await import('./habeaScope.ts');
 
 const src = (id, url = 'https://x/FeatureServer/0', oidField = 'objectid') => ({ id, url, oidField });
 const rows = async (id) => (id === 'habea:osol'
@@ -26,6 +26,16 @@ assert.equal(await habeaRestriction(src('ds:ipc'), { scope: async () => { throw 
 assert.equal(await habeaRestriction(src('habea:osol'), deps(null)), null);
 /* Хүрээ хоосон / тодорхойгүй — татгалзана (fail-closed) */
 assert.ok('deny' in await habeaRestriction(src('habea:osol'), deps([])));
+/* 2026-11-30 (аудит): хэрэглэгч тодорхойгүй — браузерт татгалзана; Node-д (Telegram бот, live-ask) порталын хэрэглэгч гэж байхгүй тул
+   хязгааргүй (урьд нь ботод ХАБЭА-ийн эх бүр хүн бүрд татгалзагддаг байв); нэвтрэлт унтраалттай бол хуудасны дүрэм шийднэ */
+assert.deepEqual(unknownUserScope(true, true), []);
+assert.equal(unknownUserScope(true, false), null);
+assert.equal(unknownUserScope(false, true), undefined);
+{
+  const { setCurrentUser } = await import('@/lib/who.ts');
+  setCurrentUser(null);
+  assert.equal(await habeaRestriction(src('habea:osol')), null, 'Node, хэрэглэгчгүй — анхдагч ачаалагчаар татгалзахгүй');
+}
 /* Багцтай — зөвхөн тэр багцын objectid */
 assert.deepEqual(await habeaRestriction(src('habea:osol'), deps(['багц1'])), { where: 'objectid IN (1,3)' });
 assert.deepEqual(await habeaRestriction(src('habea:crane', undefined, 'OBJECTID'), deps(['багц1'])), { where: '1=0' }, 'тохирох мөргүй — хоосон');

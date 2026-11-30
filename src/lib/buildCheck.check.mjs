@@ -45,6 +45,19 @@ B._setStale(true);
 assert.equal(B.isStaleBuild(), true);
 B._setStale(false);
 
+/* 4б. Эхэлсэн үйлдлийг дуусгах хугацаа (2026-11-30, аудит) — хаалт олон алхамт үйлдлийн дунд асахад буцаах алхам хаагдахгүй */
+{
+  const T = 1_000_000;
+  assert.equal(B.graceEnd(T, 0, 0), 0, 'бичилт огт яваагүй → шууд хаана');
+  assert.equal(B.graceEnd(T, T - 60_000, 0), 0, 'сүүлийн бичилт хуучин → шууд хаана');
+  assert.equal(B.graceEnd(T, T - 5_000, 0), T + 20_000, 'дөнгөж бичсэн → 20 сек');
+  assert.equal(B.graceEnd(T, 0, 1), T + 20_000, 'бичилт явж байна → 20 сек');
+  assert.equal(B.blocksWrite(false, T, 0), false, 'хоцроогүй → хаахгүй');
+  assert.equal(B.blocksWrite(true, T, 0), true, 'хоцорсон, хугацаагүй → хаана');
+  assert.equal(B.blocksWrite(true, T + 19_999, T + 20_000), false, 'хугацааны дотор → нэвтрүүлнэ');
+  assert.equal(B.blocksWrite(true, T + 20_000, T + 20_000), true, 'хугацаа дууссан → хаана (сунгагдахгүй)');
+}
+
 /* 5. Deploy нь `out/version.json`-ийг бичдэг (эх нь энэ файл) */
 const fs = await import('node:fs');
 const wf = fs.readFileSync('.github/workflows/deploy.yml', 'utf8');

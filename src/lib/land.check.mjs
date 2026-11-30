@@ -129,6 +129,19 @@ assert.equal(empty.pct, null, '0 хуваарьт хувь null — 0% БИШ');
     assert.deepEqual([parkedOnly.comp, parkedOnly.compParcels], [5_000_000, 0], '«ТААРААГҮЙ» дүн нийлбэрт харагдана');
     assert.equal(buildLandStatus(parcelGroupRows([C('300', null), C('400', 0)]), []).comp, null, 'дүн огт алга → null');
   }
+  /* 2026-11-30 (аудит): нийт = 0 (хоосон биш), задаргаа бөглөгдсөн → задаргааны нийлбэр; бүгд 0 → 0; бүгд хоосон → null */
+  {
+    const { compOf } = await import('./land.ts');
+    const P = (niit, gazar, horongo, ed) => ({ [F.comp]: niit, [F.compLand]: gazar, [F.compProp]: horongo, [F.compGoods]: ed });
+    assert.equal(compOf(P(0, 80_000_000, 40_000_000, null)), 120_000_000, 'нийт 0 — задаргааг хаяхгүй');
+    assert.equal(compOf(P(10, 1, null, null)), 10, 'нийт > 0 бол нийт');
+    assert.equal(compOf(P(null, 120, null, 5)), 125);
+    assert.equal(compOf(P(0, null, null, null)), 0, 'зөвхөн 0 — 0 хэвээр');
+    assert.equal(compOf(P(0, 0, null, null)), 0);
+    assert.equal(compOf(P(null, null, null, null)), null, 'бүгд хоосон — null');
+    const cg0 = parcelGroupRows([{ [S]: PARCEL_CLEARED, [F.parcelNo]: '900', ...P(0, 80_000_000, 40_000_000, null) }])[0];
+    assert.deepEqual([cg0.c, cg0.cn], [120_000_000, 1], 'нийлбэр ба «олговор олгосон» тоонд орно');
+  }
   const ls3 = buildLandStatus(parcelGroupRows(rows), []);
   assert.equal(ls3.total, 6, 'мөрийн тоо өөрчлөгдөхгүй');
   assert.equal(ls3.areaM2, 685 + 336 + 480 + 100 + 50);

@@ -46,6 +46,17 @@ const remainMnt = (v: number | null | undefined): string =>
   v == null || !Number.isFinite(v) ? '—' : v === 0 ? `${num(0, MNT_DEC)} ₮` : mnt(v); // мөнгө ҮРГЭЛЖ 2 аравтын оронтой
 
 /**
+ * ОЛГОГДООГҮЙ ҮЛДЭГДЭЛИЙН БИЧВЭР (2026-11-30, аудит) — `Math.max(0, …)` нь гэрээний дүнгээс ХЭТЭРСЭН олголтыг «0 ₮» болгож
+ * нуудаг байв (гэрээ 100, олгосон 120 → «0.00 ₮», хувь 120%). Үлдэгдэл 0 хэвээр, харин хэтэрсэн дүнг хажууд нь ил хэлнэ.
+ */
+export const remainText = (contract: number, given: number): string => {
+  const over = given - contract;
+  return over >= 0.005
+    ? `${remainMnt(0)} · ${tr('гэрээний дүнгээс {0} илүү олгосон', mnt(over))}`
+    : remainMnt(Math.max(0, contract - given));
+};
+
+/**
  * БАРИЛГЫН ЦОГЦ ХЯНАЛТ — «Багцын мэдээлэл» + «Барилгын хяналт» + «Санхүүжилт»
  * ГУРВЫГ НЭГ дэлгэцэд нэгтгэсэн, карт бүр ЗУРГИЙГ ТОЙРСОН чөлөөт бүтэцтэй:
  *
@@ -839,6 +850,8 @@ function TsKpi({ packs, fin, share, shareFailed = false }: {
       /** Олгогдоогүй үлдэгдэл ₮ — 2026-10-04: ГЭРЭЭЛСЭН − гэрээлсэн багцын олголт (удирдлагын
           тайлангийн `fin.remain`-тэй нэг); урьд нь төлөвлөгөө (гэрээ ЭСВЭЛ төсөв) − багцын олголт */
       remain: given == null ? null : Math.max(0, share.contract - givenContracted),
+      /** Үлдэгдлийн бичвэр — гэрээнээс хэтэрсэн олголтыг ил хэлнэ (`remainText`) */
+      remainTxt: given == null ? '—' : remainText(share.contract, givenContracted),
     };
   }, [fin, share]);
   const items = [
@@ -849,7 +862,7 @@ function TsKpi({ packs, fin, share, shareFailed = false }: {
         h: t == null || t.share == null
           ? (shareFailed ? tr('«Төсөл төлөвлөгөө биелэлт»-ийн гэрээлсэн нийт дүн уншигдсангүй') : '')
           : tr('гэрээлсэн багцад {0} ₮ — гэрээлсэн дүнгийн {1}', money2(t.givenContracted), pct(t.share, 1)) },
-      { v: t == null ? (shareFailed ? '—' : '…') : remainMnt(t.remain), l: tr('олгогдоогүй үлдэгдэл') },
+      { v: t == null ? (shareFailed ? '—' : '…') : t.remainTxt, l: tr('олгогдоогүй үлдэгдэл') },
   ];
   return (
     <>
@@ -1018,7 +1031,7 @@ function PkgFinCard({ p, fin }: { p: Pack; fin: { plan: number; given: number; c
             { key: tr('олгосон — гэрээний дүнгийн %'), value: <span className="num">{share == null ? '—' : pct(share, 1)}</span> },
             {
               key: tr('Олгогдоогүй үлдэгдэл'),
-              value: <span className="num">{fin.contract > 0 ? remainMnt(Math.max(0, fin.contract - fin.givenContracted)) : '—'}</span>,
+              value: <span className="num">{fin.contract > 0 ? remainText(fin.contract, fin.givenContracted) : '—'}</span>,
             },
           ]}
         />
@@ -1496,7 +1509,7 @@ function FinCard({
                 l: tr('Олгосон санхүүжилт'),
                 c: 'var(--ink)',
               },
-              { v: shareWait ? '…' : remainMnt(finGap), l: tr('Олгогдоогүй үлдэгдэл'), c: 'var(--ink)' },
+              { v: shareWait ? '…' : finGap == null ? '—' : remainText(contractAmt, givenContracted), l: tr('Олгогдоогүй үлдэгдэл'), c: 'var(--ink)' },
               ...(finOnly ? [] : [
                 {
                   v: plannedPct == null ? '—' : pct(plannedPct, 1),

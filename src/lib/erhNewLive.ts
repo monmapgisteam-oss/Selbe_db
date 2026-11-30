@@ -56,8 +56,14 @@ async function writeFlow(u: string, step: Extract<Step, { kind: 'flow' }>): Prom
   const want = step.flow;
   if (!want) return cur ? removeAssign(u, st, false).sync : true;
   const sameBagts = !!cur && cur.bagts.length === want.bagts.length && want.bagts.every((b: string) => cur.bagts.includes(b));
+  /* 2026-11-30 (аудит): эрхийг ХУМИХ талыг түрүүлж бичнэ. Шинэ мөр — «зөвхөн харна» тэмдэгтэйгээ НЭГ бичилтээр (`setAssign`-ийн
+     5 дахь параметр); байгаа мөрд тэмдэг НЭМЭГДЭХ бол багц солихоос ӨМНӨ. Урьд нь эхлээд шийдвэрийн эрхтэй мөр бичээд дараа нь
+     тэмдэглэдэг байсан тул хоёр дахь бичилт унавал ажиглагч шийдвэр гаргах эрхтэй үлддэг байв. */
+  if (cur && want.viewOnly && cur.viewOnly !== true) {
+    if (!(await settle(setViewOnly(u, true, st)))) return false;
+  }
   if (!cur || !sameBagts) {
-    if (!(await settle(setAssign(u, st, [...want.bagts], false)))) return false;
+    if (!(await settle(setAssign(u, st, [...want.bagts], false, want.viewOnly)))) return false;
   }
   const row = listAssigns().find((a) => a.user === u && a.stage === st);
   if (row && (row.viewOnly === true) !== want.viewOnly) return settle(setViewOnly(u, want.viewOnly, st));

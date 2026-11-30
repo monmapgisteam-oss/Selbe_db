@@ -536,8 +536,11 @@ console.log('✅ хүрээний null ≠ [] — хэрэглэгч талд `?
 
   /* AuthGate: remote уншигдаагүй бол signed-in ч 15 сек */
   const ag = readCode('src/components/AuthGate.tsx');
-  assert.ok(ag.includes("status === 'denied' || !remoteReady() ? 15_000 : 5 * 60_000"),
+  assert.ok(ag.includes("status === 'denied' || !remoteReady() ? 15_000 : readFailed ? 60_000 : 5 * 60_000"),
     'AuthGate: signed-in + remote-гүй үед 5 мин хүлээж байна — 15 сек байх ёстой');
+  /* 2026-11-30 (аудит): нэг удаа уншсан цонх хүснэгт унахад 5 мин биш, 1 мин тутам дахин уншина (уншилт унасан · шидсэн хоёуланд) */
+  assert.ok(ag.includes('readFailed = !rok;') && ag.includes('catch { readFailed = true;'),
+    'AuthGate: эрхийн хүснэгт уншигдаагүйг (false · алдаа) тэмдэглэж, дахин уншилтыг ойртуулах ёстой');
 
   /* query.isOrgUrl: 2026-10-20 — байгууллага = Enterprise (`NEXT_PUBLIC_ENT_DATA`-ийн сервер, startsWith); AGOL org сегмент хасагдсан */
   const q = readCode('src/lib/query.ts');

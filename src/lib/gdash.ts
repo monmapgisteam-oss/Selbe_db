@@ -18,7 +18,7 @@ import {
   BUILDING, laborCompanyFields,
   orderTotalOf,
 } from '@/lib/services';
-import { latestLaborRow, laborHeadOf, EDIT_DATE_FIELD, OID_FIELD, ubDayKey } from '@/lib/ceo/workforce';
+import { latestLaborRow, laborHeadOf, pastLaborRows, EDIT_DATE_FIELD, OID_FIELD, ubDayKey } from '@/lib/ceo/workforce';
 import { isClearedStatus } from '@/lib/land';
 import {
   FIN_XL_TOTAL_CODE_FIELD, FIN_XL_CHART_FIELDS, finXlChartCat, finXlInTotal,
@@ -26,8 +26,39 @@ import {
 } from '@/lib/finExcelLayout';
 import type { LiveProgress } from '@/lib/projectPlanInputs';
 
-const loadLiveProgressLazy = (): Promise<ReadonlyMap<number, LiveProgress> | null> =>
-  import('@/lib/projectPlanInputs').then((m) => m.loadLiveProgress()).catch(() => null);
+/**
+ * 2026-11-30 (хяналт): `loadLiveProgress` гүйцэтгэлийн эх унасан үед ТАТГАЛЗДАГ болсон — энд `.catch(() => null)`-оор залгиж
+ * байсан тул гэрээ бүрийн явц · үе шат ЧИМЭЭГҮЙ хоосон (дэлгэцэд 0%) болж, тэр нь кэшлэгддэг байв. Одоо шалтгааныг хадгална:
+ * `why` ≠ null бол мөрүүд `markCfLive`-аар тэмдэглэгдэж (`cfLiveFailed`), хэрэглэгч бүр «уншигдсангүй» гэж харуулна.
+ */
+type LiveRead = { live: ReadonlyMap<number, LiveProgress> | null; why: string | null };
+const loadLiveProgressLazy = (): Promise<LiveRead> =>
+  import('@/lib/projectPlanInputs').then((m) => m.loadLiveProgress()).then(
+    (live): LiveRead => ({ live, why: null }),
+    (e: unknown): LiveRead => {
+      console.error('[selbe] гэрээний амьд гүйцэтгэл:', e);
+      return { live: null, why: liveFailText(e) };
+    },
+  );
+
+/** Амьд гүйцэтгэл уншигдаагүйн бичвэр — алдааны мессеж (эхийн нэртэй) эсвэл ерөнхий «… уншигдсангүй». Цэвэр. */
+export const liveFailText = (e: unknown): string => {
+  const m = e instanceof Error ? e.message.trim() : '';
+  return m || tr('{0} уншигдсангүй', tr('Гэрээний амьд гүйцэтгэл'));
+};
+
+const cfLiveWhy = new WeakMap<object, string>();
+/** `loadGdashCf`-ийн мөрүүдийг «амьд гүйцэтгэл уншигдаагүй» гэж тэмдэглэнэ (`why` хоосон бол тэмдэггүй). Мөн массивыг буцаана. */
+export function markCfLive<T extends object>(rows: T, why: string | null | undefined): T {
+  if (why) cfLiveWhy.set(rows, why);
+  return rows;
+}
+/**
+ * `loadGdashCf`-ийн буцаасан МАССИВ → амьд гүйцэтгэл уншигдаагүйн шалтгаан; уншигдсан бол null. `null` биш үед мөр бүрийн
+ * `progress` · `stage` хоосон нь «хэмжилтгүй» БИШ, «уншигдаагүй» — 0% гэж харуулж / оноо бодож БОЛОХГҮЙ.
+ * Анхаар: `rows.filter(…)`-ийн шинэ массивд тэмдэг дамжихгүй — эх массиваар асуу.
+ */
+export const cfLiveFailed = (rows: object | null | undefined): string | null => (rows ? cfLiveWhy.get(rows) ?? null : null);
 
 /**
  * `Cashflow_start` (сарын мөрийн эхлэл, epoch мс) → «YYYY-MM» — порталын НЭГ дүрэм.
@@ -176,7 +207,7 @@ const dOf = (v: unknown): number | null => {
 };
 
 export const loadGdashCf = cached<CfRow[]>(async () => {
-  const [rows, live] = await Promise.all([queryFeatures(CF.url, {
+  const [rows, liveRead] = await Promise.all([queryFeatures(CF.url, {
     where: CF_WORK_WHERE,
     outFields: [
       'objectid', CF.type, CF.project, CF.pkg, CF.cost, CF.note, CF.detail,
@@ -186,10 +217,11 @@ export const loadGdashCf = cached<CfRow[]>(async () => {
       CF.code1, CF.cfId, CASHFLOW_NEW.fields.budgetOrder,
     ],
   }), loadLiveProgressLazy()]);
+  const live = liveRead.live;
   /* 2026-11-16: «Төсөлд эзлэх» хадгалсан багана биш — нийтэд орох мөрийн төсөвт өртөг ÷ тэдгээрийн нийлбэр (жин төсвөөр) */
   const inTot = (r: Row) => finXlInTotal(r);
   const costSum = rows.reduce((a, r) => a + (inTot(r) ? nOf(r[CF.cost]) : 0), 0);
-  return rows.map((r: Row): CfRow => {
+  return markCfLive(rows.map((r: Row): CfRow => {
     const cfId = dOf(r[CF.cfId]);
     const lp = live && cfId != null ? live.get(cfId) ?? null : null;
     return {
@@ -214,8 +246,9 @@ export const loadGdashCf = cached<CfRow[]>(async () => {
     sec: sOf(r[CF.code1]),
     budgetOrder: nnOf(r[CASHFLOW_NEW.fields.budgetOrder]),
     };
-  });
-}, SESSION_TTL_MS, ['CASHFLOW_NEW', 'BAGTS_SHEET', 'HUVAARI_OBYEM']);
+  }), liveRead.why);
+  /* 2026-11-30 (хяналт): амьд гүйцэтгэл уншигдаагүй үр дүн КЭШЛЭГДЭХГҮЙ (`keep`) — дараагийн дуудлага дахин уншина */
+}, SESSION_TTL_MS, ['CASHFLOW_NEW', 'BAGTS_SHEET', 'HUVAARI_OBYEM'], (v) => !cfLiveFailed(v));
 
 /* ══════════════════════ САРЫН ТӨЛӨВЛӨГӨӨ (S-МУРУЙ) ══════════════════════ */
 
@@ -1157,7 +1190,8 @@ export const loadHseNow = cached<HseNow | null>(async () => {
     /* 2026-11-23 (засвар): 10 байсан — нэг өдөр 10-аас олон компани тусдаа маягт илгээвэл үлдсэн нь нэгтгэлд ордоггүй байв */
     limit: 200,
   });
-  const r = latestLaborRow(rows);
+  /* 2026-11-30 (аудит): ирээдүйн огноотой (буруу шивсэн) маягт «сүүлийн бүртгэл» болохгүй */
+  const r = latestLaborRow(pastLaborRows(rows, Date.now()));
   if (!r) return null;
   const head = laborHeadOf(r);
   const ms = Number(r[f.ognoo]);

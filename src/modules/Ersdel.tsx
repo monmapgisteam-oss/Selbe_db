@@ -1440,7 +1440,8 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                 <h3 className={e.panelTitle}>
                   <Icon name="droplet" size={14} /> {tr('Голын ус')}
                 </h3>
-                {q.state === 'ready' && <span className={e.panelNote}>{tr('{0} харуул', num(water.length))}</span>}
+                {/* 2026-11-30 (аудит): дундаж үзүүлэлтүүд ч ЖИШЭЭ заалтаас — тэмдэг нь самбар бүрд (урьд нь зөвхөн сонгосон харуулд) */}
+                {q.state === 'ready' && <span className={e.panelNote}>{tr('{0} харуул', num(water.length))} · {tr('заалт нь жишээ өгөгдөл')}</span>}
               </header>
               <div className={e.panelBody}>
                 {q.state === 'loading' ? <Loading label={tr('Харуул уншиж байна…')} />
@@ -1485,7 +1486,7 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                 <h3 className={e.panelTitle}>
                   <Icon name="flame" size={14} /> {tr('Агаарын чанар')}
                 </h3>
-                {q.state === 'ready' && <span className={e.panelNote}>{tr('{0} харуул', num(air.length))}</span>}
+                {q.state === 'ready' && <span className={e.panelNote}>{tr('{0} харуул', num(air.length))} · {tr('заалт нь жишээ өгөгдөл')}</span>}
               </header>
               <div className={e.panelBody}>
                 {q.state === 'loading' ? <Loading label={tr('Харуул уншиж байна…')} />
@@ -1887,6 +1888,12 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                 <p className={e.hint}>
                   {tr('Зурагт ИДЭВХТЭЙ байгаа давхаргууд шинжилгээнд орно. Каталогоос давхарга нэмбэл дахин ажиллуулна.')}
                 </p>
+                {/* 2026-11-30 (аудит): загварын горимд «жишээ өгөгдөл» тэмдэг огт байгаагүй — агаарын бүс харуулын жишээ PM2.5-аас */}
+                {hazard === 'air' && (
+                  <p className={e.hint}>
+                    {tr('Агаарын бохирдлын бүс нь харуулын ЖИШЭЭ заалтаас (PM2.5) тооцогдоно — бодит хэмжилт биш.')}
+                  </p>
+                )}
                 <div className={e.runRow}>
                   <button
                     type="button"

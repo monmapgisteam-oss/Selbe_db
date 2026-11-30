@@ -15,6 +15,7 @@ import { currentUser } from './who';
 import { invalidate } from './dataBus';
 import { cached } from '@/lib/live';
 import { REASON_MAX, sameClaimAt, serverNow, syncServerClock } from './huvaariBatlah';
+import { requireSelf } from './writeGuard';
 
 /** Илгээлтийн төлөв */
 export const OBYEM_STATUS = {
@@ -343,7 +344,9 @@ export async function submitObyem(args: {
     [F.pkgGroup]: canonPkg(args.pkgGroup),
     [F.status]: OBYEM_STATUS.pending,
     [F.author]: args.author.toLowerCase(),
-    [F.authorSent]: Date.now(),
+    /* 2026-11-30 (аудит): `huvaariBatlah.submitPlan`-тай ижил — серверийн цаг (түгжээ, шийдвэрийн цагтай нэг эх; урьд нь
+       хэрэглэгчийн компьютерын цаг тул цаг нь түрүүлсэн үед шийдвэр илгээлтээс ӨМНӨ гардаг байв) */
+    [F.authorSent]: serverNow(),
     [F.cellCount]: args.payload.cells.length,
     [F.note]: args.note?.trim() || null,
     [F.payload]: JSON.stringify(args.payload),
@@ -545,6 +548,8 @@ export async function obyemBusyFor(pkgKey: string): Promise<{ who: string; parti
 export async function releaseObyemClaim(args: { oid: number; approver: string }): Promise<void> {
   const me = args.approver.trim().toLowerCase();
   if (!me) return;
+  /* 2026-11-30 (аудит): `huvaariBatlah.releasePlanClaim`-тай ижил — бусдын нэрээр түгжээ тайлахгүй */
+  try { requireSelf(args.approver); } catch { return; }
   try {
     const url = await tableUrl();
     if (!url) return;
@@ -565,6 +570,8 @@ export async function releaseObyemClaim(args: { oid: number; approver: string })
 export async function markObyemPartial(args: { oid: number; approver: string; claimAt?: number }): Promise<{ ok: boolean; error?: string; existing?: string }> {
   const me = args.approver.trim().toLowerCase();
   if (!me) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
+  /* 2026-11-30 (аудит): `huvaariBatlah.markPlanPartial`-тай ижил — бусдын нэрээр тэмдэг тавихгүй */
+  try { requireSelf(args.approver); } catch (e) { return { ok: false, error: (e as Error).message }; }
   const url = await tableUrl();
   if (!url) return { ok: false, error: tr('Батлах хүснэгт олдсонгүй — админд хандана уу.') };
   const mark = `${PARTIAL_MARK}:${me}`;
@@ -606,14 +613,18 @@ export async function markObyemPartial(args: { oid: number; approver: string; cl
 /**
  * ХАГАС БИЧИЛТИЙН ТЭМДЭГ АРИЛГАХ — үндсэн өгөгдөлд НЭГ Ч мөр бичигдээгүй унасан үед (2026-10-06).
  */
-export async function clearObyemPartial(oid: number, owner?: string): Promise<boolean> {
+export async function clearObyemPartial(oid: number, owner: string): Promise<boolean> {
+  /* 2026-11-30 (аудит): `huvaariBatlah.clearPlanPartial`-тай ижил — эзэнгүй дуудлага өөр батлагчийн хагас бичилтийн тэмдгийг
+     арилгаж, дараа нь «Буцаах» нээгддэг байв; зөвхөн тэмдгийн эзэн (өөрөө) арилгана */
+  if (!owner.trim()) return false;
+  try { requireSelf(owner); } catch { return false; }
   const url = await tableUrl();
   if (!url) return false;
   try {
     const cur = await query(`${F.oid} = ${Number(oid)}`, `${F.oid},${F.status},${F.reason}`);
     const pb = cur.length ? partialBy(s(cur[0][F.status]), s(cur[0][F.reason])) : null;
     if (pb == null) return false;
-    if (owner != null && pb !== owner.trim().toLowerCase()) return false;
+    if (pb !== owner.trim().toLowerCase()) return false;
     const j = await arcgisPost(`${url}/applyEdits`, {
       updates: JSON.stringify([{ attributes: { [F.oid]: oid, [F.reason]: null } }]),
       rollbackOnFailure: 'true',

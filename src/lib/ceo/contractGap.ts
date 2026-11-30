@@ -181,7 +181,9 @@ export function buildContractGapKpi(g: ContractGap): Omit<KpiResult, 'failedSour
 
   const cols = [
     tr('Ажил'), tr('Багц'), tr('Гүйцэтгэгч'), tr('Гэрээний дугаар'),
-    tr('Төсөвт өртөг'), tr('Гэрээний дүн'), tr('Зөрүү'), tr('Зөрүү %'),
+    /* 2026-11-30 (аудит): багана нь захирамжийн дүн (`ho_dun_zahiramj`) — «Гэрээгүй ажил» картын «Урьдчилсан төсөвт өртөг»
+       (`ho_dun_geree`)-өөс ӨӨР талбар тул нэг нэрээр («Төсөвт өртөг») бичихгүй */
+    tr('Захирамжийн дүн'), tr('Гэрээний дүн'), tr('Зөрүү'), tr('Зөрүү %'),
   ];
 
   const issues: KpiIssue[] = overRows.map((r) => ({

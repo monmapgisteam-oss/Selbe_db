@@ -422,13 +422,27 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
     setSyncing(true);
     try {
       const superForeign = foreignDirty().filter((f) => f.role === 'super').map((f) => f.key);
-      const foreign = new Map<string, string>();
-      for (const f of [...foreignDirty(), ...foreignCapsDirty()]) {
-        if (!foreign.has(f.key) || !foreign.get(f.key)) foreign.set(f.key, f.by);
+      /* 2026-11-30 (аудит): асуултад зөвхөн аккаунтын нэр биш, ЮУГ бичих гэж буйг (үүрэг · харагдац · нэмэлт эрх · хасалт)
+         харуулна — урьд нь хөтчийн хадгалалтад тарьсан эрхийг админ мэдэлгүй өөрийн нэрээр баталгаажуулж болдог байв. */
+      const foreign = new Map<string, { by: string; what: string[] }>();
+      const note = (key: string, by: string, what: string) => {
+        const cur = foreign.get(key) ?? { by: '', what: [] };
+        foreign.set(key, { by: cur.by || by, what: [...cur.what, what] });
+      };
+      for (const f of foreignDirty()) {
+        note(f.key, f.by, f.removed
+          ? tr('аккаунтыг хасах')
+          : tr('үүрэг «{0}», харагдац: {1}', f.role ? typeLabel(f.role) : '—',
+            (f.views === 'all' ? tr('бүгд') : String(Array.isArray(f.views) ? f.views.length : 0)) + (f.docs ? ` + ${tr('баримтын сан')}` : '')));
+      }
+      for (const f of foreignCapsDirty()) {
+        note(f.key, f.by, f.caps.length
+          ? tr('нэмэлт эрх: {0}', f.caps.map(capLabelShort).join(', '))
+          : tr('нэмэлт эрхийг бүгдийг хасах'));
       }
       const onlyMine = foreign.size > 0 && !(await askConfirm(tr(
         'Энэ хөтчид өмнөх сешнээс үлдсэн, ArcGIS-т хадгалагдаагүй эрхийн өөрчлөлт байна: {0}. Эдгээрийг ТАНЫ эрхээр ArcGIS руу бичих үү? (Хаалтанд — бичсэн хүн; энэ хөтчийн хадгалалтаас уншсан тул баталгаагүй.) «Зөвхөн энэ сешнийх» дарвал зөвхөн энэ сешний өөрчлөлтийг илгээнэ.',
-        [...foreign].map(([k, by]) => `${k} (${by || '—'})`).join(', '),
+        [...foreign].map(([k, v]) => `${k} (${v.by || '—'}) — ${v.what.join('; ')}`).join(' · '),
       ), { ok: tr('Бүгдийг илгээх'), cancel: tr('Зөвхөн энэ сешнийх') }));
       /* Эрхийн (caps) dirty-г ч хамт дахин илгээнэ — нэг товч, хоёр dirty-set */
       const [leftPerms, leftCaps] = onlyMine

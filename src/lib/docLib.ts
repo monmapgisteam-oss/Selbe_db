@@ -10,7 +10,7 @@
  *   · ХУУЧИН СТАТИК баримтууд (`lib/docs.ts` — `public/docs/*.pdf` · гадаад холбоос) «ТЭЗҮ-БОНУ» бүлэгт ЗӨВХӨН УНШИХ.
  */
 import { docGroupsRead, docGroupsWrite, type DocGroupRow } from './permsRemote';
-import { entDeletePdf, entListPdfs, entSetTags, entUploadPdf, ENT_TAG, type EntPdf } from './entDocs';
+import { entDeletePdf, entSearch, entSetTags, entUploadPdf, ENT_TAG, type EntPdf } from './entDocs';
 import { requireCap } from './who';
 import { t as tr } from './i18nCore';
 
@@ -83,9 +83,26 @@ export const isFmPdf = (d: EntPdf): boolean =>
 const CHANAR_DOC_TAG = 'selbe-chanar-doc';
 export const isChanarDoc = (d: EntPdf): boolean => (d.tags ?? []).some((t) => t.toLowerCase() === CHANAR_DOC_TAG);
 
-/** Сангийн жагсаалт — FIC/М-акт ба чанарын баримтыг хасна (бусад модулийн файлыг сангаас устгах/зөөхөөс сэргийлнэ) */
-export const libPdfs = (all: readonly EntPdf[]): EntPdf[] => all.filter((d) => !isFmPdf(d) && !isChanarDoc(d));
-export const listPdfs = async (): Promise<EntPdf[]> => libPdfs(await entListPdfs());
+/**
+ * БУСАД МОДУЛИЙН PDF-ийн тагууд (2026-11-30, аудит) — эдгээр нь мөн `ENT_TAG`-тай тул сангийн жагсаалтад орж ирээд «ТЭЗҮ-БОНУ»
+ * бүлэгт харагдаж, сангаас устгагдах / зөөгдөх боломжтой байв: FIC·М-акт (`ficMakt.FM_TAG`) · чанарын баримт
+ * (`chanarDocs.DOC_TAG`) · IPC (`IpcFlow`) · зөвшөөрөл (`ZovPdf.ZOV_TAG`) · зургийн бүртгэл (`ZURAG_BURTGEL.tag`).
+ */
+export const MODULE_TAGS: readonly string[] = ['selbe-fm', CHANAR_DOC_TAG, 'selbe-ipc', 'selbe-zov', 'selbe-zurag'];
+export const isModulePdf = (d: EntPdf): boolean => (d.tags ?? []).some((t) => MODULE_TAGS.includes(t.toLowerCase()));
+
+/** Сангийн жагсаалт — бусад модулийн файлыг хасна (сангаас устгах/зөөхөөс сэргийлнэ) */
+export const libPdfs = (all: readonly EntPdf[]): EntPdf[] => all.filter((d) => !isFmPdf(d) && !isChanarDoc(d) && !isModulePdf(d));
+/**
+ * Сангийн хайлт — бусад модулийн тагийг ХАЙЛТАНД нь хасна (2026-11-30, аудит): урьд нь бүх `ENT_TAG`-тай PDF-ээс сүүлийн
+ * 2000-ыг (`ENT_LIST_MAX`) авч ДАРАА нь шүүдэг тул чанарын олон PDF хуучин сангийн баримтыг жагсаалтаас шахаж гаргадаг байв.
+ */
+export const LIB_QUERY = `type:"PDF" AND tags:"${ENT_TAG}"${MODULE_TAGS.map((t) => ` NOT tags:"${t}"`).join('')}`;
+export const listPdfs = async (): Promise<EntPdf[]> => libPdfs(await entSearch(LIB_QUERY));
+/** Сангийн биш (өөр модулийн) файлыг сангаас устгах / зөөхийг хаана — жагсаалт хуучирсан үед ч */
+const requireLibPdf = (pdf: EntPdf): void => {
+  if (!libPdfs([pdf]).length) throw new Error(tr('Энэ файл өөр хэсгийн баримт тул баримт бичгийн сангаас устгах, зөөх боломжгүй.'));
+};
 
 export async function uploadPdf(file: File, groupId: string): Promise<{ item: EntPdf; warn?: string }> {
   requireCap('docsUpload');
@@ -94,12 +111,14 @@ export async function uploadPdf(file: File, groupId: string): Promise<{ item: En
 
 export async function deletePdf(pdf: EntPdf): Promise<void> {
   requireCap('docsUpload');
+  requireLibPdf(pdf);
   await entDeletePdf(pdf.id, pdf.owner);
 }
 
 /** PDF-ийг өөр бүлэгт шилжүүлнэ — хуучин бүлгийн тагийг хасаж, шинийг нэмнэ */
 export async function movePdf(pdf: EntPdf, groupId: string): Promise<string[]> {
   requireCap('docsUpload');
+  requireLibPdf(pdf);
   const keep = (pdf.tags ?? []).filter((x) => !x.toLowerCase().startsWith(GROUP_TAG));
   const tags = [...new Set([ENT_TAG, ...keep, GROUP_TAG + groupId])];
   await entSetTags(pdf.id, pdf.owner, tags);

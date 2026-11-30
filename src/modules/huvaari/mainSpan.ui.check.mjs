@@ -105,4 +105,15 @@ ok('contractsInScope — харах эрхтэй багцын гэрээ л; nul
   assert.deepEqual(M.contractsInScope(cs, []).map((c) => c.id), []);
 });
 
+ok('2026-11-30 (аудит): сарын хувийн нийлбэр 100%-иас их бол хадгалахгүй; бага нь зөвшөөрөгдөнө', () => {
+  assert.equal(M.pctOver(120), true);
+  assert.equal(M.pctOver(100.01), true);
+  assert.equal(M.pctOver(100), false);
+  assert.equal(M.pctOver(100.004), false, 'тоймлолын зөрүү');
+  assert.equal(M.pctOver(80), false, 'хэсэгчилсэн оруулга');
+  const sv = SRC.slice(SRC.indexOf('const save = async'));
+  assert.ok(sv.indexOf('pctOver(sum)') > 0 && sv.indexOf('pctOver(sum)') < sv.indexOf('patchPkgPct('), 'шалгалт бичилтээс өмнө');
+  assert.ok(sv.includes('months.some((k) => k in pend) && pctOver(sum)'), 'зөвхөн хувь зассан үед — огноог дангаар нь хадгалж болно');
+});
+
 console.log(`\n✅ mainSpan: ${n} шалгуур давлаа`);

@@ -4,6 +4,16 @@
  *   node --experimental-transform-types --import./tools/ts-alias.mjs src/lib/ipcAutoWrite.check.mjs
  */
 import assert from 'node:assert/strict';
+import { readFileSync as readSrc } from 'node:fs';
+
+/* 2026-11-30 (аудит): 185-ын автомат бичилт бүр өөрчлөлтийн түүхэнд (logAudit) орно — applyEdits бүрийн дараа `auditHo` */
+{
+  const SRC = readSrc(new URL('./ipcAutoWrite.ts', import.meta.url), 'utf8');
+  const writes = (SRC.match(/agsFetch\(`\$\{HO_IPC\.url\}\/applyEdits`/g) ?? []).length;
+  const logged = (SRC.match(/^\s+auditHo\('(add|update|delete)'|auditHo\(plan\.op/gm) ?? []).length;
+  assert.equal(writes, 5, '185-д бичих 5 газар');
+  assert.equal(logged, writes, 'бичилт бүрийн дараа түүхэнд бүртгэнэ');
+}
 import { fake, addTable, assertNoUnexpected } from './arcgisFake.mjs';
 
 const { syncIpcFromFill, refreshAutoZoruu } = await import('@/lib/ipcAutoWrite.ts');

@@ -16,6 +16,7 @@ import { arcgisPost } from '@/lib/query';
 import { t as tr } from '@/lib/i18nCore';
 import type { Grant } from './scopedAcl';
 import { UNSAFE_KEY } from './caps';
+import { logAudit, tableName } from './auditLog';
 
 export type RemoteRow = {
   username: string;
@@ -634,11 +635,29 @@ async function upsertByKey(usernameKey: string, attrs: Record<string, unknown>):
     const ok = [...(r.addFeatureResults ?? []), ...(r.updateFeatureResults ?? [])];
     const good = ok.length > 0 && ok.every((x) => x.error == null) && editOk(r.deleteFeatureResults);
     if (!good) noteWriteError(editErr(ok) || editErr(r.deleteFeatureResults) || tr('ArcGIS бичилтийг хүлээж авсангүй.'));
+    /* 2026-11-30 (аудит): эрхийн өөрчлөлт өөрчлөлтийн түүхэд (`auditLog`) — урьд нь эрх олгох · хасах огт бүртгэгддэггүй байв */
+    if (good) {
+      const table = tableName(url);
+      const newOid = (r.addFeatureResults ?? [])[0]?.objectId;
+      logAudit([
+        { table, oid: target ?? (typeof newOid === 'number' ? newOid : null), op: target != null ? 'update' : 'add', values: attrs },
+        ...dupes.map((oid) => ({ table, oid, op: 'delete' as const, values: { username: usernameKey } })),
+      ]);
+    }
     return good;
   } catch (e) {
     noteWriteError(e);
     return false;
   }
+}
+
+/** Дахин хадгалахын өмнөх шалгалт (цэвэр): мөр эхний уншилтаас хойш ХЭВЭЭР үү — засагч · түлхүүр · үүрэг · эрх · баримт */
+type RestampRow = { username?: unknown; role?: unknown; views?: unknown; docs?: unknown; last_edited_user?: unknown };
+export function restampSame(a: RestampRow | undefined, b: RestampRow | undefined): boolean {
+  if (!a || !b) return false;
+  const n = (v: unknown) => (v == null ? '' : String(v));
+  return n(a.last_edited_user).trim().toLowerCase() === n(b.last_edited_user).trim().toLowerCase()
+    && n(a.username) === n(b.username) && n(a.role) === n(b.role) && n(a.views) === n(b.views) && n(a.docs) === n(b.docs);
 }
 
 /**
@@ -662,11 +681,22 @@ export async function restampRowsOf(editor: string): Promise<number | null> {
       && trust.rowOk(r));
     const ups = rows.filter((r) => typeof r.objectid === 'number' && r.username != null)
       .map((r) => ({ attributes: { objectid: r.objectid, username: r.username } }));
+    /* 2026-11-30 (аудит): багц бүрийн ӨМНӨ мөрүүдийг дахин уншиж, эхний уншилтаас хойш ӨӨРЧЛӨГДСӨН мөрийг (өөр хүн зассан ·
+       утга нь солигдсон · устсан) алгасна — эс бөгөөс хооронд нь REST-ээр зассан мөр үндсэн админы нэрээр «хүчинтэй» болдог байв.
+       Цонх нэг уншилт → нэг бичилт хүртэл богиносно (бүрэн хаалт нь сервер талд л боломжтой). */
+    const byOid = new Map(rows.map((r) => [r.objectid as number, r] as const));
+    let done = 0;
     for (let i = 0; i < ups.length; i += 200) {
-      const r = await fl.applyEdits({ updateFeatures: ups.slice(i, i + 200) } as Parameters<typeof fl.applyEdits>[0]);
+      const part = ups.slice(i, i + 200);
+      const fresh = await queryAllRows(fl, '1=1');
+      const same = new Set(fresh.filter((f) => restampSame(byOid.get(f.objectid as number), f)).map((f) => f.objectid));
+      const send = part.filter((u) => same.has(u.attributes.objectid));
+      if (!send.length) continue;
+      const r = await fl.applyEdits({ updateFeatures: send } as Parameters<typeof fl.applyEdits>[0]);
       if (!(r.updateFeatureResults ?? []).every((x) => x.error == null)) return null;
+      done += send.length;
     }
-    return ups.length;
+    return done;
   } catch (e) {
     noteWriteError(e);
     return null;
@@ -686,6 +716,8 @@ async function removeByKey(usernameKey: string): Promise<boolean> {
     const dr = r.deleteFeatureResults ?? [];
     const good = dr.length === oids.length && editOk(dr);
     if (!good) noteWriteError(editErr(r.deleteFeatureResults) || tr('ArcGIS бичилтийг хүлээж авсангүй.'));
+    /* 2026-11-30 (аудит): устгалыг түлхүүртэй нь бүртгэнэ — аль эрхийн мөр алга болсныг түүхээс харна */
+    if (good) logAudit(oids.map((oid) => ({ table: tableName(url), oid, op: 'delete' as const, values: { username: usernameKey } })));
     return good;
   } catch (e) {
     noteWriteError(e);
@@ -713,6 +745,7 @@ export async function removeMalformedRow(oid: number, expectKey: string): Promis
     const dr = r.deleteFeatureResults ?? [];
     const good = dr.length === 1 && editOk(dr);
     if (!good) noteWriteError(editErr(r.deleteFeatureResults) || tr('ArcGIS бичилтийг хүлээж авсангүй.'));
+    if (good) logAudit([{ table: tableName(url), oid, op: 'delete', values: { username: expectKey } }]);
     return good;
   } catch (e) {
     noteWriteError(e);

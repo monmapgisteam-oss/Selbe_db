@@ -19,7 +19,7 @@ import { housingPct, pkgCostWeight, pkgCostTotal, cfWeightRow } from '@/lib/gdas
 import { paidShareOf, paidPctOf, withProjectContract } from '@/lib/paidShare';
 import { finPkgKey } from '@/lib/pkgAlias';
 import { loadNegtgelPct } from '@/lib/negtgel';
-import { latestLaborRow, laborHeadOf, EDIT_DATE_FIELD, OID_FIELD, ubDayKey } from '@/lib/ceo/workforce';
+import { latestLaborRow, laborHeadOf, pastLaborRows, EDIT_DATE_FIELD, OID_FIELD, ubDayKey } from '@/lib/ceo/workforce';
 import { isBlankIncident } from '@/lib/ceo/safety';
 import { isClearedStatus, loadLandStatus } from '@/lib/land';
 import {
@@ -672,7 +672,7 @@ export const loadHabeaSummary = cached(loadHabeaSummaryRaw, 5 * 60_000, ['HABEA'
 
 async function loadHabeaSummaryRaw(): Promise<ReportExtra['habea']> {
   const L = HABEA.labor.fields;
-  const [labor, incident] = await Promise.all([
+  const [labor0, incident] = await Promise.all([
     /* Огноо + компани тус бүрийн тоон талбарууд — «*» бүх баганыг татдаг байв
        (2026-08-21 гүйцэтгэлийн аудит) */
     queryFeatures(HABEA.labor.url, {
@@ -692,6 +692,8 @@ async function loadHabeaSummaryRaw(): Promise<ReportExtra['habea']> {
   ]);
 
   /* Хамгийн сүүлийн бүртгэл — маягт нэг мөрөөр «өнөөдрийн байдал»-ыг илэрхийлнэ */
+  /* 2026-11-30 (аудит): ирээдүйн огноотой (буруу шивсэн) маягт «сүүлийн бүртгэл» болохгүй */
+  const labor = pastLaborRows(labor0, Date.now());
   const last = latestLaborRow(labor);
   const head = last ? laborHeadOf(last) : null;
 

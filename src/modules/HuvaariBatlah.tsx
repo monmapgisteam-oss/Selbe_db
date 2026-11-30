@@ -369,7 +369,8 @@ export function HuvaariBatlah({
       const r = await returnStuckPlan({ oid: x.oid, approver: user?.username ?? '', reason: why });
       if (!r.ok) { setErr(r.error ? userError(r.error) : tr('Шийдвэр хадгалагдсангүй.')); return; }
       syncSubmitted(x.pkgKey);
-      setNote(tr('Гацсан илгээлт буцаагдлаа — зохиогч бичигдсэн огноог харж засаад дахин илгээнэ.'));
+      /* 2026-11-30 (аудит): «Төсөл төлөвлөгөө биелэлт»-ийн синкийн сануулгыг (`r.warn`) залгидаг байв — энгийн буцаалттай ижил харуулна */
+      setNote(tr('Гацсан илгээлт буцаагдлаа — зохиогч бичигдсэн огноог харж засаад дахин илгээнэ.') + (r.warn ? ` ${r.warn}` : ''));
       setReason((m) => { const n = new Map(m); n.delete(x.oid); return n; });
       setOpen(null);
       reload();

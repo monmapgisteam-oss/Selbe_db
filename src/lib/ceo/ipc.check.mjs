@@ -194,8 +194,9 @@ assert.equal(epochOf(null), null);
     'хэмнэлт 10.00 ₮',
   ]);
   const r2 = computeIpc(rows, NOW, { contract: 1000, paidContracted: 250 });
-  assert.deepEqual(r2.facts.slice(3, 5), ['гэрээлсэн дүн 1,000.00 ₮ (Cashflow)', 'гэрээнд эзлэх 25.00%'],
-    'ref өгвөл гэрээ ба хувь Cashflow CONTRACTED-оос');
+  /* 2026-11-30 (аудит): «(Cashflow)» шошгогүй (дүн нь ТТБ-ийн Төслийн нийт гэрээ) + хувийн тоологч ил */
+  assert.deepEqual(r2.facts.slice(3, 6), ['гэрээлсэн дүн 1,000.00 ₮', 'гэрээнд тооцох олголт 250.00 ₮', 'гэрээнд эзлэх 25.00%'],
+    'ref өгвөл гэрээ, тоологч, хувь');
   /* Урьдчилгаа мөрд `ipc_dugaar` null — «IPC-00» гэж БУРУУ дугаарлахгүй */
   assert.equal(r.issues.length, 0, 'бүх мөр эрүүл — анхааруулга алга');
 }
@@ -265,6 +266,27 @@ assert.equal(epochOf(null), null);
   seq = 0;
   const n = computeIpc([pay({ amount: 1, ipcNo: 1 })], NOW);
   assert.equal(n.asOf, null, 'гүйлгээний огноо огт байхгүй → null');
+}
+
+/* ══ 2026-11-30 (засвар): холимог кодоос салгасан зургийн гэрээ КОДТОЙ — «код бүртгэгдээгүй» гэж тоологдохгүй ══ */
+{
+  seq = 0;
+  const rows = [
+    pay({ code: 'Багц-2', pkg: 'Багц-2', workType: 'ТЭЗҮ,Судалгаа', contract: 500, amount: 300, ipcNo: 1 }),
+    pay({ code: 'Багц-2', pkg: 'Багц-2', workType: 'Барилга угсралт', contract: 100000, amount: 1200, ipcNo: 1 }),
+  ];
+  const s = summarize(rows);
+  assert.equal(s.contracts, 2, 'хоёр гэрээ');
+  assert.equal(s.noCode, 0, 'хоёулаа кодтой (урьд нь 1)');
+  assert.equal(ipcLevel(s), 'good', 'худал анхааруулгаар warn болохгүй');
+  const r = computeIpc(rows, NOW);
+  assert.ok(!r.issues.some((i) => /гэрээний код бүртгэгдээгүй/.test(i.text)), '«код бүртгэгдээгүй» анхааруулга гарахгүй');
+  assert.deepEqual(r.tables[0].rows.map((x) => x[0].v), ['Багц-2', 'Багц-2'], 'хүснэгтэд код «—» биш');
+  /* үнэхээр кодгүй гэрээ хэвээр тоологдоно */
+  seq = 0;
+  const bare = [pay({ code: null, amount: 5, ipcNo: 1 })];
+  assert.equal(summarize(bare).noCode, 1);
+  assert.ok(computeIpc(bare, NOW).issues.some((i) => /гэрээний код бүртгэгдээгүй/.test(i.text)));
 }
 
 /* ══════════════ 12. Хязгаар — «… бас N мөр» ил ══════════════ */

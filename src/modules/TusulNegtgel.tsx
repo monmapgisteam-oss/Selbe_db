@@ -344,7 +344,12 @@ function NegBody({ d: live, onDirty, reloadFailed, onReload }: {
       const r = await publishNegEdits(d.stored, model);
       setEdit(false);
       if (r.n > 0) setPosted(liveRef.current); else { setEdits(new Map()); setFrozen(null); }
-      setMsg({ ok: true, text: r.warn ? `${tr('Хадгалагдлаа — {0} мөр', r.n)} · ${r.warn}` : tr('Хадгалагдлаа — {0} мөр', r.n) });
+      /* 2026-11-30 (аудит): 187 нь «Төсөл төлөвлөгөө биелэлт»-ийн толь (`tree === 'code'`) үед энд хадгалсан утга дараагийн толилолтоор
+         (`negtgelMirror.mirrorUpdates`) мэдэгдэлгүй дарагддаг байв — хадгалахдаа ил хэлнэ */
+      const mirror = live.tree === 'code' && r.n > 0
+        ? tr('Анхаар: «Нэгтгэл гүйцэтгэл» хүснэгт нь «Төсөл төлөвлөгөө биелэлт»-ийн толь — «Төсөл төлөвлөгөө биелэлт» дахин уншигдахад эдгээр утга түүний утгаар солигдоно. Байнгын засварыг «Төсөл төлөвлөгөө биелэлт»-д хийнэ.')
+        : null;
+      setMsg({ ok: true, text: [tr('Хадгалагдлаа — {0} мөр', r.n), r.warn, mirror].filter(Boolean).join(' · ') });
     } catch (e) {
       setMsg({ ok: false, text: userError(e) });
     } finally {
@@ -1027,7 +1032,8 @@ export function Tree({ rows, calc, edit, toolbar, root, onTotal }: {
                   case 'code': return r.code;
                   case 'bagts': return r.bagts ?? '';
                   case 'name': return r.name;
-                  case 'budget': return c?.budget ? money2(c.budget) : '';
+                  /* 2026-11-30 (аудит): 0 ₮ төсөв «0.00» гэж харагдана — урьд нь төсөвгүй (хоосон) мөртэй ялгагддаггүй байв */
+                  case 'budget': return c?.budget != null ? money2(c.budget) : '';
                   case 'inSection': return p(c?.inSection, 2);
                   case 'inProject': return p(c?.inProject, r.depth <= 1 ? 0 : leafDeep ? 3 : 2);
                   case 'inTotal': return c?.outside || !c?.noTotal ? '' : c.inTotal === 0 ? tr('Тооцохгүй') : tr('Тооцохгүй (дээд мөр)');

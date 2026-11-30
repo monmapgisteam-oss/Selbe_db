@@ -1234,7 +1234,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
    * газрын зургийн pin-тэй ижил ангилал (`incKindClass`).
    */
   const incCounts = useMemo(() => {
-    const n: Record<IncKindClass, number> = { osol: 0, zurchil: 0, none: 0 };
+    const n: Record<IncKindClass, number> = { osol: 0, near: 0, zurchil: 0, none: 0 };
     for (const x of fInc) n[incKindClass(x.kind)] += 1;
     return n;
   }, [fInc]);
@@ -1389,7 +1389,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
    */
   const incStyle = useMemo(() => {
     if (!incOpen || !inc.length) return undefined;
-    const ids: Record<Exclude<IncKindClass, 'none'>, number[]> = { osol: [], zurchil: [] };
+    const ids: Record<Exclude<IncKindClass, 'none'>, number[]> = { osol: [], near: [], zurchil: [] };
     for (const x of inc) {
       const k = incKindClass(x.kind);
       if (k !== 'none' && x.oid > 0) ids[k].push(x.oid);
@@ -1399,8 +1399,8 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
         marker: 'pin' as const,
         size: 11.25, // = 15px — «Үл нийцлийн арилгалт»-ын pin-тэй ижил
         classes: {
-          expression: `var o = [${ids.osol.join(',')}];\nvar z = [${ids.zurchil.join(',')}];\nvar id = $feature.objectid;\n`
-            + "IIf(IndexOf(o, id) > -1, 'osol', IIf(IndexOf(z, id) > -1, 'zurchil', 'none'))",
+          expression: `var o = [${ids.osol.join(',')}];\nvar z = [${ids.zurchil.join(',')}];\nvar n = [${ids.near.join(',')}];\nvar id = $feature.objectid;\n`
+            + "IIf(IndexOf(o, id) > -1, 'osol', IIf(IndexOf(n, id) > -1, 'near', IIf(IndexOf(z, id) > -1, 'zurchil', 'none')))",
           hues: { ...INC_KIND_HUE },
         },
       },
@@ -1410,7 +1410,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const incLegend = useMemo(() => {
     if (!incStyle) return null;
     const has = new Set(inc.map((x) => incKindClass(x.kind)));
-    const name: Record<IncKindClass, string> = { osol: tr('Осол'), zurchil: tr('Зөрчил'), none: tr('Төрөл заагаагүй') };
+    const name: Record<IncKindClass, string> = { osol: tr('Осол'), near: tr('Осол дөхсөн'), zurchil: tr('Зөрчил'), none: tr('Төрөл заагаагүй') };
     return (Object.keys(INC_KIND_HUE) as IncKindClass[]).filter((k) => has.has(k)).map((k) => ({ k, hue: INC_KIND_HUE[k], label: name[k] }));
   }, [incStyle, inc]);
   const habeaLayerStyle = useMemo(
@@ -1499,11 +1499,13 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
       const raw = HABEA.labor.companies.find((c) => c.bagts && habeaPkgKey(c.bagts) === k)?.bagts;
       return raw ? tr(habeaPkgLabel(raw.replace(/\s*-\s*/, ' ').trim())) : k;
     };
-    const r = rateByPkg(hourDays, inc.filter((x) => incPass(x, 'pkg')), pkgOfCo, labelOf, incCoSfx);
+    /* 2026-11-30 (аудит): ДАВТАМЖИД ЗӨВХӨН «Осол» (`incKindClass` = osol — «Осол» KPI-тай ижил дүрэм). Урьд нь «Зөрчил» ба
+       төрөл заагаагүй бүртгэл ч тоологдож, 2 осол + 18 зөрчил → 40.0 «осол / 1 сая хүн-цаг» гардаг байв. */
+    const r = rateByPkg(hourDays, inc.filter((x) => incPass(x, 'pkg') && incKindClass(x.kind) === 'osol'), pkgOfCo, labelOf, incCoSfx);
     return habScope ? { ...r, items: r.items.filter((x) => habScope.includes(x.key)) } : r;
   }, [hourDays, inc, incPass, incCoSfx, habScope, pkgOfCo]);
   const rateMonth = useMemo(
-    () => rateByMonth(hourDays, fInc, {
+    () => rateByMonth(hourDays, fInc.filter((x) => incKindClass(x.kind) === 'osol'), {
       ymOf: (ms) => ubDayKey(ms).slice(0, 7), pkgOfCo, pkgs: pkgEff, cos: incCoSfx,
     }),
     [hourDays, fInc, pkgEff, incCoSfx, pkgOfCo],
@@ -1926,7 +1928,7 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
                 incNa ? null : share(incCounts.zurchil))}
             </>
           );
-        })(incCounts.osol + incCounts.zurchil + incCounts.none)}
+        })(incCounts.osol + incCounts.near + incCounts.zurchil + incCounts.none)}
         {/**
           * ӨМНӨХ БҮТЭН ДОЛОО ХОНОГИЙН ДУНДАЖ ОНОО (2026-09-17, хэрэглэгчийн хүсэлт).
           * Дүрэм, тооцоо: `habeaUzleg.prevWeek` ба `loadWeekScore`.

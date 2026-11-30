@@ -23,7 +23,9 @@ assert.equal(r({ field_12: 'zurchil' }).kind, 'Зөрчил');
 assert.equal(r({ field_12: null }).kind, '—', 'хоосон');
 assert.equal(r({ field_12: 'other', field_12_other: 'Осол дөхсөн' }).kind, 'Осол дөхсөн', '«Бусад» → _other');
 assert.equal(r({ field_7: 't1' }).type, 'Эмнэлгийн тусламж авсан гэмтэл');
-assert.deepEqual(['Осол', 'osol', 'Зөрчил', 'zurchil', '—', 'Осол дөхсөн'].map(incKindClass), ['osol', 'osol', 'zurchil', 'zurchil', 'none', 'osol']);
+/* 2026-11-30 (хэрэглэгч: «тусдаа»): «Осол дөхсөн» нь осол биш — тусдаа ангилал */
+assert.deepEqual(['Осол', 'osol', 'Зөрчил', 'zurchil', '—', 'Осол дөхсөн', 'осол дөхсөн', 'Дөхсөн осол', 'near miss'].map(incKindClass),
+  ['osol', 'osol', 'zurchil', 'zurchil', 'none', 'near', 'near', 'near', 'near']);
 
 /* Нэгтгэл */
 const items = [
@@ -32,7 +34,10 @@ const items = [
   { ...r({ field_12: 'zurchil' }), oid: 4, d: Date.UTC(2026, 9, 6), company: '—' },
   { ...r({ field_12: null }), oid: 5, d: 0 },
 ];
-assert.deepEqual(summarizeIncidents(items), { total: 4, osol: 1, zurchil: 2, none: 1 });
+assert.deepEqual(summarizeIncidents(items), { total: 4, osol: 1, near: 0, zurchil: 2, none: 1 });
+/* «Осол дөхсөн» тусдаа тоологдоно — «Осол»-ын тоонд орохгүй */
+assert.deepEqual(summarizeIncidents([...items, { ...r({ field_12: 'other', field_12_other: 'Осол дөхсөн' }), oid: 9, d: 0 }]),
+  { total: 5, osol: 1, near: 1, zurchil: 2, none: 1 });
 assert.deepEqual(byKind(items).map((b) => [b.label, b.value, b.color]),
   [['Осол', 1, INC_KIND_HUE.osol], ['Зөрчил', 2, INC_KIND_HUE.zurchil], ['Төрөл заагаагүй', 1, INC_KIND_HUE.none]]);
 assert.deepEqual(byKind(items.slice(0, 2)).map((b) => b.label), ['Осол', 'Зөрчил'], 'заагаагүй 0 бол харагдахгүй');

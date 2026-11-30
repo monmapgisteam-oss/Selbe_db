@@ -18,13 +18,13 @@ import { INK, MUTED, BAND, LINE, barChart, badge, countBy, pctTxt, type Bucket, 
 import { INC_KIND_HUE, incKindClass, type Inc, type IncKindClass } from '@/lib/habeaIncident';
 import { ubDayKey } from '@/lib/ceo/workforce';
 
-export const INC_KIND_LABEL: Record<IncKindClass, string> = { osol: 'Осол', zurchil: 'Зөрчил', none: 'Төрөл заагаагүй' };
+export const INC_KIND_LABEL: Record<IncKindClass, string> = { osol: 'Осол', near: 'Осол дөхсөн', zurchil: 'Зөрчил', none: 'Төрөл заагаагүй' };
 /** Цайвар дэвсгэр дээрх тоо — шар (`#eab308`) уншигдахгүй тул бараан шар */
-const KIND_INK: Record<IncKindClass, string> = { osol: INC_KIND_HUE.osol, zurchil: '#a16207', none: MUTED };
+const KIND_INK: Record<IncKindClass, string> = { osol: INC_KIND_HUE.osol, near: '#c2410c', zurchil: '#a16207', none: MUTED };
 
-export type IncidentSummary = { total: number; osol: number; zurchil: number; none: number };
+export type IncidentSummary = { total: number; osol: number; near: number; zurchil: number; none: number };
 export function summarizeIncidents(items: readonly Inc[]): IncidentSummary {
-  const s: IncidentSummary = { total: items.length, osol: 0, zurchil: 0, none: 0 };
+  const s: IncidentSummary = { total: items.length, osol: 0, near: 0, zurchil: 0, none: 0 };
   for (const x of items) s[incKindClass(x.kind)] += 1;
   return s;
 }
@@ -32,8 +32,8 @@ export function summarizeIncidents(items: readonly Inc[]): IncidentSummary {
 /** «Осол / зөрчил» — осол · зөрчил үргэлж, заагаагүй нь байвал л */
 export function byKind(items: readonly Inc[]): Bucket[] {
   const s = summarizeIncidents(items);
-  return (['osol', 'zurchil', 'none'] as const)
-    .filter((k) => k !== 'none' || s.none > 0)
+  return (['osol', 'near', 'zurchil', 'none'] as const)
+    .filter((k) => (k !== 'none' && k !== 'near') || s[k] > 0)
     .map((k) => ({ label: INC_KIND_LABEL[k], value: s[k], color: INC_KIND_HUE[k] }));
 }
 

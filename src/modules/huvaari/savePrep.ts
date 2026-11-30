@@ -6,6 +6,7 @@ import {
 } from '@/lib/huvaariObyem';
 import type { ADraft, Draft, PlanKind, ResDraft } from './types';
 import { obKey, remapOids } from './util';
+import { negjOf } from '@/modules/sheet/negj';
 
 /**
  * ХУУЧИН ЖААЗ → ШИНЭ ЖААЗЫН OID ЗУРАГЛАЛ — бүрэн (2026-10-09). Эхлээд `remapOids` (эцэг бүлгийн зам ›
@@ -253,7 +254,9 @@ export async function prepareSave({
         des,
         ajilNo: r.no,
         ajilNer: r.work,
-        negj: '',
+        /* 2026-11-30 (аудит): нэгжийг хоосон бичдэг байв — тоо бүр нэгжтэйгээ (`WorkMeta.negj`); «Гүйцэтгэл бөглөх»-ийн харуулдаг
+           нэгжтэй ижил эх (`negjOf`, орчуулаагүй), таарахгүй бол хоосон */
+        negj: negjOf(r.work) ?? '',
         niit: r.vol,
       };
       const prev = obPlan.get(des)?.get(blok) ?? new Map<string, number>();

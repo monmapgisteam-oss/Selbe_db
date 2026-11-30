@@ -130,13 +130,16 @@ const same = (a: unknown, b: unknown): boolean => {
  * ба барилгын ажлын төрөл ХОЛИЛДСОН бол зургийн мөрүүд тусдаа бүлэг болно (төрөлгүй мөр — AUTO гүйцэтгэл — барилгынхтай).
  */
 const DESIGN_MARK = '\u0000зураг';
+/** IPC-ийн баримтын мөр (`PAY|…` төлбөр · `IPC|…` хуучин баримт) — `ipc.isIpcDocRow`-той НЭГ дүрэм (2026-11-30, засвар):
+    салгасан зургийн гэрээ IPC баримт эзэмшдэггүй тул ажлын төрлөөс үл хамааран барилгын бүлэгт, төрлийг шийдэхэд орохгүй */
+const isIpcDocRow = (r: Row): boolean => /^(PAY|IPC)\|/.test(txt(r[HO_IPC.payFields.id]));
 export const contractKeyLabel = (key: string): string => key.replace(DESIGN_MARK, ' · зураг');
 export function contractKeyer(hoRows: readonly Row[]): (r: Row) => string {
   const kinds = new Map<string, Set<boolean>>();
   for (const r of hoRows) {
     const code = txt(r[HC.code]);
     const wt = txt(r[HC.workType]);
-    if (!code || !wt) continue;
+    if (!code || !wt || isIpcDocRow(r)) continue;
     const s = kinds.get(code) ?? new Set<boolean>();
     s.add(phasesOf(wt) === PH_DESIGN);
     kinds.set(code, s);
@@ -145,7 +148,7 @@ export function contractKeyer(hoRows: readonly Row[]): (r: Row) => string {
     const code = txt(r[HC.code]);
     if (!code || (kinds.get(code)?.size ?? 0) < 2) return code;
     const wt = txt(r[HC.workType]);
-    return wt && phasesOf(wt) === PH_DESIGN ? `${code}${DESIGN_MARK}` : code;
+    return wt && !isIpcDocRow(r) && phasesOf(wt) === PH_DESIGN ? `${code}${DESIGN_MARK}` : code;
   };
 }
 

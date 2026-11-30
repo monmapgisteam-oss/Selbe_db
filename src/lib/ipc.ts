@@ -58,6 +58,14 @@ export type HoContract = {
   code: string;
   /** `pkgKeyOf(bagts)` — багц↔гэрээ холбоосын түлхүүр. ДИАПАЗОН мөрд `''` */
   key: string;
+  /**
+   * 2026-11-30 (засвар): мөрүүдийн ЖИНХЭНЭ `geree_kod`. Ердийн гэрээнд `code`-той ижил. Холимог кодоос салгасан зургийн
+   * гэрээнд `code` = '' (IPC-ийн урсгал · 238-ийн баримт кодоор барилгын гэрээнд харьяалагдана) боловч энд код нь хэвээр —
+   * «код бүртгэгдээгүй» гэж тоолох · харуулахад ҮҮНИЙГ (`hoCodeOf`) хэрэглэнэ. Үнэхээр кодгүй гэрээнд ''.
+   */
+  srcCode: string;
+  /** Холимог кодоос салгасан зургийн (ТЭЗҮ · судалгаа) гэрээ — `code` = '', `srcCode` = жинхэнэ код */
+  designSplit: boolean;
   /** Гэрээ бүхлээрээ цуцлагдсан — нийт дүнд орохгүй */
   cancelled: boolean;
   /** `bagts` түүхий утга — ХАРАГДАХ нэр */
@@ -113,6 +121,8 @@ function pickField(pays: readonly Row[], field: string, warn: boolean): unknown 
  */
 /** Кодгүй бүлгийн дотоод түлхүүрийн угтвар — `geree_kod`-д хэзээ ч гарахгүй тэмдэгт */
 const NO_CODE_KEY = '\u0000';
+/** Холимог кодоос салгасан зургийн гэрээний түлхүүрийн угтвар — араас нь жинхэнэ `geree_kod` */
+const DESIGN_KEY = `${NO_CODE_KEY}d:`;
 
 /**
  * ГЭРЭЭ ЦУЦЛАГДСАН УУ — гараар оруулсан (AUTO биш) мөрүүд бүгд «Цуцлагдсан». AUTO мөр нь гэрээг сэргээхгүй.
@@ -124,12 +134,71 @@ export function contractCancelled(pays: readonly Row[]): boolean {
   return set.length > 0 && set.every((r) => str(r[HO_IPC.status.field]).trim() === HO_IPC.status.cancelled);
 }
 
+/** Ажлын төрөл ТЭЗҮ · судалгааных уу — `hoSync/compute.phasesOf`-той нэг дүрэм (тэндээс импортлохгүй: тойрог хамаарал) */
+const isDesignType = (v: unknown): boolean => /тэзү|судалгаа/i.test(str(v));
+
+/**
+ * IPC-ИЙН БАРИМТЫН МӨР (2026-11-30, засвар) — батлагдсан IPC-ийн төлбөрийн мөр (`PAY|код|дугаар`, `ipcDocTable.PAY_PREFIX`) ба
+ * хуучин IPC баримт (`IPC|код|дугаар`, `ipcFlow.DOC_PREFIX`). Холимог кодоос салгасан зургийн гэрээ IPC баримт эзэмшдэггүй
+ * (`code` = ''), тиймээс ийм мөр `ajliin_turul`-аас үл хамааран БАРИЛГЫН гэрээнийх: хуучин `headOf` зургийн толгой мөрөөс
+ * «ТЭЗҮ,Судалгаа» хуулсан `PAY|…` мөр зургийн гэрээнд бүлэглэгдэж, барилгын картаас төлбөр алга болж, `approveDoc` дахин
+ * оролдлогод бичигдсэн мөрөө олохгүй хоёр дахь төлбөр бичих эрсдэлтэй байв. Угтварыг энд давтсан — тэр модулиуд энэ файлыг
+ * импортолдог (тойрог хамаарал); `hoSync/compute.isIpcDocRow`-той НЭГ дүрэм.
+ */
+export const isIpcDocRow = (r: Row): boolean => /^(PAY|IPC)\|/.test(str(r[P.id]));
+/** Мөр ЗУРГИЙН гэрээнийх үү — ажлын төрөл зургийнх БА IPC-ийн баримтын мөр биш */
+const isDesignRow = (r: Row): boolean => !isIpcDocRow(r) && isDesignType(r[C.workType]);
+
+/**
+ * Гэрээний БҮРТГЭГДСЭН код — харуулах · «кодгүй гэрээ» тоолоход. Холимог кодоос салгасан зургийн гэрээ кодтой (`srcCode`),
+ * «кодгүй» биш. `srcCode`-гүй (гараар угсарсан) объектод `code`.
+ */
+export const hoCodeOf = (c: Pick<HoContract, 'code'> & { srcCode?: string }): string => c.code || c.srcCode || '';
+
+/**
+ * Нэг `geree_kod`-оор сервероос ШИНЭЭР уншсан мөрүүдээс (`fresh`) КАРТЫН гэрээнийхийг л үлдээнэ — `groupHo`-той НЭГ хуваалт
+ * (2026-11-30, засвар). Код холимог бол барилгын карт (`pays`-д зургийн биш мөр бий) зургийн мөрүүдийг авахгүй, зургийн
+ * карт (бүх мөр нь зургийн төрөл) зөвхөн зургийнхыг авна. Холимог биш кодонд `fresh` хэвээр.
+ * Урьд нь дэлгэцийн шалгалт картын мөрөөр, бичилт кодын БҮХ мөрөөр явж: зургийн гэрээний олголт барилгын гэрээг цуцлуулахгүй,
+ * эсвэл цуцлалт зургийн гэрээг хамт «Цуцлагдсан» болгодог байв.
+ */
+export function sameContractRows(fresh: readonly Row[], pays: readonly Row[]): readonly Row[] {
+  const kinds = new Set<boolean>();
+  for (const r of fresh) {
+    const wt = str(r[C.workType]).trim();
+    if (wt && !isIpcDocRow(r)) kinds.add(isDesignType(wt));
+  }
+  if (kinds.size < 2) return fresh;
+  /* `PAY|…` · `IPC|…` мөр үргэлж барилгын тал (`isDesignRow`) */
+  const design = pays.length > 0 && pays.every(isDesignRow);
+  return fresh.filter((r) => isDesignRow(r) === design);
+}
+
 export function groupHo(rows: readonly Row[]): HoContract[] {
+  /* 2026-11-30 (аудит): синк (`hoSync/compute.contractKeyer`) нэг кодонд зургийн ба барилгын ажлын төрөл ХОЛИЛДСОН бол зургийн
+     мөрүүдийг тусдаа гэрээ гэж үзээд өөр гэрээт дүн · дугаар · гүйцэтгэгч бичдэг (ХО-0075…0081, ХО-0380…0384). Энд зөвхөн
+     кодоор бүлэглэдэг байсан тул нэг карт дээр эхний мөрийн гэрээт дүн гарч, нөгөө гэрээний дүн нийлбэрээс алга болдог байв.
+     Одоо ижил дүрэм: холимог кодын зургийн мөрүүд тусдаа гэрээ; төрөлгүй мөр (AUTO гүйцэтгэл) барилгынхтай.
+     Салгасан зургийн гэрээний `code` = '' (IPC үүсгэх · цуцлах · 238-ийн баримт кодоор барилгын гэрээнийх), жинхэнэ код нь
+     `srcCode`-д — «код бүртгэгдээгүй» БИШ.
+     2026-11-30 (засвар): `PAY|…` · `IPC|…` мөр (`isIpcDocRow`) төрлийг шийдэхэд орохгүй, хэзээ ч салгагдахгүй — барилгын гэрээнд. */
+  const kinds = new Map<string, Set<boolean>>();
+  for (const r of rows) {
+    const code = str(r[C.code]).trim();
+    const wt = str(r[C.workType]).trim();
+    if (!code || !wt || isIpcDocRow(r)) continue;
+    const k = kinds.get(code) ?? new Set<boolean>();
+    k.add(isDesignType(wt));
+    kinds.set(code, k);
+  }
   const byCode = new Map<string, Row[]>();
   rows.forEach((r, i) => {
     const code = str(r[C.code]).trim();
     const cno = code ? '' : str(r[C.contractNo]).trim();
-    const key = code || (cno ? `${NO_CODE_KEY}n:${cno}` : `${NO_CODE_KEY}${num(r[HO_IPC.oid]) ?? `i${i}`}`);
+    const split = !!code && (kinds.get(code)?.size ?? 0) > 1 && isDesignRow(r);
+    const key = split
+      ? `${DESIGN_KEY}${code}`
+      : code || (cno ? `${NO_CODE_KEY}n:${cno}` : `${NO_CODE_KEY}${num(r[HO_IPC.oid]) ?? `i${i}`}`);
     const g = byCode.get(key);
     if (g) g.push(r); else byCode.set(key, [r]);
   });
@@ -137,6 +206,7 @@ export function groupHo(rows: readonly Row[]): HoContract[] {
   const out: HoContract[] = [];
   for (const [key, pays] of byCode) {
     const code = key.startsWith(NO_CODE_KEY) ? '' : key;
+    const designSplit = key.startsWith(DESIGN_KEY);
     const pick = (f: string, warn = true) => pickField(pays, f, warn);
     const pkg = pick(C.pkg, false);
     /* Цуцлагдсан гэрээ нийт дүнд орохгүй — мөрүүд нь карт дээр харагдсаар */
@@ -146,12 +216,15 @@ export function groupHo(rows: readonly Row[]): HoContract[] {
     const paidTotal = sumPaid(pays);
     out.push({
       code,
+      srcCode: designSplit ? key.slice(DESIGN_KEY.length) : code,
+      designSplit,
       cancelled,
       key: pkgKeyOf(pkg),
       pkg: str(pkg),
       project: str(pick(C.project)),
       contractor: str(pick(C.contractor)),
-      workType: str(pick(C.workType)),
+      /* 2026-11-30 (засвар): ажлын төрөл гэрээний мөрөөс — `PAY|…` · `IPC|…` мөр хуучин (зургийн) төрөл тээж болно; зөвхөн тэд л бол тэднээс */
+      workType: str(pickField(pays.filter((r) => !isIpcDocRow(r)), C.workType, true) ?? pick(C.workType, false)),
       contractNo: str(pick(C.contractNo)),
       budgetTotal,
       contractTotal,

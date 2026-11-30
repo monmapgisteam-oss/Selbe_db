@@ -19,9 +19,10 @@ import { Icon } from '@/components/Icon';
 import { money2, num, pct, PCT_DEC, dateTime } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
 import { invalidateAll } from '@/lib/dataBus';
-import { loadExecReport, execFindings, askExecSummary, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel } from '@/lib/execReport';
+import { loadExecReport, execFindings, askExecSummary, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel, execTypePerfText } from '@/lib/execReport';
 import { money } from '@/lib/execInfographic';
 import { planScopeNote } from '@/lib/gdash';
+import { ubDayKey } from '@/lib/ceo/workforce';
 import { coverageOk, coverageNote } from '@/lib/planProgress';
 import { PARCEL_CLEARED } from '@/lib/services';
 import { downloadExecPdf, downloadInfographic } from '@/lib/execPdf';
@@ -65,6 +66,15 @@ export function ExecReport() {
   const [periodNow, setPeriodNow] = useState<number | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { const now = Date.now(); setDate(dateTime(now)); setPeriodNow(now); }, []);
+  /* 2026-11-30 (аудит): хуудас шөнө дамжин нээлттэй үлдвэл «30 хоног» · «энэ сар»-ын цонх өчигдрөөр хөлддөг байв — өдөр
+     солигдоход (Улаанбаатар) хугацааны «одоо»-г шинэчилнэ; өдөр хэвээр бол төлөв хөндөгдөхгүй (дахин ачаалалгүй) */
+  useEffect(() => {
+    const id = setInterval(() => {
+      const now = Date.now();
+      setPeriodNow((prev) => (prev != null && ubDayKey(prev) !== ubDayKey(now) ? now : prev));
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
   const [pkey, setPkey] = useState<ExecPeriodKey>('30d');
   const [custom, setCustom] = useState<{ from: string; to: string }>({ from: '', to: '' });
   // Selection changes immediately, without a render using the previous period.
@@ -341,7 +351,7 @@ export function ExecReport() {
                   fmt={money}
                   items={x.gdash.byType.map((t, i) => ({
                     label: tr(t.label), value: t.cost, hot: i === 0,
-                    text: `${money(t.cost)} · ${pct(t.perf ?? 0, 1)}`,
+                    text: `${money(t.cost)} · ${execTypePerfText(t)}`,
                   }))}
                 />
                 <Cap no={period ? '1.3' : '1.2'}>{tr('Ажлын төрлөөр (төсөв, гэрээлсэн дүн, гүйцэтгэл)')}</Cap>
@@ -352,7 +362,7 @@ export function ExecReport() {
                       <tr key={t.label}>
                         <td>{tr(t.label)}</td><td className={r.num}>{num(t.n)}</td><td className={r.num}>{num(t.contracted)}</td>
                         <td className={r.num}>{money2(t.cost)}</td><td className={r.num}>{t.contract > 0 ? money2(t.contract) : '—'}</td>
-                        <td className={r.num}>{pct(t.perf ?? 0, 1)}</td>
+                        <td className={r.num}>{execTypePerfText(t)}</td>
                       </tr>
                     ))}
                     <tr className={r.total}>
@@ -444,7 +454,9 @@ export function ExecReport() {
                       ? { label: tr('Зөрүү (нэгж хувь)'), value: '—', sub: coverageNote(x.prog.planCoverage) || tr('хуваарь дутуу — дүгнэхгүй') }
                       : { label: tr('Зөрүү (нэгж хувь)'), value: x.prog.gap == null ? '—' : `${x.prog.gap > 0 ? '−' : x.prog.gap < 0 ? '+' : ''}${num(Math.abs(x.prog.gap), PCT_DEC)}`, sub: x.prog.gap == null ? undefined : x.prog.gap >= LATE_GAP ? tr('хоцрогдол') : x.prog.gap < 0 ? tr('түрүүлэлт') : tr('хуваарийн дагуу') },
                   ]} />
-                  <PlanMeter value={x.prog.actual} plan={coverageOk(x.prog.planCoverage) ? x.prog.planned : null} label={tr('Орон сууцны барилга угсралт')} />
+                  {/* 2026-11-30 (аудит): дээрх «Бодит» хавтантай НЭГ хүрээ — хуваарьгүй багц хасагдсан бол `actualLag` (урьд нь бүх багцын
+                      `actual`-ыг хуваарьтай багцын төлөвлөгөөтэй зэрэгцүүлж, хавтангийн зөрүүнээс өөр зөрүү зурдаг байв) */}
+                  <PlanMeter value={x.prog.planExcluded.length ? x.prog.actualLag : x.prog.actual} plan={coverageOk(x.prog.planCoverage) ? x.prog.planned : null} label={tr('Орон сууцны барилга угсралт')} />
                   {x.prog.planExcluded.length > 0 && <p className={r.note}>{planScopeNote(x.prog.planExcluded)}</p>}
                   <Fig no={String(execSectionNo('prog'))}>{tr('Багц тус бүрийн биет гүйцэтгэл')}</Fig>
                   {/* 2026-11-30 (аудит): «Багцын гүйцэтгэл» уншигдаагүй бол бүх багцыг «0.0%» гэж зурахгүй; хугацааны сум (бөглөх хуудасны

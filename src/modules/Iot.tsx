@@ -14,7 +14,7 @@ import { useLayerPicks } from '@/lib/useLayerPicks';
 import { useAsync } from '@/lib/useAsync';
 import {
   loadSensors, RANGES, SENSOR_STALE_H, withGaps, type RangeKey, type SensorLive, type MetricSeries,
-  UB_OFFSET_MS,
+  UB_OFFSET_MS, HIGHER_IS_GOOD,
 } from '@/lib/sensors';
 import { num } from '@/lib/format';
 import { VIEW_BY_KEY } from '@/lib/services';
@@ -177,6 +177,10 @@ function ChartCard({ c, height = 150 }: { c: Card; height?: number }) {
           /* Босго нь `sensors.ts`-д хэмжигдэхүүн тус бүрд. Оноогоогүй бол
              (гэрэлтүүлэг, хуримтлагдсан тоолуур) шугам зурагдахгүй. */
           alert={c.m.alert}
+          /* 2026-11-30 (аудит): хөрсний чийг — босгоос ДООШ (хуурай) нь улаан; CEO хавтан, Telegram мэдэгдэлтэй ижил чиглэл */
+          alertBelow={HIGHER_IS_GOOD.has(`${c.s.key}:${c.m.key}`)}
+          /* хуримтлагдсан тоолуур — тэнхлэг 0-оос биш, заалтын мужаас (өсөлт нь харагдана) */
+          zeroBase={!c.m.dailyDiff}
           points={trendPts}
         />
       </div>

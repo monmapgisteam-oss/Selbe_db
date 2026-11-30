@@ -356,10 +356,11 @@ export function dirtyCapKeys(): string[] {
 }
 
 /** ЭНЭ СЕШНД ҮҮСЭЭГҮЙ dirty эрхүүд (2026-09-25) — «Дахин синк»-ийн баталгаажуулалтад */
-export function foreignCapsDirty(): { key: string; by: string }[] {
+export function foreignCapsDirty(): { key: string; by: string; caps: CapKey[] }[] {
   return Object.entries(loadDirty())
     .filter(([k, v]) => mineCaps.get(k) !== serCaps(v.caps))
-    .map(([key, v]) => ({ key, by: v.by }));
+    /* 2026-11-30 (аудит): `caps` — ЯМАР эрх бичигдэхийг баталгаажуулах асуултад харуулна (хоосон = бүгдийг хасах) */
+    .map(([key, v]) => ({ key, by: v.by, caps: [...v.caps] }));
 }
 
 /**
@@ -549,6 +550,8 @@ export function subscribeCaps(fn: () => void): () => void {
  * Үлдсэн dirty тоог буцаана.
  */
 export async function retryCapsDirty(onlyMine = false): Promise<number> {
+  /* 2026-11-30 (аудит): өмнөх сешний эрхийг ч бичдэг ИЛ зам — `setCaps`-тай ижлээр зөвхөн админ */
+  if (!onlyMine) requireSuper();
   const done = await retryDirtyCaps(onlyMine);
   if (Object.keys(done).length) {
     const merged: Store = { ...cache };

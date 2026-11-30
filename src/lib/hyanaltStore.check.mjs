@@ -49,4 +49,32 @@ assert.equal((retry.match(/SEEN_DONE\.add\(/g) ?? []).length, 1);
   assert.ok(ar.indexOf('again.sub.done || again.sub.payload.archiveOid != null') < iChk, 'давталтын (аль хэдийн архивлагдсан) зам хөндөгдөөгүй');
 }
 
+/* 5 · 2026-11-30 (аудит F3): илгээлтийн мөр алга үед «хуучин мөр» гэж шууд итгэхгүй — архивын жаазаар баталсан үед л */
+{
+  const { legacyArchiveDeny } = await import('./hyanaltStore.ts');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.11.10 · Багц 3.2', null), 'missing', 'архивт тэр дугаартай мөр алга → татгалзана');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.11.10 · Багц 3.2', '2026-10-02'), 'day', 'өөр өдрийн жааз (дугаар санамсаргүй таарсан) → татгалзана');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.11.10', '2026-11-10'), null, 'ижил өдрийн жааз → хуучин мөр');
+  assert.equal(legacyArchiveDeny('Хуучин нэртэй ажил', '2026-08-25'), null, 'өдөргүй нэртэй хуучин мөр — жааз байвал хэвээр');
+  const ar = src.slice(src.indexOf('async function archiveSubmission('), src.indexOf('async function closeAfterArchive('));
+  assert.ok(!ar.includes('if (!staged) return { ok: true, archiveOid: subOid };'), 'шалгалтгүй хуучин зам үлдээгүй');
+  assert.match(ar, /if \(!staged\) \{[\s\S]{0,900}legacyFrameDays\([\s\S]{0,400}legacyArchiveDeny\(/, 'илгээлтгүй мөр архивын жаазаар шалгагдана');
+  /* 2026-11-30 (засварын хяналт): нэг багц хоёр архивын хуудастай (OBJECTID тус тусдаа) — АЛЬ НЭГ хуудасны өдөр таарвал хуучин мөр */
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.08.25', ['2026-08-10', '2026-08-25']), null, 'эхний хуудас өөр өдөр, хоёр дахь нь таарсан → зөвшөөрнө');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.08.25', ['2026-08-25', '2026-08-10']), null, 'дараалал хамаагүй');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.08.25', ['2026-08-10', '2026-09-01']), 'day', 'аль ч хуудсанд тэр өдрийн жааз алга → татгалзана');
+  assert.equal(legacyArchiveDeny('Гүйцэтгэл · 2026.08.25', []), 'missing', 'нэг ч хуудсанд мөр алга → татгалзана');
+  assert.equal(legacyArchiveDeny('Хуучин нэртэй ажил', ['2026-08-10']), null, 'өдөргүй нэр — аль нэг хуудсанд жааз байвал хэвээр');
+  {
+    const fn = src.slice(src.indexOf('async function legacyFrameDays('));
+    const body = fn.slice(0, fn.indexOf('\n}'));
+    assert.ok(body.length > 100, 'legacyFrameDays олдсон');
+    assert.ok(!/\breturn m2d\(/.test(body), 'эхний таарсан хуудсаар зогсохгүй — багцын бүх архивын хуудсыг шалгана');
+    assert.match(body, /days\.push\(/, 'хуудас бүрийн өдрийг цуглуулна');
+    assert.match(ar, /legacyArchiveDeny\(String\(cur\[F\.ajil\] \?\? ''\), fd\)/, 'бүх хуудасны өдрийн жагсаалтаар шийднэ');
+  }
+  /* нөхөлт: гацсан мөрд нэр бичихийн өмнө өөрийгөө батлах дүрэм (аудит F4) */
+  assert.match(retry, /if \(!logged\) \{[\s\S]{0,700}authz\(final, me, bagts, bypass, live\[F\.history\] \?\? '', \{ row: live, who: name \}, subr\.list\)\) continue;/, 'нөхөлт: өмнөх шатыг зөвшөөрсөн/бөглөсөн хүн эцсийн батлагчаар бичигдэхгүй');
+}
+
 console.log('hyanaltStore.check: OK');

@@ -8,7 +8,7 @@ import { hasCap, type CapKey } from './caps';
 import { currentUser } from './who';
 import { invalidate } from './dataBus';
 import { CASHFLOW_NEW, canonPkg, pkgKeyOf } from './services';
-import { STORED_WEIGHT, isAddedWork, isSplitParent, tenderLockWhy, ubToday, type PhaseKind, type PlanNode, type PlanStoredRow, type PlanTree } from './projectPlan';
+import { STORED_WEIGHT, isAddedWork, isSplitParent, registerLockWhy, tenderLockWhy, ubToday, type PhaseKind, type PlanNode, type PlanStoredRow, type PlanTree } from './projectPlan';
 
 const F = CASHFLOW_NEW.fields;
 const DAY = 86_400_000;
@@ -59,6 +59,10 @@ export function editWhy(n: PlanNode, k: PlanEditKey, today: number = ubToday()):
   }
   if (k !== 'pct') return null;
   if (!MANUAL_PHASES.has(n.phase)) return tr('Энэ үе шатын гүйцэтгэл системээс бодогдоно');
+  /* 2026-11-30 (аудит): бүртгэлээр дарагддаг мөр («Зөвшөөрөл» бүртгэлд мөртэй багцын зөвшөөрлийн мөр, «Зургийн бүртгэл»-д
+     зурагтай багцын зураг төслийн навч) — оруулсан хувь тооцоонд орохгүй, синкээр дарагддаг тул засахгүй */
+  const reg = registerLockWhy(n);
+  if (reg) return reg;
   if (n.children.length) return tr('Дэд мөрүүдээс бодогдоно');
   return tenderLockWhy(n, today);
 }
@@ -236,8 +240,9 @@ export function saveInTotal(oid: number, v: 0 | 1) {
 }
 
 /**
- * «Дээд мөрийн гүйцэтгэлд тооцох» (2026-11-17, хэрэглэгч; нэр 2026-11-23) — 1 Тооцно · 0 Тооцохгүй. Унтраасан мөр эцэг мөрүүдийн
- * (бүлэг, үе шат) нийлбэр ба жингээс хасагдана; Төслийн нийт мөрд ХЭВЭЭР орно (бие даасан унтраалга); өөрийн бодолт хэвээр.
+ * «Дээд мөрийн гүйцэтгэлд тооцох» (2026-11-17, хэрэглэгч; нэр 2026-11-23) — 1 Тооцно · 0 Тооцохгүй.
+ * 2026-11-30 (аудит, тайлбарыг кодтой тааруулав): 2026-11-24-өөс энэ унтраалга зөвхөн БАГЦЫН ГҮЙЦЭТГЭЛИЙГ тодорхойлно
+ * (`projectPlan.packageProgress`) — модны (бүлэг · үе шат · Төслийн нийт) нийлбэр, жинд НӨЛӨӨЛӨХГҮЙ (`projectPlan.computePlan`).
  */
 export function saveInPhase(oid: number, v: 0 | 1) {
   return write({ updates: [{ [CASHFLOW_NEW.oid]: oid, [F.inPhase]: v }] }, switchCap());

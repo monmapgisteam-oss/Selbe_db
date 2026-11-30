@@ -56,7 +56,9 @@ const numOf = (v: string): number | null => {
   const x = Number(t);
   return Number.isFinite(x) ? x : null;
 };
-const msOrNull = (v: unknown): number | null => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+/** Сарын хувийн нийлбэр 100%-иас ИХ үү (0.01-ийн тоймлолын зөрүүг тооцохгүй) — их бол хадгалахгүй (2026-11-30) */
+export const pctOver = (sum: number): boolean => sum - 100 >= 0.01;
+const msOrNull =(v: unknown): number | null => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const dayText = (ms: number | null): string => (ms == null ? '' : new Date(ms).toISOString().slice(0, 10));
 
 /** «YYYY-MM» ± n сар */
@@ -276,6 +278,9 @@ function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean
     if (startMs != null && endMs != null && endMs < startMs) { setErr(tr('Дуусах огноо эхлэх огнооноос өмнө байна.')); return; }
     const bad = months.filter((k) => { const t = textOf(k).trim(); const x = numOf(t); return t !== '' && (x == null || x < 0 || x > 100); });
     if (bad.length) { setErr(tr('Сарын хувь 0–100 хооронд тоо байх ёстой: {0}.', bad.join(', '))); return; }
+    /* 2026-11-30 (аудит): нийлбэр 100%-иас ИХ бол хадгалахгүй — сарын мөнгө = гэрээний дүн × хувь тул төлөвлөсөн мөнгө гэрээний
+       дүнгээс давдаг байв. 100%-иас бага нь хэсэгчилсэн оруулга тул хэвээр зөвшөөрнө (сануулгатай). */
+    if (months.some((k) => k in pend) && pctOver(sum)) { setErr(tr('Сарын хувийн нийлбэр 100%-иас их ({0}%) — төлөвлөсөн мөнгө гэрээний дүнгээс давна. Саруудын хувийг бууруулна уу.', num(sum, 2))); return; }
     setBusy(true);
     setErr(null);
     setMsg(null);
@@ -360,7 +365,9 @@ function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean
           </div>
         )}
         {any && Math.abs(sum - 100) >= 0.01 && (
-          <p className={c.warn}>{tr('⚠ Нийлбэр 100% биш ({0}%) — үлдэгдэл нь S-муруйд орохгүй.', num(sum, 2))}</p>
+          <p className={c.warn}>{pctOver(sum)
+            ? tr('⚠ Нийлбэр 100%-иас их ({0}%) — төлөвлөсөн мөнгө гэрээний дүнгээс давна; хувийн өөрчлөлт хадгалагдахгүй.', num(sum, 2))
+            : tr('⚠ Нийлбэр 100% биш ({0}%) — үлдэгдэл нь S-муруйд орохгүй.', num(sum, 2))}</p>
         )}
         {outside.length > 0 && (
           <p className={c.warn}>{tr('⚠ Эхлэх, дуусах огнооноос гадуурх сард хувь байна: {0}.', outside.join(', '))}</p>

@@ -104,6 +104,13 @@ ok('санхүү — бүтэн дүн (2026-09-01 дүрэм), сарын ол�
   const und = buildReport('mayor', inputsFixture({ x: { ...i.x, fin: { ...i.x.fin, given: 560.87e9 } } }));
   /* 2026-11-24: зөрүү нь зөвхөн огноогүй IPC төлбөр (цуваа ТЭЗҮ · олон багцын огноотой төлбөрийг агуулна — `pkgProgress.ui.check`) */
   assert.ok(und.sections[1].text[2].endsWith('хуримтлагдсан олголт 530,870,000,000.00 ₮; огноо бөглөгдөөгүй IPC төлбөр 30,000,000,000.00 ₮ графикт ороогүй (нийт олголт 560,870,000,000.00 ₮).'), und.sections[1].text[2]);
+  /* 2026-11-30 (аудит): `fin.given`-д газрын нөхөх олговор орсон үед өгүүлбэрийн гурван тоо НЭГ суурьтай — хуримтлал + огноогүй = IPC-ийн нийт */
+  const land = buildReport('mayor', inputsFixture({ x: { ...i.x, fin: { ...i.x.fin, given: 660.87e9, givenIpc: 560.87e9 } } }));
+  assert.ok(land.sections[1].text[2].endsWith('хуримтлагдсан олголт 530,870,000,000.00 ₮; огноо бөглөгдөөгүй IPC төлбөр 30,000,000,000.00 ₮ графикт ороогүй (IPC-ийн нийт олголт 560,870,000,000.00 ₮).'), land.sections[1].text[2]);
+  assert.ok(!land.sections[1].text[2].includes('660,870,000,000.00'), 'олговортой нийт дүн огноогүй төлбөрийн өгүүлбэрт орсон');
+  /* олговор л зөрүү (огноогүй IPC төлбөр алга) бол огноогүй төлбөр гэж нэрлэхгүй */
+  const landOnly = buildReport('mayor', inputsFixture({ x: { ...i.x, fin: { ...i.x.fin, given: 630.87e9, givenIpc: 530.87e9 } } }));
+  assert.ok(landOnly.sections[1].text[2].endsWith('хуримтлагдсан олголт 530,870,000,000.00 ₮.'), landOnly.sections[1].text[2]);
   const ipc = mayor.sections[2];
   assert.equal(ipc.chart.kind, 'bars', 'нэг нийлбэрийн хувь утгагүй — тусдаа багана');
   assert.deepEqual(ipc.chart.items.map((x) => x.label), ['IPC-д ороогүй гүйцэтгэл', 'IPC үүссэн', 'Гарын үсэг зурсан', 'Олгосон']);

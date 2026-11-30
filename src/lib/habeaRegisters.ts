@@ -192,6 +192,22 @@ export function wasteRowsFor(byWeek: readonly WasteWeekRow[], weeks: Iterable<nu
 }
 
 /**
+ * ОРУУЛАХ МАЯГТЫН АНХААРУУЛГА (2026-11-30, аудит) — сонгосон долоо хоног + төрөлд АЛЬ ХЭДИЙН бүртгэгдсэн багц бүрийн нийлбэр.
+ * Мөр зөвхөн НЭМЭГДДЭГ (дарж бичихгүй) тул давхар оруулбал тоо хоёр дахин болно — хадгалахаас өмнө харуулна.
+ * Хоосон массив = бүртгэл алга.
+ */
+export function wasteExisting(
+  byWeek: readonly WasteWeekRow[], week: number, metric: string,
+): { name: string; value: number }[] {
+  const sum = new Map<string, number>();
+  for (const r of byWeek) {
+    if (r.wk !== week || r.metric !== metric) continue;
+    for (const [name, v] of Object.entries(r.byPkg)) sum.set(name, (sum.get(name) ?? 0) + v);
+  }
+  return [...sum.entries()].map(([name, value]) => ({ name, value }));
+}
+
+/**
  * ХУУДАСНЫ ОГНООНЫ ШҮҮЛТ → хог хаягдлын ISO долоо хоногууд (2026-11-21, хэрэглэгч: «динамикаар шүүгдэх»).
  * Хүснэгт ДОЛОО ХОНОГООР тул:
  *   · өдөр (`days`, «YYYY-MM-DD») — тэр өдөр орсон долоо хоног бүтнээрээ; `months` бас сонгосон бол тэр сард багтах өдрүүд л;

@@ -48,11 +48,24 @@ const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() ==
 export const habeaDenyMsg = (): string =>
   tr('ХАБЭА-ийн энэ мэдээллийг таны «ХАБЭА — багцаар харах» эрхээр AI туслах уншихгүй (багц оноогдоогүй, эрхийн мэдээлэл уншигдаагүй эсвэл эх нь багцаар хуваагддаггүй).');
 
+/**
+ * Нэвтэрсэн хэрэглэгч ТОДОРХОЙГҮЙ үеийн хүрээ (шалгуурт экспортлов).
+ *   · нэвтрэлт унтраалттай → `undefined` (хуудасны `habeaViewScope` шийднэ — хязгааргүй);
+ *   · браузер → `[]` (fail-closed: хязгааргүй гэж ҮЗЭХГҮЙ);
+ *   · Node (Telegram бот, `tools/live-ask.mjs`) → `null`. 2026-11-30 (аудит): тэнд порталын нэвтэрсэн хэрэглэгч гэж
+ *     ОГТ байхгүй (`setCurrentUser` зөвхөн `AuthGate`-д) тул урьд нь ХАБЭА-ийн эх бүр ХҮН БҮРД татгалзагддаг байв. Ботын
+ *     хандалтыг өөрийнх нь харагдацын хүрээ (`scope`) шийднэ — `who.requireCap`-ийн Node дүрэмтэй ижил.
+ */
+export const unknownUserScope = (authOn: boolean, browser: boolean): readonly string[] | null | undefined =>
+  (!authOn ? undefined : browser ? [] : null);
+
 const defaultDeps = (): HabeaScopeDeps => ({
   scope: async () => {
     const user = currentUser();
-    /* Нэвтрэлттэй орчинд хэрэглэгч тодорхойгүй бол хязгааргүй гэж ҮЗЭХГҮЙ (`habeaViewScope` энэ үед `null` буцаадаг) */
-    if (AUTH.appId && !user) return [];
+    if (!user) {
+      const s = unknownUserScope(!!AUTH.appId, typeof window !== 'undefined');
+      if (s !== undefined) return s;
+    }
     const { habeaViewScope } = await import('@/modules/habeaScope');
     return habeaViewScope(user);
   },

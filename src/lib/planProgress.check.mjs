@@ -33,8 +33,10 @@ assert.match(SRC, /import\s*\{[^}]*loadPkgPlan[^}]*planPctFromMonths[^}]*\}\s*fr
   'сарын задаргааны модулийг импортлох ёстой');
 assert.match(SRC, /planCurve\([^)]*sh\.planPct\)/,
   'сарын задаргаа `planCurve`-д дамжих ёстой');
-assert.match(SRC, /loadPkgPlan\(pkg\.key\)[\s\S]{0,90}\.catch\(\(\)\s*=>\s*null\)/,
-  '`loadPkgPlan`-ийн уналт чимээгүй байх ёстой');
+/* 2026-11-30 (аудит): урьд нь «уналт чимээгүй байх ёстой» гэж шаарддаг байсан нь шугаман муруйг эцсийн мэт харуулж
+   кэшлэдэг байв — одоо уналт БАРИГДАНА (муруй бүхэлдээ унахгүй), гэхдээ багц `failed`-д орно (доорх шалгалт). */
+assert.match(SRC, /loadPkgPlan\(pkg\.key\)[\s\S]{0,90}\.catch\(\(e: unknown\)\s*=>\s*\{\s*obFailed = true;/,
+  '`loadPkgPlan`-ийн уналт баригдаж, багц уншигдаагүйд тооцогдох ёстой');
 
 /* ── 5. `planCurve` ба `computeAll` ИЖИЛ чадвартай ── */
 for (const fn of ['computeAll', 'planCurve']) {
@@ -122,7 +124,7 @@ assert.match(SRC, /import\s*\{[^}]*countPlanRows[^}]*\}\s*from\s*'\.\/huvaariOby
   '`countPlanRows`-ийг huvaariObyem-оос авна');
 assert.match(SRC, /register\(\(\) => \{ planEmptyP = null; \}, \['HUVAARI_OBYEM'\]\)/,
   'хоосон-тугийн кэш HUVAARI_OBYEM бичилтээр хаягдах ёстой');
-assert.match(SRC, /emptyP\.then\(\(empty\) => \(empty \? null : loadPkgPlan\(pkg\.key\)/,
+assert.match(SRC, /emptyP\.then\(\(empty\) => \(empty \? null : retry\(\(\) => loadPkgPlan\(pkg\.key\)\)/,
   'хоосон бол `loadPkgPlan` дуудагдахгүй, бусад үед урьдын адил');
 assert.match(SRC, /if \(c == null && planEmptyP === mine\) planEmptyP = null;/,
   'шалгаж чадаагүй (`null`) хариуг кэшлэхгүй');
@@ -174,6 +176,14 @@ assert.ok(/return spanFrac\(\{ start: s, end: e \}, asOf\);/.test(SHEET),
   assert.ok(BP.includes("memo(sheetBlocklessKeys, ['BAGTS_SHEET'])"), 'loadInfraUniverse кэш BAGTS_SHEET-ээр хаягдана');
   /* 2026-11-30: жин унасан үеийн доройтсон үр дүнг кэшлэхгүй — `memo`-д нэмэлт аргумент (TTL · `keep`) дагалдана */
   assert.ok(/return u;\s*\}, \['BAGTS_SHEET', 'CASHFLOW_NEW'\][,)]/.test(BP), 'loadBlockUniverse кэш BAGTS_SHEET · CASHFLOW_NEW-ээр хаягдана');
+}
+
+/* ── 2026-11-30 (аудит): сарын задаргаа (186) уншигдаагүй бол шугаман муруй руу чимээгүй унахгүй — `failed` ── */
+{
+  assert.ok(!SRC.includes('.then((x) => x.plan))).catch(() => null)'), 'сарын задаргааны алдааг чимээгүй залгихгүй');
+  assert.ok(SRC.includes('obFailed = true;') && /if \(obFailed\) \{\s*failed\.push\(\{ key: pkg\.key, group: bagtsKey\(pkg\.group\) \}\);\s*return;/.test(SRC),
+    'сарын задаргаа уншигдаагүй багц failed-д орно (кэшлэгдэхгүй, муруй гарахгүй)');
+  assert.ok(SRC.includes('retry(() => loadPkgPlan(pkg.key))'),'сарын задаргааг нэг дахин оролдоно');
 }
 
 console.log('planProgress.check: ok — ажлын хуваарь ✓ бүлэг дэд ажлаасаа ✓ задаргаа ✓ нэгж холихгүй ✓ мужаар тасарна ✓ planPctAt ✓');

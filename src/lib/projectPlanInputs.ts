@@ -17,7 +17,7 @@
 import {
   buildTree, computePlan, monthlySeries, monthEnds, orderPlanRows, saneDate, ubToday,
   planBudgetTotal,
-  moneySums, noMoney,
+  moneySums, noMoney, setRegisterLock,
   type PlanInputs, type PlanNode, type PlanResult, type PlanStoredRow, type PlanTree,
   packageProgress, planPkgKey, type PlanPkgProgress,
 } from './projectPlan';
@@ -884,14 +884,45 @@ export function assemblePlan(
 }
 
 /**
+ * БҮРТГЭЛИЙН УНАЛТ → `ProjectPlan.failed` (2026-11-30, аудит; цэвэр). «Зургийн бүртгэл» эсвэл «Зөвшөөрөл» бүртгэл уншигдаагүй бол
+ * тооцоо нөөц замаар (хадгалсан мөрөөр) бодогддог — түүнийг бүрэн уншилт гэж үзэхгүй: дэлгэц «бүрэн биш» гэж харуулна,
+ * `syncPlanProgress` 182 · 187-д бичихгүй (`failedScope` → null), багцын гүйцэтгэл татгалзана (`planPkgProgressOrThrow`).
+ * Түлхүүр нь порталын хуудасны нэр (мэдэгдэлд шууд харагдана).
+ */
+export function registerFailed(zuragBad: boolean, zovBad: boolean): string[] {
+  return [...(zuragBad ? [tr('Зургийн бүртгэл')] : []), ...(zovBad ? [tr('Зөвшөөрөл')] : [])];
+}
+
+/**
+ * БҮРТГЭЛЭЭР ДАРАГДСАН МӨРИЙН ТҮГЖЭЭ (2026-11-30, аудит; цэвэр) — багц нь «Зөвшөөрөл» бүртгэлд мөртэй бол багцын «Зөвшөөрөл»
+ * мөрийн хувь бүртгэлээс (`zovOverride`); багц нь «Зургийн бүртгэл»-д зурагтай бол «Ажлын зураг төсөл»-ийн навч мөрийн хувь
+ * бүртгэлээс (`zuragActual`). Тэр мөрд гараар оруулсан хувь тооцоонд орохгүй, дараагийн синкээр дарагддаг тул засахыг хаана.
+ */
+export function registerLockOf(
+  zov: ReadonlyMap<string, number> | null | undefined, zurag: ReadonlyMap<string, number> | null | undefined,
+): (n: PlanNode) => string | null {
+  const zv = zov?.size ? zovOverride(zov) : null;
+  return (n) => {
+    if (zv?.(n)) return tr('Энэ багцын зөвшөөрлийн явц «Зөвшөөрөл» бүртгэлээс бодогдоно (зөвшөөрсөн ÷ нийт) — бүртгэлд засна');
+    if (n.phase === 'zurag' && !n.children.length && !n.row?.registry && zurag?.size) {
+      const k = pkgKeyOf(n.pkg ?? '');
+      if (k && zurag.get(k) !== undefined) return tr('Энэ багцын зураг төслийн явц «Зургийн бүртгэл»-ээс бодогдоно — бүртгэлд засна');
+    }
+    return null;
+  };
+}
+
+/**
  * ТӨСЛИЙН ТӨЛӨВЛӨГӨӨ — харагдацуудын нэг эх.
  */
 export async function loadProjectPlan(today: number = ubToday()): Promise<ProjectPlan> {
   const rows = await loadPlanRows();
   if (!rows.length) return emptyPlan(today);
   const [a, s, lt, zb, zv] = await Promise.allSettled([loadActual(), loadSchedules(), loadLandStatus(), import('./zuragBurtgel').then((m) => m.loadZuragBurtgel().then((r) => ({ pkg: m.zuragPctMap(r), rows: r }))),
-    import('./zovshoorol').then((m) => m.loadZov()).then((zs) => (zs ? zovPctMap(zs) : null))]);
-  /* Зургийн бүртгэл уншигдаагүй бол зураг төслийн мөр хадгалсан утгаараа (эх унасанд тооцохгүй — бусад бичилтийг саатуулахгүй) */
+    /* 2026-11-30 (аудит): `loadZovResult` — уналтыг (error) тохируулаагүй/хоосноос ялгана (`loadZov` хоёуланд нь null буцаадаг) */
+    import('./zovshoorol').then((m) => m.loadZovResult()).then((zr) => ({ map: zr.rows ? zovPctMap(zr.rows) : null, bad: zr.error != null }))]);
+  /* Зургийн бүртгэл уншигдаагүй бол зураг төслийн мөр хадгалсан утгаараа. 2026-11-30 (аудит): ЭХ УНАСАНД ТООЦНО (`failed`) — урьд нь
+     чимээгүй нөөц тооцоо (бүртгэлийн мөргүй мод, 182-ын мөрөөр бодсон зөвшөөрлийн хувь) бүрэн уншилт мэт 182 · 187-д бичигддэг байв */
   const zurag = zb.status === 'fulfilled' ? zb.value.pkg : null;
   /* 2026-11-17 (хэрэглэгч: «ТТБ-ийн зургийн хэсгийг зургийн бүртгэлийн жагсаалтын дагуу оруул») — гэрээ нь бүртгэлд байгаа
      ТЭЗҮ · зураг төслийн мөрийн доор бүртгэлийн бүлэг · дэд бүлэг зохиомол мөр болж орно; хувь нь төлөвөөс.
@@ -899,8 +930,8 @@ export async function loadProjectPlan(today: number = ubToday()): Promise<Projec
   const planRows = planTreeRows(rows, zb.status === 'fulfilled' ? zb.value.rows : null, lt.status === 'fulfilled' ? lt.value.comp : null);
   if (zb.status === 'rejected') console.warn('[selbe] зургийн бүртгэл уншигдсангүй', zb.reason);
   /* Зөвшөөрлийн бүртгэл уншигдаагүй бол 182-ын мөрөөр (урьдын адил) */
-  const zov = zv.status === 'fulfilled' ? zv.value : null;
-  const failed: string[] = [];
+  const zov = zv.status === 'fulfilled' ? zv.value.map : null;
+  const failed: string[] = registerFailed(zb.status === 'rejected', zv.status === 'rejected' || (zv.status === 'fulfilled' && zv.value.bad));
   const landTotal = lt.status === 'fulfilled' ? lt.value.pct : null;
   if (lt.status !== 'fulfilled') failed.push('landTotal');
   const actual: ActualSources = a.status === 'fulfilled'
@@ -912,6 +943,8 @@ export async function loadProjectPlan(today: number = ubToday()): Promise<Projec
   if (s.status === 'fulfilled') failed.push(...s.value.failed); else failed.push('schedule');
   const plan = assemblePlan(planRows, { actual, sched, dates, landTotal, zurag, zov }, today, failed);
   plan.zuragPkg = zurag;
+  /* 2026-11-30 (аудит): бүртгэлээр дарагдсан мөрийг засахгүй (`planEdit.editWhy`) — сүүлд уншсан бүртгэлээр */
+  setRegisterLock(registerLockOf(zov, zurag));
   /* Өмнөх 7 хоног — бөглөлтийн архиваас (2026-11-11). Унавал гол тооцоог саатуулахгүй */
   try {
     const at = await loadProgressAt(new Date(today - 7 * DAY).toISOString().slice(0, 10));
@@ -1011,7 +1044,19 @@ export function liveProgressOf(plan: ProjectPlan): Map<number, LiveProgress> {
 }
 
 /** Амьд гүйцэтгэл — `loadProjectPlan` (хэсгүүд нь сешний кэштэй, `BAGTS_SHEET` · `CASHFLOW_NEW` invalidate-аар шинэчлэгдэнэ) */
-export const loadLiveProgress = (): Promise<Map<number, LiveProgress>> => loadProjectPlan().then(liveProgressOf);
+export const loadLiveProgress = (): Promise<Map<number, LiveProgress>> => loadProjectPlan().then(liveProgressOrThrow);
+
+/**
+ * 2026-11-30 (аудит): гүйцэтгэлийн эх унасан үед (`plan.failed`) `liveProgressOf` уншигдаагүй навчийг алгасаж эцэг мөр, үе шатын
+ * хувийг ДУТУУ (бага) гаргадаг, дашбоард · ТУХ түүнийг жинхэнэ тоо мэт харуулдаг байв — `planPkgProgressOrThrow`-ийн дүрмийг
+ * энд ч мөрдөнө: ТАТГАЛЗАНА (хэрэглэгч бүр «уншигдаагүй» гэж үзнэ). Хуваарийн эх (`schedule…`) зөвхөн төлөвлөгөөт хувь (P)-д
+ * нөлөөлдөг тул гүйцэтгэлийг (S) хаахгүй. Цэвэр (тестлэгдэнэ).
+ */
+export function liveProgressOrThrow(plan: ProjectPlan): Map<number, LiveProgress> {
+  const bad = plan.failed.filter((f) => !/^schedule(:|$)/.test(f));
+  if (bad.length) throw new Error(`${tr('{0} уншигдсангүй', tr('Гэрээний амьд гүйцэтгэл'))} (${bad.join(', ')})`);
+  return liveProgressOf(plan);
+}
 
 /* Тест/дотоод хэрэглээнд */
 export const __test = { cleanSpan, attrOf };

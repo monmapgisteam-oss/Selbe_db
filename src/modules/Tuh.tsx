@@ -29,7 +29,9 @@ const loadLiveProgressLazy = (): Promise<LiveMap> => import('@/lib/projectPlanIn
 /** 2026-11-24: БАГЦЫН ГҮЙЦЭТГЭЛ — «Төсөл төлөвлөгөө биелэлт»-ийн 2-р унтраалгатай мөрүүдээс (систем даяар нэг эх) */
 const loadPlanPkgLazy = (): Promise<PkgProgMap> => import('@/lib/projectPlanInputs').then((m) => m.loadPlanPkgProgress());
 /** 2026-11-27 (аудит): гэрээлсэн нийтэд орсон газрын нөхөх олговор — «олгосон хувь»-ийн тоологчид (`withProjectContract`) */
-const loadLandCompLazy = (): Promise<number> => import('@/lib/projectPlanInputs').then((m) => m.loadProjectLandComp()).catch(() => 0);
+/* 2026-11-30 (аудит): унасныг `.catch(() => 0)`-оор нуухгүй — олговор хуваарьт орсон атал тоологчид ороогүй бага хувь анхааруулгагүй
+   гардаг байв; одоо «Газрын нөхөх олговор» эх унасан гэж нэрлэгдэж, хувь «—» */
+const loadLandCompLazy = (): Promise<number> => import('@/lib/projectPlanInputs').then((m) => m.loadProjectLandComp());
 /**
  * 2026-11-24 (аудит): «Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт мөрийн S/P — удирдлагын тайлантай ИЖИЛ дүрэм: бодит эх унасан
  * бол S «—», хэмжигдээгүй бол 0%.
@@ -128,6 +130,7 @@ export function Tuh({ dim, setDim, onOpenDeps }: {
     if (bq.state === 'error') failed.push(tr('Барилгын блок'));
     if (planQ.state === 'ready' && planQ.data.failed.length) failed.push(`${tr('Хуваарийн төлөвлөгөө')} (${planQ.data.failed.join(', ')})`);
     if (budgetQ.state === 'error') failed.push(tr('Гэрээний нийт дүн'));
+    if (compQ.state === 'error') failed.push(tr('Газрын нөхөх олговор'));
     if (depQ.state === 'error') failed.push(tr('Багцын хамаарал'));
     if (liveQ.state === 'error') failed.push(tr('Гэрээний амьд гүйцэтгэл'));
     if (docsQ.state === 'error') failed.push(tr('MA · MIR (Survey123)'));
@@ -143,7 +146,8 @@ export function Tuh({ dim, setDim, onOpenDeps }: {
     if (comQ.state === 'loading') loading.add('commission');
     if (wfQ.state === 'loading') loading.add('workforce');
     if (bq.state === 'loading') loading.add('packs');
-    if (budgetQ.state === 'loading') loading.add('budget');
+    /* 2026-11-30 (аудит): нөхөх олговор ч «олгосон хувь»-ийн эх — ачаалж дуустал хувь «…» */
+    if (budgetQ.state === 'loading' || compQ.state === 'loading') loading.add('budget');
     if (depQ.state === 'loading') loading.add('deps');
     if (liveQ.state === 'loading') loading.add('live');
     const wf = wfQ.state === 'ready' && 'detail' in wfQ.data ? (wfQ.data as { detail: WorkforceDetail }).detail : null;
@@ -172,6 +176,7 @@ export function Tuh({ dim, setDim, onOpenDeps }: {
       /* 2026-11-23 (аудит №8): олгосон хувийг ТТБ-ийн гэрээлсэн нийт (2,046.5) дүнгээр — ажлын мөрийн нийлбэрээр биш */
       projContract: budgetQ.state === 'ready' ? budgetQ.data.contract : null,
       landComp: compQ.state === 'ready' ? compQ.data : 0,
+      paidPctFailed: budgetQ.state === 'error' || compQ.state === 'error',
       project: projQ.state === 'ready' ? projQ.data : null,
       /* 2026-11-24: багцын мөрийн гүйцэтгэл/төлөвлөгөө — ачаалж буй/унасан бол null («…»/«—»), хуучин эх рүү буцахгүй */
       pkgProg: pkgQ.state === 'ready' ? pkgQ.data : null,
@@ -192,6 +197,7 @@ export function Tuh({ dim, setDim, onOpenDeps }: {
     if (wfQ.state === 'error') wfQ.retry?.();
     if (bq.state === 'error') bq.retry?.();
     if (budgetQ.state === 'error') budgetQ.retry?.();
+    if (compQ.state === 'error') compQ.retry?.();
     if (depQ.state === 'error') depQ.retry?.();
     if (docsQ.state === 'error') docsQ.retry?.();
     if (projQ.state === 'error') projQ.retry?.();
@@ -199,7 +205,7 @@ export function Tuh({ dim, setDim, onOpenDeps }: {
     /* Анхааруулгын мөрөнд нэрлэгддэг бүх эх — амьд гүйцэтгэл ба нэмэлт сэдвүүд (газар · зөвшөөрөл · ХАБЭА · …) */
     if (liveQ.state === 'error') liveQ.retry?.();
     if (extraQ.state === 'error' || (extraQ.state === 'ready' && extraQ.data.failed.length)) extraQ.retry?.();
-  }, [finQ, planQ, cfPlanQ, histQ, comQ, wfQ, bq, budgetQ, depQ, docsQ, liveQ, extraQ, projQ, pkgQ]);
+  }, [finQ, planQ, cfPlanQ, histQ, comQ, wfQ, bq, budgetQ, compQ, depQ, docsQ, liveQ, extraQ, projQ, pkgQ]);
 
   /* Нэмэлт сэдвийн ачаалагч бүхэлдээ унавал «…» мөнхөд үлдэхгүй — бүх хэсэг «—», анхааруулгын мөрөнд нэрлэнэ */
   const extra = useMemo<TuhExtra | null>(() => (

@@ -1086,7 +1086,12 @@ export function weekPct(
   /* 2026-11-18: 7 хоногийн ДОТОРХ өдрүүдэд шугаман — урьд нь маргаашаас эхлэн бүтэн обьём нэмэгдэж, төлөвлөгөөт муруй
      нэг өдөрт огцом үсэрдэг байв. */
   const rate = (e: WeekPlan | undefined): number => (e ? Math.max(0, e.obyem) / vol / (7 * DAY) : 0);
-  const add = rate(cur) * Math.max(0, Math.min(asOf, ns) - today) + rate(nxt) * Math.max(0, asOf - ns);
+  /* 2026-11-30 (аудит): суурь төлөвлөгөө (`spanFrac`) өдрийг ӨДРИЙН ТӨГСГӨЛӨӨР тооцдог — `base(today)` өнөөдрийг аль хэдийн
+     дууссанд тооцсон. Урьд нь нэмэгдлийг шөнө дундаас хэмжиж, муж нэг өдрөөр энэ долоо хоног руу хазайдаг байв (Ням гарагт
+     ирэх долоо хоногийн бүтэн оруулгын 6/7 л, Даваа гарагт ирэх Даваа гарагийн өдөр тооцогдохгүй). Одоо (өнөөдөр, asOf]-ийн
+     ӨДӨР бүр өөрийн долоо хоногийн оруулгаар: мужийг нэг өдрөөр хойшлуулж хэмжинэ. */
+  const from = today + DAY, to = asOf + DAY;
+  const add = rate(cur) * Math.max(0, Math.min(to, ns) - from) + rate(nxt) * Math.max(0, to - ns);
   const v = (base(today) ?? 0) + add;
   return Math.min(1, Math.max(base(asOf) ?? 0, v));
 }
@@ -1180,12 +1185,17 @@ export const weekSelfApproved = (pend: readonly { by: string }[], me: string): b
   const m = me.trim().toLowerCase();
   return !!m && pend.some((r) => r.by === m);
 };
+/* 2026-11-30: оруулсан хүн МЭДЭГДЭХГҮЙ (`by` хоосон) мөр батлалтыг ХААХГҮЙ. Editor tracking талбар энэ хүснэгтэд байхгүй
+   байж болно (`loadPkgWeek`, `weekRows`-ийн тайлбар), нэргүй бичигдсэн мөрөнд ч хоосон — ийм мөрийг хаавал хуудсаа
+   шинэчлээд ч өөрчлөгдөхгүй, тэр обьём хэзээ ч батлагдахгүй (төлөвлөгөөт хувьд орохгүй) болно. Өөрөө батлахгүй дүрэм
+   зөвхөн оруулсан хүн МЭДЭГДЭЖ буй мөрөнд үйлчилнэ; `weekPendSplit` мөн ийм мөрийг `live` («Батлах уу?») гэж ангилдаг —
+   асуугаад дараа нь үргэлж татгалздаг зөрүү гарахгүй. */
 /**
  * Хүлээгдэж буй долоо хоногийн оруулгыг батлагчийн цонхонд ангилна (цэвэр, 2026-11-27):
  *   `live` — энэ / ирэх долоо хоногийнх, БУСДЫН оруулсан → «Батлах уу?»;
  *   `self` — энэ / ирэх долоо хоногийнх, `me` өөрөө оруулсан → асуухгүй (`approveWeek` татгалздаг), өөр батлагч шийдвэрлэнэ;
  *   `old` — энэ долоо хоногоос өмнөх (хугацаа нь өнгөрсөн) → «Цэвэрлэх» (`clearWeekPend`).
- * Оруулсан хүн мэдэгдэхгүй (`by` алга) бол `live` — эцсийн шалгалтыг `approveWeek` хийнэ.
+ * Оруулсан хүн мэдэгдэхгүй (`by` алга) бол `live` — `approveWeek` ийм мөрийг мөн батална (өөрийнх гэж үзэхгүй).
  */
 export function weekPendSplit<T extends { week: number; by?: string }>(
   all: readonly T[], today: number, me: string,
@@ -1252,6 +1262,7 @@ export async function approveWeek(meta: WorkMeta, blok: string, week: number, ex
   const [pend, appr] = await Promise.all([weekRows(meta, blok, week, TURUL_WEEK_PEND), weekRows(meta, blok, week, TURUL_WEEK)]);
   /* 2026-11-24: өөрийн оруулсан обьёмыг өөрөө батлахгүй (сарын хуваарьтай ижил дүрэм) */
   if (weekSelfApproved(pend, currentUser() ?? '')) throw new Error(tr('Өөрийн оруулсан обьёмыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.'));
+  /* 2026-11-30: оруулсан хүн тодорхойгүй мөр батлалтыг хаахгүй (дээрх `weekSelfApproved`-ын тайлбар) — урьдын адил батална */
   const e = weekApproveEdits(meta, blok, week, pend, appr, expect);
   if (!e) throw new Error(tr('Хүлээгдэж буй обьём өөрчлөгдсөн эсвэл алга — хуудсаа шинэчилнэ үү.'));
   await applyPlanEdits(e);

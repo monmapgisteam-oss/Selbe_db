@@ -526,7 +526,9 @@ const headFields = async (): Promise<string> =>
  */
 const KIND_SQL = (kind: PlanPayloadKind): string => (kind === 'geree'
   ? `${F.payload} LIKE '%"kind":"geree"%'`
-  : `NOT (${F.payload} LIKE '%"kind":"geree"%')`);
+  /* 2026-11-30 (аудит): агуулга `NULL` мөр (`parsePayload` → `plan`) `NOT (NULL LIKE …)`-д таарахгүй тул `loadPending` ·
+     `submitPlan`-ийн давхардлын шалгалт түүнийг хардаггүй байв — `loadLastFast`-ийн адил `IS NULL`-ийг ил оруулна */
+  : `(${F.payload} IS NULL OR NOT (${F.payload} LIKE '%"kind":"geree"%'))`);
 
 /**
  * Мөрүүдийн агуулгын төрөл — `oid` → `kind` (2026-10-08). Эхлээд НЭГ `LIKE` query-гээр;

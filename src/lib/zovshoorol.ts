@@ -458,6 +458,47 @@ export function diffZov(before: Zov, d: ZovDraft): Record<string, unknown> {
   return out;
 }
 
+/** Харьцуулалтын хэвшүүлэлт — `diffZov`-ийнхтой ИЖИЛ: хоосон мөр ба `null` нэг утга */
+const zovNorm = (v: unknown): unknown => (v == null || v === '' ? null : v);
+/** Мөрийг харьцуулах `attributes` болгоно («unknown» төлөв = `null`) */
+const zovCmpAttrs = (z: Zov): Record<string, unknown> => zovAttrs({ ...z, tolov: z.tolov === 'unknown' ? null : z.tolov });
+
+/**
+ * ЗЭРЭГЦЭЭ ЗАСВАР (2026-11-30, аудит) — маягт нээгдсэнээс хойш ӨӨР хэрэглэгч ЭНЭ засварын бичих гэж буй талбарыг
+ * өөрчилсөн эсэх. `before` = маягт нээх үеийн мөр, `fresh` = серверээс дөнгөж уншсан мөр, `delta` = `diffZov`-ийн гаралт.
+ * Бидний хөндөөгүй талбарын өөрчлөлт зөрчил БИШ (зөвхөн ялгаа бичигддэг тул дарагдахгүй).
+ * Серверийн шинэ утга нь БИДНИЙ БИЧИХ утгатай тэнцүү бол мөн зөрчил БИШ — хариу нь алдагдсан ӨӨРИЙН өмнөх бичилт
+ * (дахин «Хадгалах» дарсан) эсвэл нөгөө хүн яг ижил утга бичсэн; аль ч тохиолдолд дарагдах зүйл алга.
+ *
+ * @returns зөрчилтэй талбарын нэрс; хоосон = зөрчилгүй
+ */
+export function zovConflictFields(before: Zov, fresh: Zov, delta: Record<string, unknown>): string[] {
+  const a = zovCmpAttrs(before);
+  const b = zovCmpAttrs(fresh);
+  return Object.keys(delta).filter((k) => zovNorm(a[k]) !== zovNorm(b[k]) && zovNorm(b[k]) !== zovNorm(delta[k]));
+}
+
+/**
+ * `delta`-аас серверт АЛЬ ХЭДИЙН байгаа утгуудыг хасна — үлдсэн нь л бичигдэнэ. Хоосон объект = бичих зүйл алга
+ * (өмнөх бичилт хариугүй ч хадгалагдсан байсан).
+ */
+export function zovRemainingDelta(fresh: Zov, delta: Record<string, unknown>): Record<string, unknown> {
+  const b = zovCmpAttrs(fresh);
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(delta)) {
+    if (zovNorm(b[k]) !== zovNorm(delta[k])) out[k] = delta[k];
+  }
+  return out;
+}
+
+/** Өөр хэрэглэгч ижил талбарыг түрүүлж өөрчилсөн — засвар БИЧИГДЭЭГҮЙ (`parcelEdit.ParcelConflict`-ийн загвар) */
+export class ZovConflictError extends Error {
+  constructor(message: string, readonly fields: string[]) {
+    super(message);
+    this.name = 'ZovConflictError';
+  }
+}
+
 /**
  * Багц+шатын байрыг эзэлсэн мөрүүд (OID өсөхөөр) — давхардлын шалгалтад.
  */
@@ -557,12 +598,36 @@ export async function saveZov(d: ZovDraft, before?: Zov | null): Promise<number>
   if (invalid) throw new Error(invalid);
   const attributes = zovAttrs(d);
   const edit: Record<string, string> = { rollbackOnFailure: 'true' };
+  let slotMoved = false;
   if (d.oid) {
     const oidName = await oidField();
     const base = before ?? (await loadOneZov(d.oid));
     if (!base) throw new Error(tr('Эх мөрийг уншиж чадсангүй — засварыг хадгалсангүй.'));
-    const delta = diffZov(base, d);
+    let delta = diffZov(base, d);
     if (Object.keys(delta).length === 0) return d.oid;
+    /* 2026-11-30 (аудит): `before` нь жагсаалтын ХУУЧИН мөр — бичихийн өмнө серверээс дахин уншиж, бидний бичих талбарыг
+       өөр хэрэглэгч өөрчилсөн бол ДАРЖ БИЧИХГҮЙ (урьд нь нөгөө хүний шийдвэр чимээгүй алга болдог байв). Мөр олдоогүй
+       (устгагдсан) бол сервер өөрөө татгалзана. */
+    if (before) {
+      const fresh = await loadOneZov(d.oid);
+      const clash = fresh ? zovConflictFields(before, fresh, delta) : [];
+      if (clash.length) {
+        throw new ZovConflictError(
+          tr('Энэ зөвшөөрлийг өөр хэрэглэгч дөнгөж сая өөрчилсөн байна — таны засварыг хадгалсангүй. Маягтыг хаагаад дахин нээж, шинэ утгыг шалгана уу.'),
+          clash,
+        );
+      }
+      /* Сервер дээр аль хэдийн байгаа утгыг дахин бичихгүй: өмнөх «Хадгалах»-ын хариу алдагдсан ч бичилт хийгдсэн бол
+         энд бичих зүйл үлдэхгүй — хоёр дахь бичилтгүйгээр АМЖИЛТТАЙ буцна. */
+      if (fresh) {
+        delta = zovRemainingDelta(fresh, delta);
+        if (Object.keys(delta).length === 0) {
+          invalidate('ZOVSHOOROL');
+          return d.oid;
+        }
+      }
+    }
+    slotMoved = F.bagts in delta || F.shat in delta;
     if (F.bagts in delta || F.shat in delta) {
       const dup = (await slotRows(oidName, d.bagts, d.shat, d.oid))[0];
       if (dup) throw new Error(tr('{0}-д {1}-р дараалал «{2}»-д аль хэдийн эзлэгдсэн.', d.bagts, String(d.shat), dup.ner));
@@ -595,6 +660,16 @@ export async function saveZov(d: ZovDraft, before?: Zov | null): Promise<number>
     await resolveAddClash(d, Math.trunc(res[0].objectId));
   }
   invalidate('ZOVSHOOROL');
+  /* 2026-11-30 (аудит): ЗАСВАРААР багц/дарааллыг солисон бол бичсэний ДАРАА дахин тоолно — хоёр хэрэглэгч зэрэг нэг байр руу
+     зөөсөн бол урьдчилсан шалгалт хоёуланг нь нэвтрүүлдэг. Юуг ч буцаахгүй (засвар хадгалагдсан), зөвхөн мэдээлнэ. */
+  if (d.oid && slotMoved) {
+    let other: { oid: number; ner: string } | undefined;
+    try { other = (await slotRows(await oidField(), d.bagts, d.shat, d.oid))[0]; } catch { other = undefined; }
+    if (other) {
+      throw new ZovClashError(tr('{0}-д {1}-р дараалал «{2}»-тэй давхардлаа — өөр хэрэглэгч зэрэг хадгалсан. Таны засвар хадгалагдсан; аль нэгнийх нь дарааллыг солино уу.',
+        d.bagts, String(d.shat), other.ner), true, d.oid);
+    }
+  }
   return res[0].objectId ?? d.oid ?? 0;
 }
 

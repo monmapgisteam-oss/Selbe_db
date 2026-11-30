@@ -13,8 +13,22 @@ import { snapshotDayOf, LINK_FIELDS } from '@/lib/ipcLink';
 import { dayOf, planAuto, autoContractFor, planAutoZoruu, sheetsVerdict, autoDay, isAuto, isCancelledRow, isLockedRow, type AutoPlan, type SheetRead } from '@/lib/ipcAuto';
 import { uniqueBlockCounts } from '@/lib/blockProgress';
 import { t as tr } from '@/lib/i18nCore';
+import { logAudit, tableName, type AuditEntry } from '@/lib/auditLog';
 
 type Row = Record<string, unknown>;
+
+/**
+ * ӨӨРЧЛӨЛТИЙН ТҮҮХ (2026-11-30, аудит) — энэ файлын бичилтүүд `tableWrite.applyAll`-аар биш шууд `applyEdits`-ээр явдаг тул
+ * «Төлбөрийн акт (IPC)»-ийн мөнгөн мөрийн автомат өөрчлөлт (AUTO мөр нэмэх · засах · устгах, нэгж үнийн нөхөлт, зөрүү) түүхэнд
+ * огт үлддэггүй байв. Бичилт амжилттай болсны дараа дуудна; бүртгэл унах нь үндсэн бичилтийг зогсоохгүй (`logAudit`).
+ */
+const auditHo = (op: AuditEntry['op'], rows: readonly Row[]): void => {
+  const table = tableName(HO_IPC.url);
+  logAudit(rows.map((r) => {
+    const oid = Number(r[HO_IPC.oid]);
+    return { table, oid: Number.isFinite(oid) ? oid : null, op, values: op === 'delete' ? null : r };
+  }));
+};
 
 const P = HO_IPC.payFields;
 
@@ -165,6 +179,7 @@ export async function repriceFreeRows(code: string): Promise<number> {
   const j = await agsFetch(`${HO_IPC.url}/applyEdits`, { updates: JSON.stringify(updates.map((attributes) => ({ attributes }))), rollbackOnFailure: 'true' });
   const res = (j.updateResults ?? []) as EditRes[];
   if (res.length !== updates.length || res.some((x) => x.success !== true)) throw new Error(tr('Бичих амжилтгүй'));
+  auditHo('update', updates);
   invalidate('HO_IPC');
   await refreshAutoZoruu(code).catch(() => undefined);
   return updates.length;
@@ -278,6 +293,7 @@ export async function syncIpcFromFill(bagts: string, day: string): Promise<AutoR
       if (res.length !== 1) return { ok: false, error: tr('Сервер үр дүн буцаасангүй — IPC мөр бичигдээгүй гэж үзнэ') };
       const bad = res.find((r) => r.success !== true);
       if (bad) return { ok: false, error: bad.error?.description || tr('Бичих амжилтгүй') };
+      auditHo(plan.op === 'insert' ? 'add' : 'update', [plan.op === 'insert' ? { ...plan.attrs, [HO_IPC.oid]: res[0].objectId } : plan.attrs]);
       wrote = wrote ?? plan.op;
 
       invalidate('HO_IPC');
@@ -365,6 +381,7 @@ async function dedupeAuto(
     const ur = (u.updateResults ?? []) as EditRes[];
     if (ur.length !== 1 || ur[0].success !== true)
       return { ok: false, error: ur[0]?.error?.description || tr('Давхар IPC мөрийг нэгтгэж чадсангүй') };
+    auditHo('update', [plan.attrs]);
   }
   const d = await agsFetch(`${HO_IPC.url}/applyEdits`, {
     deletes: String(newOid),
@@ -377,6 +394,7 @@ async function dedupeAuto(
       ok: false,
       error: tr('Давхар IPC мөр (бүртгэл №{0}) үлдлээ — админд мэдэгдэнэ үү (гараар устгах шаардлагатай): {1}', newOid, dr[0]?.error?.description ?? ''),
     };
+  auditHo('delete', [{ [HO_IPC.oid]: newOid }]);
   return { ok: true, op: 'update', why: 'dedup' };
 }
 
@@ -427,6 +445,7 @@ export async function refreshAutoZoruu(
       const res = (j.updateResults ?? []) as EditRes[];
       const okN = res.filter((x) => x.success === true).length;
       n += okN;
+      auditHo('update', part.filter((_, k) => res[k]?.success === true));
       if (res.length !== part.length || okN !== part.length) {
         const bad = res.find((x) => x.success !== true);
         return { ok: false, error: bad?.error?.description || tr('IPC зөрүү {0}/{1} мөрд бичигдсэнгүй', part.length - okN, part.length) };

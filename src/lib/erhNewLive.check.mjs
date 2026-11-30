@@ -123,4 +123,32 @@ async function save(draft, isNew = false) {
   ok(N.newNameError(u, P.listUsers().map((x) => x.username), L.removedAccounts()), '§4 ижил нэрээр шинэ хүн нэмэхгүй');
 }
 
+/* ══════════ 5. «Зөвхөн харна» шинэ томилгоо — НЭГ бичилт (2026-11-30, аудит) ══════════ */
+{
+  const u = 'nw_c';
+  const { STAGE_ORDER } = await import('@/lib/hyanalt.ts');
+  const st = STAGE_ORDER[STAGE_ORDER.length - 1];
+  const key = `__flow__:${u}#${st}`;
+  const before = fake.edits;
+  const res = await L.applyPlan(u, [{ kind: 'flow', stage: st, flow: { bagts: ['Багц-3.1'], viewOnly: true }, from: null }]);
+  await settle();
+  ok(res.every((r) => r.ok), `§5 бичигдсэн (${res.map((r) => r.error ?? '').join()})`);
+  eq(fake.edits - before, 1, '§5 шинэ «зөвхөн харна» мөр ганц бичилтээр — шийдвэрийн эрхтэй завсрын мөр үүсэхгүй');
+  eq(fake.find(key).map((r) => JSON.parse(r.views).viewOnly), [true], '§5 хүснэгтийн мөр «зөвхөн харна» тэмдэгтэй');
+  /* 2026-11-30 (аудит): эрхийн бичилт өөрчлөлтийн түүхэд бүртгэгдэнэ — хүснэгт · үйлдэл · түлхүүр */
+  const logged = fake.audit.filter((a) => a.husnegt === 'SYS_Selbe_Permissions/230' && a.bagana === 'username' && a.utga === key);
+  ok(logged.length === 1 && logged[0].uildel === 'add' && typeof logged[0].oid === 'number', `§5 түүхэд бүртгэгдсэн (${JSON.stringify(logged)})`);
+  /* Байгаа (шийдвэрийн эрхтэй) мөрд тэмдэг нэмж, багц солих — тэмдэг ТҮРҮҮЛЖ бичигдэнэ: багцын бичилт унасан ч эрх хумигдсан */
+  const u2 = 'nw_d';
+  const key2 = `__flow__:${u2}#${st}`;
+  ok((await L.applyPlan(u2, [{ kind: 'flow', stage: st, flow: { bagts: ['Багц-3.1'], viewOnly: false }, from: null }])).every((r) => r.ok), '§5 шийдвэрийн мөр');
+  await settle();
+  eq(fake.find(key2).map((r) => JSON.parse(r.views).viewOnly === true), [false], '§5 эхлээд тэмдэггүй');
+  const res2 = await L.applyPlan(u2, [{ kind: 'flow', stage: st, flow: { bagts: ['Багц-3.1', 'Багц-3.2'], viewOnly: true }, from: null }]);
+  await settle();
+  ok(res2.every((r) => r.ok), '§5 тэмдэг + багц');
+  const row2 = JSON.parse(fake.find(key2)[0].views);
+  ok(row2.viewOnly === true && row2.bagts.length === 2, `§5 тэмдэг ба хоёр багц (${JSON.stringify(row2)})`);
+}
+
 console.log(`✅ erhNewLive: ${checks} шалгалт — шинэ дэлгэцийн бичилт хуурамч хүснэгтэд`);

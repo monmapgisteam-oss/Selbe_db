@@ -279,6 +279,38 @@ export function hasOpenLegacy(
 }
 
 /**
+ * АЖЛЫН ӨМНӨХ ТОЙРГИЙН КОМПАНИЙН НЭРИЙГ ӨВЛӨНӨ (2026-11-30, аудит — цэвэр, `hyanaltSubmit.check.mjs`).
+ * Ажлын түлхүүр `багц|ажил|компани`; компанийг илгээх бүрд барилгын давхаргаас дахин уншдаг тул нэр засагдах эсвэл уншигч
+ * данс өөр байхад (эрхгүй → '') нэг ажил хоёр хуваагдаж, хуучин нь «буцаасан» төлөвтээ үүрд үлддэг байв. Энэ багцын ЯГ ЭНЭ
+ * ажлын (хуудасны шошготой нэр, эсвэл шошгогүй хуучин нэр + ижил илгээлтийн дугаар) мөр аль хэдийн байгаа бөгөөд аль нь ч
+ * шинээр уншсан нэртэй таарахгүй бол сүүлийн тойргийн (`Хэддэх_удаа`, дараа нь OBJECTID) нэрийг хэрэглэнэ.
+ */
+export function inheritCompany(
+  rows: readonly Attrs[],
+  bagts: string,
+  legacyAjil: string,
+  sheet: string,
+  sheetOid: number | null,
+  company: string,
+): string {
+  const leg = canonPkgText(legacyAjil);
+  const lab = sheet ? `${legacyAjil} · ${canonPkgText(sheet)}` : '';
+  const same = rows.filter((r) => {
+    if (!sameBagts(r[F.bagts], bagts)) return false;
+    const a = canonPkgText(r[F.ajil]);
+    if (lab && a === lab) return true;
+    return a === leg && sheetOid != null && sheetOid > 0 && Number(r[F.sheetOid]) === sheetOid;
+  });
+  if (!same.length || same.some((r) => String(r[F.company] ?? '') === company)) return company;
+  const oidOf = (x: Attrs) => num0(x.__oid ?? x[HYANALT.oid]);
+  const last = same.reduce((b, r) => {
+    const de = num0(r[F.ergelt]) - num0(b[F.ergelt]);
+    return de > 0 || (de === 0 && oidOf(r) >= oidOf(b)) ? r : b;
+  });
+  return String(last[F.company] ?? '');
+}
+
+/**
  * Нийтэлсэн гүйцэтгэлийг хяналтад бүртгэнэ.
  *
  * @param bagts    багцын нэр — «Багц-4.2» маягаар (бичихдээ `canonPkg`)
@@ -304,9 +336,11 @@ export async function submitForReview(
       const deny = await companyDeny(bagts, true);
       if (deny) return { ok: false, error: deny };
     }
-    const [rows, company] = await Promise.all([queryAll(), companyOf(bagts)]);
+    const [rows, company0] = await Promise.all([queryAll(), companyOf(bagts)]);
     const id = nextId(rows);
     const legacyAjil = `Гүйцэтгэл · ${dayLabel(fillMs)}`;
+    /* 2026-11-30 (аудит): энэ ажлын өмнөх тойрог өөр нэрээр бүртгэгдсэн бол тэр нэрээр үргэлжилнэ — ажил хуваагдахгүй */
+    const company = inheritCompany(rows, bagts, legacyAjil, sheet, sheetOid, company0);
     const openLegacy = hasOpenLegacy(rows, bagts, company, legacyAjil, sheetOid);
     const ajil = !sheet || openLegacy ? legacyAjil : `${legacyAjil} · ${canonPkgText(sheet)}`;
     /*

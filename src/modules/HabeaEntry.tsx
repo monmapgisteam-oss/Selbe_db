@@ -19,7 +19,7 @@ import { askConfirm } from '@/lib/confirm';
 import { ubDayKey } from '@/lib/ceo/workforce';
 import {
   addRegister, addWaste, entryFieldLabel, habeaEntConfigured, HabeaEntSignInRequired, HabeaLostWrite, isWeekNo, lastFullWeek, loadEntryFields,
-  loadWasteMetrics, newGlobalId, nextNumber, registerSig, type EntryField,
+  loadHabeaWaste, loadWasteMetrics, newGlobalId, nextNumber, registerSig, wasteExisting, type EntryField, type WasteWeekRow,
 } from '@/lib/habeaRegisters';
 import { EntSignIn, useEntSession } from '@/components/EntSignIn';
 import x from './uzlegExport.module.css';
@@ -303,6 +303,14 @@ export function WasteAddDialog({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState('');
   const ent = useEntSession();
   const entOk = !!ent || !habeaEntConfigured();
+  /** Өмнө бүртгэгдсэн мөрүүд — «аль хэдийн оруулсан» анхааруулгад (2026-11-30, аудит); уншигдаагүй бол анхааруулга л гарахгүй */
+  const [had, setHad] = useState<readonly WasteWeekRow[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadHabeaWaste().then((d) => { if (alive) setHad(d.byWeek); }).catch(() => { /* анхааруулга заавал биш */ });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -347,6 +355,13 @@ export function WasteAddDialog({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+
+  /* Мөр зөвхөн НЭМЭГДДЭГ тул ижил долоо хоног + төрөлд бүртгэл байвал хадгалахаас өмнө хэлнэ (давхар оруулга 2 дахин тоологдоно) */
+  const exist = had && weekOk && weekN != null && metricOk ? wasteExisting(had, weekN, metric) : [];
+  const existNote = exist.length
+    ? tr('{0}-р долоо хоногт энэ төрлөөр аль хэдийн бүртгэсэн: {1}. Хадгалбал дээр нь НЭМЭГДЭНЭ — давхар оруулахгүй байхыг шалгана уу.',
+      String(weekN), exist.map((r) => `${pkgColLabel(r.name)} — ${r.value}`).join(', '))
+    : '';
 
   const hint = !dom ? ''
     : !kinds.length ? tr('Үйлчилгээний домэйнд төрөл алга — хадгалах боломжгүй.')
@@ -397,6 +412,7 @@ export function WasteAddDialog({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
+      {existNote && <p className={e.muted} role="status">{existNote}</p>}
       {hint && <p className={e.muted}>{hint}</p>}
     </Shell>
   );

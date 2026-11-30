@@ -169,6 +169,28 @@ ok('(200 + 100) ÷ Cashflow гэрээлсэн (800 + 400) = 25% — гэрээ�
   near(m.paid.pct, 25, 'гэрээлсэн мөрийн geree_dun (800 + 400)');
 });
 
+ok('2026-11-30: газрын нөхөх олговор хувийн тоологчид орсон бол ДҮНД ч орно (дүн ба хувь нэг хүрээ)', () => {
+  const mc = buildModel(input({ projContract: 2000, landComp: 100 }));
+  assert.equal(mc.paid.total, 700, '600 + нөхөх олговор 100 («Багцын санхүү»-ийн share.paid-тай ижил)');
+  near(mc.paid.pct, 20, '(200 + 100 + 100) ÷ 2000');
+  assert.equal(buildModel(input({ projContract: 2000, landComp: 0 })).paid.total, 600, 'унтраалга унтраалттай — хэвээр');
+});
+ok('2026-11-30: хувийн эх ачаалж буй / унасан — нөөц хувийг эцсийн мэт өгөхгүй (null)', () => {
+  const ml = buildModel(input({ projContract: null, loading: new Set(['budget']) }));
+  assert.equal(ml.paid.pct, null, 'ачаалж байхад «…»');
+  /* 2026-11-30 (засвар): дүн ч «…» — эх уншигдмагц нөхөх олговор нэмэгдэж 600 → 700 гэж үсэрдэг байв */
+  assert.equal(ml.paid.total, null, 'ачаалж байхад дүн эцсийн мэт харагдахгүй');
+  assert.equal(buildModel(input({ projContract: 2000, landComp: 0, loading: new Set(['budget']) })).paid.total, null, 'нөхөх олговрын эх ачаалж буй');
+  const mf = buildModel(input({ projContract: null, paidPctFailed: true }));
+  assert.equal(mf.paid.pct, null, 'эх унасан — «—»');
+  assert.equal(mf.paid.total, 600, 'эх унасан — олговоргүй дүн («Багцын санхүү»-ийн унасан үеийн дүнтэй ижил)');
+  /* гэрээлсэн нийт унасан, олговор уншигдсан · эсрэгээр — хоёуланд нь ижил 600, хувь «—» */
+  assert.equal(buildModel(input({ projContract: null, landComp: 100, paidPctFailed: true })).paid.total, 600);
+  const mf2 = buildModel(input({ projContract: 2000, landComp: 0, paidPctFailed: true }));
+  assert.equal(mf2.paid.total, 600);
+  assert.equal(mf2.paid.pct, null);
+});
+
 console.log('\n4. ХАБЭА — тайлангүй компани');
 ok('тайлангүй → «—» (0 хүн биш); хоосон өдөр null', () => {
   assert.equal(h1.workers, null);

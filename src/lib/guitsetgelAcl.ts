@@ -291,12 +291,13 @@ export function mergeFlowDelta(base: Assign | null, next: Assign | null, fresh: 
  *
  * @param grant `false` бол порталын эрхийг (`grantFlowAccess`) ЭНД олгохгүй —
  *   багц солиход эрх аль хэдийн олгогдсон тул дахин бичих нь дэмий.
+ * @param viewOnly `true` бол ШИНЭ мөрийг «зөвхөн харна» тэмдэгтэй үүсгэнэ (байгаа мөрд нөлөөгүй).
  * @returns `ok` — локал бичилт; `sync` — remote томилгооны амлалт (панел
  *   `false` үед «ArcGIS-т хадгалагдсангүй» анхааруулга харуулна); `granted` —
  *   эрх олголтын амлалт (тестэд хүлээнэ).
  */
 export function setAssign(
-  user: string, stage: Stage, bagts: string[], grant = true,
+  user: string, stage: Stage, bagts: string[], grant = true, viewOnly = false,
 ): { ok: boolean; error?: string; sync?: Promise<boolean>; granted?: Promise<boolean> } {
   requireSuper();
   requireRootForAdmin(user);
@@ -314,7 +315,10 @@ export function setAssign(
   const prevAuto = list.some((a) => a.user === u && a.autoRole === true);
   const next = base
     ? list.map((a) => (a === base ? { ...a, bagts } : a))
-    : [...list, { user: u, stage, bagts }];
+    /* 2026-11-30 (аудит): ШИНЭ мөрийг «зөвхөн харна» тэмдэгтэй нь НЭГ бичилтээр — урьд нь эхлээд шийдвэрийн эрхтэй мөр,
+       дараа нь тэмдэг гэж хоёр бичдэг байсан тул хоёр дахь нь унавал ажиглагч шийдвэр гаргах эрхтэй үлддэг байв.
+       Байгаа мөрийн тэмдгийг ЭНД хөндөхгүй (`setViewOnly`). */
+    : [...list, { user: u, stage, bagts, ...(viewOnly ? { viewOnly: true as const } : {}) }];
   save(next);
 
   /*

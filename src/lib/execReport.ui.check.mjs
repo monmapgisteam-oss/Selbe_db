@@ -251,5 +251,33 @@ ok('2026-11-30: «Багцын гүйцэтгэл» уншигдаагүй бо�
   assert.ok(!src('./execPdf.ts').includes('packTrendOf('), 'PDF-д биет сум S-ийн хажууд');
 });
 
+ok('2026-11-30 (аудит): «Олгосон» = finance.paid (нөхөх олговортой) — толгой, хувь, үлдэгдэл, гадуурх олголт НЭГ суурь', () => {
+  assert.ok(ER.includes('const finGivenAll = finGiven == null ? null : finance.paid ?? finGiven;'), 'нийт олгосон finance.paid-аас биш');
+  assert.ok(ER.includes('given: finGivenAll, givenIpc: finGiven,'), 'fin.given / fin.givenIpc');
+  assert.ok(ER.includes('finGivenAll - finGivenContracted < 0.5 ? 0 : finGivenAll - finGivenContracted'), 'гадуурх олголт нийт олгосноос');
+  assert.ok(ER.includes('unsplitPays(fin.pays, fin.contracts), finGivenAll)'), 'хүснэгтийн «Нийт»-тэй тэнцэх мөр');
+  /* IPC 800, гэрээлсэн багцад 790 + ТЭЗҮ 5 + олговор 100 → нийт 900, гэрээлсэнд 895, гадуурх 5 (урьд нь 800 < 895 → 0) */
+  const all = 800 + 100, contracted = 790 + 5 + 100;
+  assert.equal(all - contracted, 5);
+  assert.equal(execFinRanges([{ given: 790 }], [], all).givenUnlisted, 110, 'мөрд ороогүй олголт (ТЭЗҮ · гадуурх · олговор) нийттэй тэнцэнэ');
+});
+
+ok('2026-11-30 (аудит): «Ажлын төрлөөр» — эх уншигдаагүй гүйцэтгэл «уншигдсангүй», 0.0% биш', () => {
+  assert.equal(mod.execTypePerfText({ perf: null, perfUnread: true }), 'уншигдсангүй');
+  assert.equal(mod.execTypePerfText({ perf: null }), fmt.pct(0, 1), 'хэмжилтгүй = 0% (хэрэглэгчийн дүрэм)');
+  assert.equal(mod.execTypePerfText({ perf: 12.34 }), fmt.pct(12.34, 1));
+  assert.ok(ER.includes('...(wbs == null ? { perfUnread: true } : {}),'), 'ТЭЗҮ мөрд унасан эхийн тэмдэг');
+  for (const f of ['../modules/ExecReport.tsx', './execPdf.ts', './execInfographic.ts']) {
+    const s = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.ok(s.includes('execTypePerfText(t)') && !s.includes('pct(t.perf ?? 0, 1)'), `${f}: гүйцэтгэл execTypePerfText-ээр биш`);
+  }
+});
+
+ok('2026-11-30 (аудит): биет гүйцэтгэлийн шугам «Бодит» хавтантай нэг хүрээ; өдөр солигдоход хугацаа шинэчлэгдэнэ', () => {
+  const s = readFileSync(new URL('../modules/ExecReport.tsx', import.meta.url), 'utf8');
+  assert.ok(s.includes('<PlanMeter value={x.prog.planExcluded.length ? x.prog.actualLag : x.prog.actual}'), 'PlanMeter хүрээ');
+  assert.ok(s.includes('ubDayKey(prev) !== ubDayKey(now) ? now : prev'), 'өдөр солигдоход periodNow');
+});
+
 console.log(`execReport.ui.check: ${n} шалгуур ✅`);
 process.exit(0);

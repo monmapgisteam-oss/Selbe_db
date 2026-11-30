@@ -69,6 +69,21 @@ const pathDs = (html) => [...html.matchAll(/<path[^>]* d="([^"]+)"/g)].map((m) =
 assert.ok(pathDs(renderToStaticMarkup(h(Trend, { points: tp }))).every((d) => !d.includes('C')), 'анхдагч Trend зөөлрүүлэхгүй');
 assert.ok(pathDs(renderToStaticMarkup(h(Trend, { points: tp, smooth: true }))).some((d) => d.includes('C')), 'smooth ил дамжуулбал муруй');
 
+/* ── 2026-11-30 (аудит): Trend `alertBelow` — босгоос ДООШ цэг улаан (хөрсний чийг); `zeroBase=false` — тэнхлэг 0-оос биш ── */
+{
+  const pts = [{ label: '1', value: 22 }, { label: '2', value: 8 }, { label: '3', value: 30 }];
+  const dots = (html) => [...html.matchAll(/class="(trendDot[^"]*)"/g)].map((m) => m[1].includes('trendDotAlert'));
+  assert.deepEqual(dots(renderToStaticMarkup(h(Trend, { points: pts, alert: { value: 15 } }))), [true, false, true], 'анхдагч — босгоос дээш улаан');
+  assert.deepEqual(dots(renderToStaticMarkup(h(Trend, { points: pts, alert: { value: 15 }, alertBelow: true }))), [false, true, false], 'alertBelow — хуурай (8) л улаан');
+  const tops = (html) => [...html.matchAll(/class="trendDot[^"]*" style="top:([\d.]+)%/g)].map((m) => Number(m[1]));
+  const meter = [{ label: '1', value: 1520 }, { label: '2', value: 1522 }, { label: '3', value: 1524 }];
+  const flat = tops(renderToStaticMarkup(h(Trend, { points: meter, unit: '' })));
+  const wide = tops(renderToStaticMarkup(h(Trend, { points: meter, unit: '', zeroBase: false })));
+  assert.equal(flat.length, 3);
+  assert.ok(Math.abs(flat[0] - flat[2]) < 1, `0-оос эхэлсэн тэнхлэгт шулуун: ${flat}`);
+  assert.ok(wide[0] - wide[2] > 50, `zeroBase=false — өсөлт харагдана: ${wide}`);
+}
+
 /* ── ui.tsx: Donut / Ring — хэмжээний стандарт ── */
 const dn = renderToStaticMarkup(h(Donut, { items: [{ key: 'x', label: 'X', value: 3 }, { key: 'y', label: 'Y', value: 1 }], size: 'sm' }));
 assert.match(dn, /width="82"/, 'sm = 82 (Environment 112-ын харьцаа)');

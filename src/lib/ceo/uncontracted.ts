@@ -214,7 +214,7 @@ export function computeUncontracted(rows: readonly CfRaw[], now: number): Uncont
     tables.push(table(
       tr('Гэрээгүй ажил'),
       [
-        tr('Ажил'), tr('Төрөл'), tr('Багц'), tr('Төсөвт өртөг'),
+        tr('Ажил'), tr('Төрөл'), tr('Багц'), tr('Урьдчилсан төсөвт өртөг'),
         tr('Эхлэх огноо'), tr('Дуусах огноо'), tr('Тайлбар'),
       ],
       noneSorted.map((c) => [
@@ -238,7 +238,7 @@ export function computeUncontracted(rows: readonly CfRaw[], now: number): Uncont
     const cancelledSorted = [...cancelled].sort((a, b) => descNullLast(a.budget, b.budget));
     tables.push(table(
       tr('Хасагдсан ажил'),
-      [tr('Ажил'), tr('Багц'), tr('Төсөвт өртөг'), tr('Тайлбар')],
+      [tr('Ажил'), tr('Багц'), tr('Урьдчилсан төсөвт өртөг'), tr('Тайлбар')],
       cancelledSorted.map((c) => [txt(c.work), txt(c.pkg), cell(c.budget, 'mnt'), txt(c.note)]),
     ));
   }
@@ -248,7 +248,7 @@ export function computeUncontracted(rows: readonly CfRaw[], now: number): Uncont
   if (noteOnlySorted.length) {
     tables.push(table(
       tr('«Гэрээлсэн дүн» тайлбартай боловч гэрээний дүн, гүйцэтгэгчгүй'),
-      [tr('Ажил'), tr('Багц'), tr('Төсөвт өртөг'), tr('Тайлбар')],
+      [tr('Ажил'), tr('Багц'), tr('Урьдчилсан төсөвт өртөг'), tr('Тайлбар')],
       noteOnlySorted.map((c) => [txt(c.work), txt(c.pkg), cell(c.budget, 'mnt'), txt(c.note)]),
     ));
   }

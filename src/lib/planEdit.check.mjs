@@ -220,4 +220,19 @@ assert.equal(isEmptyVal('orderNo', '  '), true);
   console.log('✅ дэд мөр нэмэх/устгах: хуучирсан модоор 200% жин · эзэнгүй дэд мөргүй');
 }
 
+/* ── 2026-11-30 (аудит): бүртгэлээр дарагддаг мөрийн хувь засагдахгүй (оруулсан утга тооцоонд ордоггүй, синкээр дарагддаг байв) ── */
+{
+  const { setRegisterLock } = await import('./projectPlan.ts');
+  const { savePlanValue } = await import('./planEdit.ts');
+  setRegisterLock((n) => (n.row?.objectid === 2 ? 'бүртгэлээс бодогдоно' : null));
+  try {
+    assert.equal(editWhy(node(2), 'pct'), 'бүртгэлээс бодогдоно', 'түгжээтэй навч — шалтгаантай');
+    assert.equal(editWhy(node(2), 'orderNo'), null, 'зөвхөн хувь түгжигдэнэ — огноо, дугаар хэвээр');
+    assert.match(editWhy(node(4), 'pct'), /Дэд мөр/, 'бусад мөр хэвээр');
+    assert.throws(() => savePlanValue(node(2), 'pct', 80), /бүртгэлээс бодогдоно/, 'хадгалалт ч татгалзана');
+  } finally { setRegisterLock(null); }
+  assert.equal(editWhy(node(2), 'pct'), null, 'түгжээ авсны дараа засагдана');
+  console.log('✅ бүртгэлээр дарагдсан мөрийн хувь түгжээтэй');
+}
+
 console.log('planEdit.check ✓');

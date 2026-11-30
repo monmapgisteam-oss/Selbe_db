@@ -123,6 +123,20 @@ fake.editor = SUPER;
 }
 console.log('✅ §3 дахин хадгалалт унавал (алдаа · null) админаас хасах/устгах зогсоно, юу ч бичигдэхгүй');
 
+/* 2026-11-30 (аудит): дахин хадгалахын өмнө мөр ХЭВЭЭР эсэхийг шалгана — хооронд нь зассан мөрийг үндсэн админы нэрээр бичихгүй */
+{
+  const { restampSame } = await import('@/lib/permsRemote.ts');
+  const row = { objectid: 7, username: `__cap__:${PLAIN}`, role: null, views: '["finEdit"]', docs: 0, last_edited_user: ADM2 };
+  assert.equal(restampSame(row, { ...row }), true, 'хэвээр мөр');
+  assert.equal(restampSame(row, { ...row, last_edited_user: ADM2.toUpperCase() }), true, 'засагчийн нэрийн том/жижиг үсэг хамаарахгүй');
+  assert.equal(restampSame(row, { ...row, last_edited_user: PLAIN }), false, 'өөр хүн зассан');
+  assert.equal(restampSame(row, { ...row, views: '["finEdit","ipcApprove"]' }), false, 'эрх нь солигдсон');
+  assert.equal(restampSame(row, { ...row, username: `__cap__:${GHOST}` }), false, 'түлхүүр солигдсон');
+  assert.equal(restampSame(row, { ...row, role: 'super' }), false, 'үүрэг солигдсон');
+  assert.equal(restampSame(row, undefined), false, 'устсан мөр');
+}
+console.log('✅ §3б дахин хадгалалт — өөрчлөгдсөн мөрийг алгасна');
+
 /* ══════════ §4 ══════════ */
 {
   /* ADM2-г дахин админ болгоод түүний нэрээр ажиллана (үндсэн бус админ) */

@@ -407,8 +407,9 @@ export function Portfolio({ m, extra = null, contractTotal = null, sel = null, j
           note={[tr('төлөвлөгөө {0}', planText(m)), planScopeNote(m.hero.planExcluded)].filter(Boolean).join(' · ')} />
         <Kpi label={tr('Багц')} value={num(m.rows.length)} note={tr('{0} / {1} багц гэрээлсэн', num(contracted.length), num(m.rows.length))} />
         <Kpi label={tr('Гэрээний нийт дүн')} value={lz(m, 'budget')(mnt(contractTotal))} />
-        <Kpi label={tr('Олгосон санхүүжилт')} value={mnt(m.paid.total)} note={[
-          m.paid.pct == null ? null : tr('гэрээний {0}', pct(m.paid.pct, 2)),
+        <Kpi label={tr('Олгосон санхүүжилт')} value={m.paid.total == null && m.loading.has('budget') ? '…' : mnt(m.paid.total)} note={[
+          /* 2026-11-30 (аудит): хувийн эх ачаалж байхад «…» — нөөц хувийг эцсийн мэт харуулахгүй */
+          m.paid.pct == null ? (m.loading.has('budget') ? tr('гэрээний {0}', '…') : null) : tr('гэрээний {0}', pct(m.paid.pct, 2)),
           m.paid.other ? tr('гэрээлсэн багцаас гадуур олгосон {0} (хувьд ороогүй)', mnt(m.paid.other)) : null,
         ].filter(Boolean).join(' · ') || undefined} />
         <Kpi label={tr('Хоцорсон багц')} value={num(late)} tone={late ? b.warn : undefined} />

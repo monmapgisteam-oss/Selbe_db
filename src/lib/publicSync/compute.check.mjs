@@ -12,9 +12,9 @@
  */
 import assert from 'node:assert/strict';
 import {
-  pubPkgCode, guitsetgelRows, sanhuuRows, hunHuchRows, niigemRows, ehUusverRows, gazarRows, isPubGroupName, PUB_TOTAL, PUB_BUILD,
+  pubPkgCode, guitsetgelRows, sanhuuRows, hunHuchRows, pubLaborDay, niigemRows, ehUusverRows, gazarRows, isPubGroupName, PUB_TOTAL, PUB_BUILD,
 } from './compute.ts';
-import { diffRows, emptyWipe } from './sync.ts';
+import { diffRows, emptyWipe, isTokenExpired } from './sync.ts';
 assert.equal(emptyWipe([{ a: 1 }], []), true, 'хоосон үр дүн хүснэгтийг хоослохгүй');
 assert.equal(emptyWipe([], []), false);
 assert.equal(emptyWipe([{ a: 1 }], [{ a: 2 }]), false);
@@ -338,6 +338,29 @@ check('бүлгийн мөр: суурь мөр «Үндсэн хугацаа» 
   assert.equal(isPubGroupName('Үндсэн хугацаа'), false, '`14-G1` мөр гарахгүй');
   assert.equal(isPubGroupName(''), false);
   assert.equal(isPubGroupName('Шугам татах ажил'), true);
+});
+
+check('2026-11-30 (аудит): pubLaborDay — өнөөдрийн ДУТУУ өдөр нийтлэгдэхгүй, өмнөх өдөр хэвээр', () => {
+  const D = (y, m, d, h = 4) => Date.UTC(y, m - 1, d, h);
+  const cs = [{ sfx: 'A' }, { sfx: 'B' }];
+  const day = (at, a, b) => ({ at, comp: { A: { workers: a, technik: 0 }, B: { workers: b, technik: 0 } } });
+  const yest = day(D(2026, 11, 29), 500, 300);
+  const part = day(D(2026, 11, 30, 0), 50, 0);
+  const now = D(2026, 11, 30, 1);
+  assert.equal(pubLaborDay([part, yest], now, cs), yest, 'B өчигдөр тайлагнасан, өнөөдөр хараахан үгүй → өчигдөр');
+  const full = day(D(2026, 11, 30, 0), 50, 290);
+  assert.equal(pubLaborDay([full, yest], now, cs), full, 'бүгд тайлагнасан → өнөөдөр');
+  assert.equal(pubLaborDay([part, yest], D(2026, 12, 1, 1), cs), part, 'өдөр өнгөрсөн → байгаагаар нь');
+  assert.equal(pubLaborDay([part], now, cs), part, 'өмнөх өдөр алга → байгаа өдөр');
+  const old = day(D(2026, 11, 10), 500, 300);
+  assert.equal(pubLaborDay([part, old], now, cs), part, 'B сүүлийн 7 хоногт идэвхгүй → дутуу гэж үзэхгүй');
+  assert.equal(pubLaborDay([], now, cs), null);
+});
+
+check('2026-11-30 (аудит): токены хугацаа дууссан алдаа синкийг сешний турш унтраахгүй', () => {
+  assert.equal(isTokenExpired(new Error('498 Invalid token')), true);
+  assert.equal(isTokenExpired(new Error('499 Token required')), true);
+  assert.equal(isTokenExpired(new Error('403 User does not have permissions')), false);
 });
 
 console.log(`publicSync.compute: ${n} шалгуур давлаа`);

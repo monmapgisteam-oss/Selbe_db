@@ -14,7 +14,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { money2, num, pct, dateTime } from '@/lib/format';
 import { PAPER, INK, INK2, INK3, MUTED, RULE, RULE2, SURF, ACCENT, RED, AMBER, T, tableLayout, th, td, tdBold } from '@/lib/pdfTheme';
 import {
-  execFindings, execFindingBrief, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel, execPkgText,
+  execFindings, execFindingBrief, execFinSplit, execAppendix, execAppendixNo, LATE_GAP, householdsLabel, measuredLabel, execPkgText, execTypePerfText,
   type ExecFinding, type ExecReport, type ExecAppendix,
 } from '@/lib/execReport';
 import { TOLOV } from '@/lib/zovshoorol';
@@ -367,7 +367,7 @@ export async function buildExecDoc(
         ...g.byType.map((t): TableCell[] => [
           td(tr(t.label)), td(num(t.n), true), td(num(t.contracted), true),
           td(money2(t.cost), true), td(t.contract > 0 ? money2(t.contract) : '—', true),
-          td(pct(t.perf ?? 0, 1), true),
+          td(execTypePerfText(t), true),
         ]),
         [tdBold(tr('Нийт')), tdBold(num(g.byType.reduce((a, t) => a + t.n, 0)), true),
           tdBold(num(g.byType.reduce((a, t) => a + t.contracted, 0)), true),

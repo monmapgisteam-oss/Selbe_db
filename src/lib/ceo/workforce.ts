@@ -280,6 +280,19 @@ export function mergedRowPerDay(rows: readonly Row[], keyOf: (ms: number) => str
   return out;
 }
 
+/**
+ * 2026-11-30 (аудит): ИРЭЭДҮЙН огноотой маягтыг хасна (Улаанбаатарын өнөөдрөөс хойших өдөр) — огноо буруу шивсэн нэг маягт
+ * (2026 → 2027) «хамгийн сүүлийн тайлан» болж, бодит өдрийн тайлангуудыг дарж, «шинэ» мэт харагддаг байв (`safety.ts`-ийн
+ * `ognoo <= now` дүрэмтэй нэг санаа). Огноогүй мөр хэвээр (дуудагч нар өөрсдөө алгасна).
+ */
+export function pastLaborRows<R extends Row>(rows: readonly R[], now: number): R[] {
+  const today = ubDayKey(now);
+  return rows.filter((r) => {
+    const at = numOrNull(r[F.ognoo]);
+    return at == null || at <= 0 || ubDayKey(at) <= today;
+  });
+}
+
 export function groupDays(rows: Row[]): WorkforceDay[] {
   const best = new Map<string, DayPick>();
   const all = new Map<string, DayPick[]>();
@@ -385,7 +398,7 @@ const EMPTY_DETAIL = (): WorkforceDetail => ({
 /* ══════════════ Цэвэр тооцоо ══════════════ */
 
 export function computeWorkforce(rows: Row[], now: number): WorkforceKpi {
-  const days = groupDays(rows);
+  const days = groupDays(pastLaborRows(rows, now));
   const latest = days[0];
   if (!latest) {
     return {
@@ -556,4 +569,4 @@ const loadLaborRows = cached(() => queryFeatures(HABEA.labor.url, {
 export const loadWorkforceKpi = cached(async (): Promise<KpiResult> => computeWorkforce(await loadLaborRows(), Date.now()), 5 * 60_000, ['HABEA']);
 
 /** Өдрүүд — сүүлийнх эхэнд (`groupDays`); нийтийн вэбийн хүн хүч (`lib/publicSync`, 2026-11-03) */
-export const loadWorkforceDays = cached(async (): Promise<WorkforceDay[]> => groupDays(await loadLaborRows()), 5 * 60_000, ['HABEA']);
+export const loadWorkforceDays = cached(async (): Promise<WorkforceDay[]> => groupDays(pastLaborRows(await loadLaborRows(), Date.now())), 5 * 60_000, ['HABEA']);

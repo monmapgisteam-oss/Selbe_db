@@ -3,7 +3,7 @@
  * Values come from ExecReport / ExecDeltas; this module only lays them out.
  * A4 is the minimum height. Longer reports grow instead of clipping findings.
  */
-import { LATE_GAP, householdsLabel, measuredLabel, type ExecReport } from '@/lib/execReport';
+import { LATE_GAP, householdsLabel, measuredLabel, execTypePerfText, type ExecReport } from '@/lib/execReport';
 import { coverageNote, coverageOk } from '@/lib/planProgress';
 import { t as tr } from '@/lib/i18nCore';
 import { money2, num, pct, PRINT_COLORS } from '@/lib/format';
@@ -374,7 +374,7 @@ export function buildInfographic(x: ExecReport, dateStr: string, findings: strin
     if (!g.byType.length) return P.label(cx, cy, cw, tr('мэдээлэлгүй'));
     for (const t of g.byType.slice(0, 7)) {
       cy = P.paragraph(cx, cy, cw - 70, tr(t.label), 13, INK2);
-      P.text(cx + cw, cy - 5, pct(t.perf ?? 0, 1), { size: 13, weight: 700, anchor: 'end', maxW: 65 });
+      P.text(cx + cw, cy - 5, execTypePerfText(t), { size: 13, weight: 700, anchor: 'end', maxW: 65 });
       cy = P.pair(cx, cy + 3, cw, tr('Төсөв'), money(t.cost));
       cy = P.pair(cx, cy - 3, cw, tr('Гэрээ'), money(t.contract));
       P.bar(cx, cy - 2, cw, t.cost > 0 ? t.contract / t.cost : null); cy += 15;

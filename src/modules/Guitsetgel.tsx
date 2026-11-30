@@ -104,7 +104,7 @@ const RECHECK_DOWN: Record<Exclude<ReviewStage, 'chief'>, string> = {
   get head() { return tr('Асуудал байна — төлөвлөлтийн ахлах инженерт буцаах'); },
 };
 const RECHECK_HINT: Record<Exclude<ReviewStage, 'chief'>, string> = {
-  get engineer() { return tr('Компанид буцаах бол шалтгаанаа бичнэ үү (багцын ахлах инженерийн бичвэр компанид харагдахгүй)'); },
+  get engineer() { return tr('Компанид буцаах бол шалтгаанаа бичнэ үү (багцын ахлах инженерийн бичвэр шалтгаанд автоматаар орохгүй, харин түүхэнд компанид харагдана)'); },
   get manager() { return tr('Инженерт буцаах бол шалтгаанаа бичнэ үү (дээд шатны бичвэр доошоо дамжихгүй)'); },
   get planner() { return tr('Багцын ахлах инженерт буцаах бол шалтгаанаа бичнэ үү (дээд шатны бичвэр доошоо дамжихгүй)'); },
   get director() { return tr('Төлөвлөлтийн инженерт буцаах бол шалтгаанаа бичнэ үү (дээд шатны бичвэр доошоо дамжихгүй)'); },
@@ -120,6 +120,8 @@ const ajilLabel = (a: string): string => {
     : `${tr('Гүйцэтгэл')} · ${rest.slice(0, i)} · ${tr(rest.slice(i + 3))}`;
 };
 const DAY_RE = /^\d{4}\.\d{2}\.\d{2}$/;
+/** Asia/Ulaanbaatar-ын тогтмол зөрүү (зуны цаггүй) — `format.ts`-тэй ижил */
+const UB_OFFSET_MS = 8 * 3_600_000;
 const ajilName = (a: string): string => {
   if (!a.startsWith('Гүйцэтгэл · ')) return a;
   const rest = a.slice('Гүйцэтгэл · '.length);
@@ -135,8 +137,9 @@ const workDay = (w: Work): string => {
   if (DAY_RE.test(head)) return head;
   const t = Date.parse(String(w.current?.[F.companySent] ?? ''));
   if (!Number.isFinite(t)) return '';
-  const d = new Date(t);
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  /* 2026-11-30 (аудит): Улаанбаатарын хуанлийн өдөр — хөтчийн цагийн бүсээс хамаарахгүй (бөглөсөн өдөртэй ижил) */
+  const d = new Date(t + UB_OFFSET_MS);
+  return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')}`;
 };
 /**
  * БАГЦААР БҮЛЭГЛЭНЭ (2026-10-27, хэрэглэгч: «багцаар бүлэглэ, хамгийн сүүлийн огноотой нь дээд талд»).
@@ -490,13 +493,15 @@ function History({ cycles, stage }: { cycles: Row[]; stage: Stage }) {
 
 /* ══════════ Нийтэлсэн гүйцэтгэл ══════════ */
 
-/** Он.сар.өдөр цаг:минут — нутгийн цагаар */
+/** Он.сар.өдөр цаг:минут — УЛААНБААТАРЫН цагаар (2026-11-30, аудит: хөтчийн бүсээр өдөр зөрдөг байв) */
 const stamp = (iso: string | null) => {
   if (!iso) return '—';
-  const d = new Date(iso);
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '—';
+  const d = new Date(t + UB_OFFSET_MS);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} `
-    + `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())} `
+    + `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 
 /** Тоо — мянгатын тусгаарлагчтай, хоосныг зураасаар */

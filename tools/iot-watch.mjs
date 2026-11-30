@@ -84,6 +84,43 @@ function stateOf(sn) {
   return 'ok';
 }
 
+/**
+ * ТӨЛӨВИЙН ГАРЫН ҮСЭГ (2026-11-30, аудит) — `alert|temperature=hit,humidity=hit`. Урьд нь санах ойд зөвхөн төлөвийн ҮГ
+ * («alert») хадгалагддаг байсан тул нэг үзүүлэлт босго давсан мэдрэгчид ХОЁР ДАХЬ үзүүлэлт босго давах, эсвэл гэмтэл
+ * нэмэгдэхэд «өөрчлөлтгүй» болж мэдэгдэл явдаггүй байв.
+ */
+const FLAGGED = new Set(['alert', 'fault', 'dry']);
+const flagsOf = (sn) => sn.series
+  .flatMap((m) => (isFault(m) ? [`${m.key}=fault`] : isHit(sn, m) ? [`${m.key}=hit`] : isDry(sn, m) ? [`${m.key}=dry`] : []))
+  .sort();
+export const sigOf = (sn) => {
+  const st = stateOf(sn);
+  return FLAGGED.has(st) ? `${st}|${flagsOf(sn).join(',')}` : st;
+};
+/**
+ * Мэдэгдэх шилжилт мөн үү: төлөвийн үг өөрчлөгдсөн, эсвэл ижил үгтэй ч ШИНЭ үзүүлэлт нэмэгдсэн. Үзүүлэлт ЦӨӨРӨХ
+ * (хоёрын нэг нь хэвийн болсон) нь мэдэгдэл биш. Хуучин хэлбэрийн төлөв (зөвхөн үг) — үг таарвал өөрчлөлтгүй (шинэчлэлтийн
+ * дараа бүх мэдэгдлийг дахин илгээхгүй).
+ */
+export function isNewTransition(prev, sig) {
+  if (prev === sig) return false;
+  const [pw, pf] = String(prev ?? '').split('|');
+  const [w, f = ''] = sig.split('|');
+  if (pw !== w) return true;
+  if (pf === undefined) return false;
+  const had = new Set(pf.split(',').filter(Boolean));
+  return f.split(',').filter(Boolean).some((x) => !had.has(x));
+}
+
+/**
+ * ХЭСЭГЧЛЭН ХҮРСЭН МЭДЭГДЛИЙН ДАХИН ИЛГЭЭЛТ (2026-11-30, аудит) — төлөвийн файлын `_retry` түлхүүрт. Урьд нь нэг хүлээн
+ * авагчид хүрмэгц төлөв хадгалагдаж, илгээлт нь унасан бусад хүлээн авагч тэр мэдэгдлийг ХЭЗЭЭ Ч авдаггүй байв.
+ * Хугацаа (`RETRY_MAX_H`) өнгөрсөн, эсвэл хүлээн авагчийн жагсаалтаас хасагдсан бол орхино.
+ */
+const RETRY_KEY = '_retry';
+const RETRY_MAX_H = 24;
+const RETRY_MAX_ITEMS = 50;
+
 const ICON = { down: '🔴', silent: '⚪', stale: '🟠', alert: '🔴', fault: '🟠', dry: '🟡', ok: '🟢' };
 const WORD = {
   down: 'үйлчилгээ унасан',
@@ -150,7 +187,8 @@ export function unsentState(prev, now, changed) {
 }
 
 /**
- * Нэг шалгалт. Буцаах: `'quiet'` (өөрчлөлтгүй) · `'sent'` (ядаж нэг хүлээн авагчид хүрсэн) · `'failed'` (хэнд ч хүрээгүй).
+ * Нэг шалгалт. Буцаах: `'quiet'` (өөрчлөлтгүй) · `'sent'` (бүх хүлээн авагчид хүрсэн) · `'partial'` (зарим нь аваагүй —
+ * дараагийн шалгалтад тэдэнд дахин илгээнэ) · `'failed'` (хэнд ч хүрээгүй).
  * `deps` — шалгалтад (`iot-watch.check.mjs`) сүлжээ, файлгүй ажиллуулахад.
  */
 export async function check(deps = {}) {
@@ -165,11 +203,26 @@ export async function check(deps = {}) {
   const lines = [];
   const changed = [];
 
+  /* Өмнөх шалгалтаар зарим хүлээн авагчид хүрээгүй мэдэгдэл — эхлээд тэднийг дахин оролдоно */
+  const pending = [];
+  for (const it of Array.isArray(prev[RETRY_KEY]) ? prev[RETRY_KEY] : []) {
+    if (!it || !to.includes(it.chat) || !(Date.now() - Number(it.at) < RETRY_MAX_H * 3_600_000)) continue;
+    try {
+      await send(it.chat, it.text);
+    } catch (e) {
+      console.error(`[iot] ${it.chat} руу дахин илгээгдсэнгүй: ${e.message}`);
+      pending.push(it);
+    }
+  }
+  const withRetry = (o) => (pending.length ? { ...o, [RETRY_KEY]: pending.slice(-RETRY_MAX_ITEMS) } : o);
+
   const all = await load();
   for (const sn of all) {
     const st = stateOf(sn);
-    now[sn.key] = st;
-    if (prev[sn.key] === st) continue;              // өөрчлөлтгүй — чимээгүй
+    const sig = sigOf(sn);
+    /* Үг таарсан хуучин хэлбэрийн төлөв / цөөрсөн үзүүлэлт — мэдэгдэхгүй, гэхдээ шинэ гарын үсгээр хадгална */
+    now[sn.key] = sig;
+    if (!isNewTransition(prev[sn.key], sig)) continue; // өөрчлөлтгүй — чимээгүй
     if (prev[sn.key] === undefined && st === 'ok') continue; // анхны ажиллалт
     changed.push(sn.key);
     lines.push(`${ICON[st]} <b>${esc(sn.label)}</b> — ${WORD[st]}`);
@@ -178,29 +231,38 @@ export async function check(deps = {}) {
   }
 
   if (!lines.length) {
-    writeState(now);
+    writeState(withRetry(now));
     console.log(`[iot] өөрчлөлтгүй · ${all.map((x) => `${x.key}=${now[x.key]}`).join(' ')}`);
     return 'quiet';
   }
 
   const text = `<b>Сэлбэ · IoT мэдрэгч</b>\n${ubNow()}\n\n${lines.join('\n')}`;
   let sent = 0;
+  const missed = [];
   for (const chat of to) {
     try {
       await send(chat, text);
       sent += 1;
     } catch (e) {
       console.error(`[iot] ${chat} руу илгээгдсэнгүй: ${e.message}`);
+      missed.push(chat);
     }
   }
   /* Төлөвийг илгээлтийн ДАРАА бичнэ: урьд нь өмнө нь бичдэг байсан тул Telegram түр унасан үеийн шилжилт
      («БОСГО ДАВСАН» г.м.) дараагийн шалгалтад «өөрчлөлтгүй» болж, мэдэгдэл хэзээ ч явдаггүй байв */
   if (!sent) {
-    writeState(unsentState(prev, now, changed));
+    writeState(withRetry(unsentState(prev, now, changed)));
     console.error(`[iot] ${lines.length} мөр ХЭНД Ч хүрсэнгүй (${to.length} хүлээн авагч) — дараагийн шалгалтад дахин илгээнэ`);
     return 'failed';
   }
-  writeState(now);
+  /* 2026-11-30 (аудит): зарим нь аваагүй бол тэдэнд ЯГ энэ мэдэгдлийг дараагийн шалгалтад дахин илгээнэ */
+  const at = Date.now();
+  for (const chat of missed) pending.push({ chat, text, at });
+  writeState(withRetry(now));
+  if (missed.length) {
+    console.error(`[iot] ${lines.length} мөр · ${sent}/${to.length} хүлээн авагч — ${missed.length} нь аваагүй, дараагийн шалгалтад дахин илгээнэ`);
+    return 'partial';
+  }
   console.log(`[iot] ${lines.length} мөр · ${sent}/${to.length} хүлээн авагч`);
   return 'sent';
 }
@@ -211,7 +273,7 @@ if (IS_MAIN) {
 
   const res = await check().catch((e) => { console.error(`[iot] шалгалт унав: ${e.message}`); return 'failed'; });
   /* Нэг удаагийн горим (cron/systemd): илгээлт унасан бол 0 биш кодоор гарна — таймерын бүртгэлд алдаа болж харагдана */
-  if (!everyMin && res === 'failed') process.exitCode = 1;
+  if (!everyMin && (res === 'failed' || res === 'partial')) process.exitCode = 1;
 
   if (everyMin > 0) {
     console.log(`[iot] ${everyMin} минут тутам давтана (Ctrl+C зогсооно)`);

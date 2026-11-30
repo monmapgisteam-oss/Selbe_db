@@ -17,14 +17,14 @@ import { buildXlsx, downloadXlsx, type XlsxCell } from '@/lib/xlsx';
 import { loadCommissionDates } from '@/modules/tuh/tuhSchedule';
 import { applyAll } from '@/lib/tableWrite';
 import { invalidate } from '@/lib/dataBus';
-import { schedulePlanSync } from '@/lib/projectPlanSync';
+import { planSyncWarn, runPlanSync, schedulePlanSync } from '@/lib/projectPlanSync';
 import { awaitingReload } from '@/lib/finEdit';
-import { hasCap, subscribeCaps } from '@/lib/caps';
+import { canAutoSync, hasCap, subscribeCaps } from '@/lib/caps';
 import { setNavDirty } from '@/lib/navGuard';
 import { askConfirm } from '@/lib/confirm';
 import { useAuth } from '@/components/AuthGate';
 import { Data, userError } from '@/components/ui';
-import { buildTree, computePlan, ubToday, type PlanNode } from '@/lib/projectPlan';
+import { buildTree, computePlan, ubToday, type PlanInputs, type PlanNode } from '@/lib/projectPlan';
 import { EMPTY_PENDING, dayOf, displayCodes, dropAdd, rowKey, toStored, toggleDelete, type Names, type Pending } from '@/lib/zuragTosol';
 import {
   PAGES, badText, buildEdits, canAddRow, canDeleteRow, conflicts, editableFields, effectiveRows, fieldLockWhy, pendingCount, rowAdd, rowsOf,
@@ -50,6 +50,45 @@ const loadRows = cached(async () => ({
   at: ubToday(), // 2026-11-05: УБ-ын өдөр — `Date.now()` UTC-ээр таслагдаж 00:00–08:00-д төлөвлөгөө 1 өдөр хоцорч байв
 }), 5 * 60_000, ['CASHFLOW_NEW']);
 
+/**
+ * «ТӨСӨЛ ТӨЛӨВЛӨГӨӨ БИЕЛЭЛТ»-ТЭЙ НЭГ ТОО (2026-11-30, аудит) — энэ хуудас 182-ын мөрийг хоосон оролтоор (`computePlan(tree, {})`)
+ * боддог тул ТТБ-ээс зөрдөг байв:
+ *   · «Зөвшөөрөл оруулах» — «Зөвшөөрөл» бүртгэлд мөртэй багцын мөрийг ТТБ бүртгэлийн хувиар дардаг (`zovOverride`), энд оруулсан
+ *     мөрүүдийн нийлбэр харагддаг байв (100% ↔ 50%). Одоо ижил дарах дүрэм + тэр мөрийн явцын нүд түгжээтэй (`registerLockOf`).
+ *   · «Ашиглалтад оруулах» — «Барилга дуусах» (M) ба «Гүйцэтгэл» ТТБ-ийн бүрэн тооцооноос (Хуваарийн муж, бөглөх хуудасны
+ *     гүйцэтгэл). Төлөвлөгөө уншигдаагүй / эх нь унасан бол урьдын адил хадгалсан мөрөөр.
+ * Уналт хуудсыг саатуулахгүй (`null`).
+ */
+type Side = {
+  override?: PlanInputs['override'];
+  lockWhy?: (n: PlanNode) => string | null;
+  vals?: ReadonlyMap<number, { S: number | null; M: number | null }>;
+};
+async function loadSide(page: PageKey): Promise<Side | null> {
+  try {
+    if (page === 'zovshoorolTtb') {
+      const [z, m] = await Promise.all([import('@/lib/zovshoorol'), import('@/lib/projectPlanInputs')]);
+      const zs = await z.loadZov();
+      const map = zs ? m.zovPctMap(zs) : null;
+      return map?.size ? { override: m.zovOverride(map), lockWhy: m.registerLockOf(map, null) } : null;
+    }
+    if (page === 'ashiglalt') {
+      const plan = await (await import('@/lib/projectPlanInputs')).loadProjectPlan();
+      if (plan.empty || plan.failed.length) return null;
+      const vals = new Map<number, { S: number | null; M: number | null }>();
+      for (const n of plan.tree.nodes) {
+        const oid = n.row?.objectid;
+        const v = plan.result.values.get(n);
+        if (typeof oid === 'number' && v && !n.row?.registry) vals.set(oid, { S: v.S ?? null, M: v.M ?? null });
+      }
+      return { vals };
+    }
+  } catch (e) {
+    console.warn('[selbe] «Төсөл төлөвлөгөө биелэлт»-ийн тооцоо уншигдсангүй — хадгалсан мөрөөр', e);
+  }
+  return null;
+}
+
 const sqlStr = (v: string) => `'${v.replace(/'/g, "''")}'`;
 const nameOf = (n: PlanNode): string => String(n.row?.ajil_uilchilgee ?? '');
 
@@ -62,7 +101,8 @@ const TITLE: Record<PageKey, () => string> = {
 const SUB: Record<PageKey, () => string> = {
   zahiramj: () => tr('Ажил бүрийн нэр, багц, захирамжийн дугаар, огноо, дүнг засна. Шинэ захирамж гарвал бүлгийн доор шинэ мөр нэмнэ — «Төсөл төлөвлөгөө биелэлт»-д шинэ мөр болж орно.'),
   songon: () => tr('Сонгон шалгаруулалтын мөр бүрийн эхлэх, дуусах огноо, явцыг оруулна. Гэрээний огноо, дугаар, гүйцэтгэгч ТТБ-ийн гэрээний мэдээллээс автоматаар гарна; хугацаа хэтэрсэн, гэрээгүй мөр улаанаар тодорно.'),
-  zovshoorolTtb: () => tr('Багцын зөвшөөрлийн мөрийн доор зөвшөөрөл бүрийг мөрөөр нэмж, эхлэх, дуусах огноо, явцыг оруулна. Багцын явц зөвшөөрлүүдээс автоматаар бодогдож «Төсөл төлөвлөгөө биелэлт»-д хадгалагдана.'),
+  /* 2026-11-30 (аудит): бүртгэлд мөртэй багцын явц бүртгэлээс — текст тооцоотой таарна */
+  zovshoorolTtb: () => tr('Багцын зөвшөөрлийн мөрийн доор зөвшөөрөл бүрийг мөрөөр нэмж, эхлэх, дуусах огноо, явцыг оруулна. Багцын явц зөвшөөрлүүдээс автоматаар бодогдож «Төсөл төлөвлөгөө биелэлт»-д хадгалагдана; «Зөвшөөрөл» бүртгэлд мөртэй багцын явц бүртгэлээс (зөвшөөрсөн ÷ нийт) бодогдоно.'),
   ashiglalt: () => tr('Багц бүрийн ашиглалтад оруулах огноог оруулна.'),
 };
 const FIELD_LABEL: Record<FieldDef['key'], () => string> = {
@@ -145,7 +185,19 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
   const canEdit = canEditCap && editing;
 
   const tree = useMemo(() => buildTree(effectiveRows(P, base, pend)), [P, base, pend]);
-  const res = useMemo(() => computePlan(tree, {}, at), [tree, at]);
+  /* 2026-11-30 (аудит): ТТБ-тэй нэг тоо (`loadSide`) — бичилт бүрийн дараа дахин уншина (`useAsync` автобусыг сонсоно) */
+  const sideQ = useAsync(() => loadSide(page), [page]);
+  const side = sideQ.data ?? null;
+  const res = useMemo(() => computePlan(tree, side?.override ? { override: side.override } : {}, at), [tree, at, side]);
+  /** Мөрийн утга — «Ашиглалтад оруулах»-д S · M нь ТТБ-ийн бүрэн тооцооноос (байвал), бусад нь энэ хуудасны тооцоо */
+  const valOf = useMemo(() => (n: PlanNode) => {
+    const v = res.values.get(n);
+    const oid = n.row?.objectid;
+    const p = typeof oid === 'number' ? side?.vals?.get(oid) : undefined;
+    return v && p ? { ...v, S: p.S, M: p.M } : v;
+  }, [res, side]);
+  /** Бүртгэлээр дарагддаг мөрийн явцын нүд — засахгүй (оруулсан утга тооцоонд орохгүй) */
+  const regWhy = (n: PlanNode, f: FieldDef): string | null => (f.kind === 'pct' ? side?.lockWhy?.(n) ?? null : null);
   const dcode = useMemo(() => displayCodes(tree), [tree]);
   const origByKey = useMemo(() => new Map([...base, ...pend.adds].map((r) => [rowKey(r), r] as const)), [base, pend.adds]);
   const addKeys = useMemo(() => new Set(pend.adds.map(rowKey)), [pend.adds]);
@@ -166,7 +218,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
   useEffect(() => () => setNavDirty(page, false), [page]);
 
   const all = useMemo(() => rowsOf(P, tree), [P, tree]);
-  const isBad = (n: PlanNode) => !!rowWarn(P, n, res.values.get(n)) || dateGaps(P, n).length > 0;
+  const isBad = (n: PlanNode) => !!rowWarn(P, n, valOf(n)) || dateGaps(P, n).length > 0;
   const badN = P.issues ? all.filter(isBad).length : 0;
   const visible = useMemo(() => {
     const needle = find.trim().toLowerCase();
@@ -195,7 +247,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
     walk(tree.root);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [P, all, tree, dcode, find, shut, onlyBad, res]);
+  }, [P, all, tree, dcode, find, shut, onlyBad, valOf]);
 
   const label = (code: string | null) => {
     const n = code ? tree.byCode.get(code) : undefined;
@@ -290,9 +342,18 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
       const { n } = await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: e.updates, adds: e.adds, deletes: e.deletes }, { cap: P.cap });
       invalidate('CASHFLOW_NEW');
       /* ТТБ-ийн `guitsetgel_huvi` (эцэг мөрүүд ч) системийн тооцоог дагана — 2026-11-05 */
-      schedulePlanSync();
       setPubFrom(rows);
       setMsg(tr('{0} мөр хадгалагдав', n));
+      if (canAutoSync(user?.username)) schedulePlanSync();
+      else {
+        /* 2026-11-30 (аудит): санхүү/IPC эрхгүй хэрэглэгчийн (зөвхөн «Сонгон шалгаруулалт» · «Зөвшөөрөл» · «Захирамж» эрхтэй) хадгалалтын
+           дараа автомат синк «no-cap» гэж чимээгүй алгасдаг байсан тул эцэг мөр · 187 · нийтийн вэб санхүүгийн хэрэглэгч портал нээх
+           хүртэл хуучин үлддэг байв. Хадгалсан хүн 182-т бичих эрхтэй — батлалтын замтай адил шууд (`force`) синк, дүнг ил харуулна. */
+        void runPlanSync({ fresh: true, force: true }).then((r) => {
+          const w = planSyncWarn(r);
+          if (w) setMsg((m) => (m ? `${m} ${w}` : w));
+        });
+      }
     } catch (x) {
       setErr(userError(x));
     } finally {
@@ -350,7 +411,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
   };
   const warnText = (n: PlanNode): string | null => {
     const g = dateGaps(P, n);
-    return g.length ? tr('Огноо дутуу: {0}', g.map((k) => FIELD_LABEL[k]()).join(', ')) : rowWarn(P, n, res.values.get(n));
+    return g.length ? tr('Огноо дутуу: {0}', g.map((k) => FIELD_LABEL[k]()).join(', ')) : rowWarn(P, n, valOf(n));
   };
 
   /** Excel — одоо харагдаж буй мөрүүд */
@@ -360,7 +421,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
       ...(showPct ? [tr('Явц, %')] : []), tr('Анхааруулга')];
     const body: XlsxCell[][] = visible.map((n) => {
       const r = n.row!;
-      const v = res.values.get(n);
+      const v = valOf(n);
       const S = v?.S ?? null;
       /* 2026-11-24: хувь 2 оронтой (төслийн дүрэм) */
       const pv = S == null ? null : Math.round(S * 100) / 100;
@@ -431,10 +492,10 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
             {visible.map((n) => {
               const r = n.row!;
               const k = rowKey(r);
-              const v = res.values.get(n)!;
+              const v = valOf(n)!;
               const isNew = addKeys.has(k);
               const open = !shut.has(n.code);
-              const fields = canEdit ? editableFields(P, n) : [];
+              const fields = canEdit ? editableFields(P, n).filter((f) => !regWhy(n, f)) : [];
               const canAdd = canEdit && canAddRow(P, n);
               const formOpen = canAdd && adding === k;
               const depth = P.phase ? n.depth : 1;
@@ -468,7 +529,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
                       const shown = f.kind === 'date' ? (dayOf(raw as number | null) || '—')
                         : f.kind === 'pct' ? pct(v.S, 2) : f.kind === 'num' ? (raw == null ? '—' : Number(raw).toLocaleString('en-US'))
                         : (raw == null || raw === '' ? '—' : String(raw));
-                      return <td key={f.key} className={f.kind === 'pct' ? s.r : undefined} title={ed ? undefined : fieldLockWhy(n, f) ?? undefined}>{ed ? input(n, f) : shown}</td>;
+                      return <td key={f.key} className={f.kind === 'pct' ? s.r : undefined} title={ed ? undefined : fieldLockWhy(n, f) ?? regWhy(n, f) ?? undefined}>{ed ? input(n, f) : shown}</td>;
                     })}
                     {/* 2026-11-24 (засвар): барилга дуусах = ТТБ-ийн бодсон M, хадгалсан `guits_duusah` биш */}
                     {P.buildInfo && <><td>{dayOf(v.M) || '—'}</td><td className={s.r}>{pct(v.S, 2)}</td><td>{komissText(r)}</td></>}

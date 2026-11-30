@@ -22,7 +22,7 @@ import { loadLandStatus } from '@/lib/land';
 import { loadSchema, PKGS } from '@/modules/sheet/bagts.pkg';
 import { BUILDING, SELBE_PUBLIC, SOURCE_FS, buildingKey, bagtsKey } from '@/lib/services';
 import {
-  PUBLIC_KEYS, ehUusverRows, gazarRows, guitsetgelRows, hunHuchRows, isPubGroupName, niigemRows, pubPkgCode, sanhuuRows,
+  PUBLIC_KEYS, ehUusverRows, gazarRows, guitsetgelRows, hunHuchRows, isPubGroupName, niigemRows, pubLaborDay, pubPkgCode, sanhuuRows,
   type PubBuilding, type PubGroup, type PubRow, type PublicTables,
 } from './compute';
 
@@ -126,7 +126,8 @@ export async function computePublicTables(): Promise<{ tables: Partial<PublicTab
 
   if (days.status !== 'fulfilled') fail('hunHuch', days.reason);
   else if (!days.value[0]) failed.push('hunHuch: хоосон');
-  else tables.hunHuch = hunHuchRows(days.value[0]);
+  /* 2026-11-30 (аудит): өнөөдрийн ДУТУУ өдрөөр (зарим компани хараахан тайлагнаагүй) өчигдрийн тоог дарж бичихгүй — `pubLaborDay` */
+  else tables.hunHuch = hunHuchRows(pubLaborDay(days.value, Date.now()));
 
   if (src.status === 'fulfilled') tables.ehUusver = ehUusverRows(src.value);
   else fail('ehUusver', src.reason);
@@ -241,6 +242,9 @@ export const publicSyncLast = (): PublicSyncResult | null => last;
 export const publicSyncDisabled = (): string | null => disabled;
 
 const isForbidden = (e: unknown): boolean => /\b(403|499|498)\b|эрхгүй|permission|not authorized|token required|invalid token/i.test(e instanceof Error ? e.message : String(e));
+/** 2026-11-30 (аудит): токены хугацаа дууссан (498/499) нь ЭРХГҮЙ биш — энэ удаагийн бичилтийг зогсооно, сешний турш унтраахгүй
+ *  (урьд нь хуудсыг дахин ачаалтал синк бүрэн зогсдог байв; токен шинэчлэгдмэгц дараагийн синк үргэлжилнэ) */
+export const isTokenExpired = (e: unknown): boolean => /\b(499|498)\b|token required|invalid token/i.test(e instanceof Error ? e.message : String(e));
 
 /** Нэг удаагийн синк — зэрэг дуудвал нэг л ажиллагаа; явж байхад дахин хүсвэл дараа нь дахин ажиллана */
 export function runPublicSync(): Promise<PublicSyncResult> {
@@ -262,7 +266,10 @@ export function runPublicSync(): Promise<PublicSyncResult> {
           res.tables[t] = await writeTable(t, rows, now);
         } catch (e) {
           res.failed.push(`${t}: ${e instanceof Error ? e.message : String(e)}`);
-          if (isForbidden(e)) { disabled = e instanceof Error ? e.message : String(e); break; }
+          if (isForbidden(e)) {
+            if (!isTokenExpired(e)) disabled = e instanceof Error ? e.message : String(e);
+            break;
+          }
         }
       }
     } catch (e) {

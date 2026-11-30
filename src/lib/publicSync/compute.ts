@@ -12,7 +12,7 @@
  */
 import { planPkgProgress, type ProjectPlan } from '@/lib/projectPlanInputs';
 import { moneySums, packagesAverage, planPkgKey, type PlanNode, type PlanPkgProgress, type PlanValues } from '@/lib/projectPlan';
-import type { WorkforceDay } from '@/lib/ceo/workforce';
+import { WORKFORCE_LOOKBACK_DAYS, isReported, ubDayKey, type WorkforceDay } from '@/lib/ceo/workforce';
 import type { LandStatus } from '@/lib/land';
 import { HABEA, SOURCE_FS, buildingKey, isPkgRange, pkgKeyOf } from '@/lib/services';
 
@@ -69,6 +69,26 @@ const txt = (v: unknown): string => String(v ?? '').replace(/​/g, '').replace(
 export const PUB_LABOR_BAGTS: Readonly<Record<string, string>> = {
   OSNAAG: '5.1+5.2', SC: '6.1+6.7', MMSE: '6.2+6.4', GUBB: '7.1',
 };
+
+/**
+ * НИЙТЛЭХ ӨДӨР (2026-11-30, аудит): хамгийн сүүлийн өдөр нь ӨНӨӨДӨР бөгөөд сүүлийн `WORKFORCE_LOOKBACK_DAYS` хоногт тайлагнаж
+ * байсан компаниас өнөөдөр хараахан тайлагнаагүй нь байвал ӨМНӨХ өдрийг нийтэлнэ (`computeWorkforce`-ийн «тайлагнаагүй»
+ * дүрэмтэй нэг). Урьд нь өглөө нэг компани маягт илгээмэгц бусад 11 нь 0 хүн, «Нийт» нь тэр ганц компанийн тоо болж
+ * нийтийн вэбд бичигддэг байв. Өдөр өнгөрсөн бол (өчигдөр ба түүнээс өмнө) байгаагаар нь.
+ */
+export function pubLaborDay(
+  days: readonly WorkforceDay[], now: number,
+  companies: readonly { sfx: string }[] = HABEA.labor.companies,
+): WorkforceDay | null {
+  const latest = days[0] ?? null;
+  const prev = days[1] ?? null;
+  if (!latest || !prev || ubDayKey(latest.at) !== ubDayKey(now)) return latest;
+  const from = latest.at - WORKFORCE_LOOKBACK_DAYS * 86_400_000;
+  const look = days.filter((d) => d.at < latest.at && d.at >= from);
+  const reported = (d: WorkforceDay, sfx: string): boolean => { const x = d.comp[sfx]; return !!x && isReported(x); };
+  const missing = companies.some((c) => !reported(latest, c.sfx) && look.some((d) => reported(d, c.sfx)));
+  return missing ? prev : latest;
+}
 
 export function hunHuchRows(day: WorkforceDay | null, companies: readonly { sfx: string; label: string; bagts: string | null }[] = HABEA.labor.companies): PubRow[] {
   if (!day) return [];

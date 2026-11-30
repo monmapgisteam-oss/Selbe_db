@@ -228,7 +228,8 @@ console.log('✅ архивлалтын хаалт · isLostWrite = isLostRespon
   assert.ok(/function claimHolder\(a: Attrs, now = serverNow\(\)\)/.test(L), 'claimHolder: анхдагч нь серверийн цаг биш');
   assert.ok(/const now = io\.now \?\? serverNow;/.test(L), 'casObyemClaim: анхдагч нь серверийн цаг биш');
   const dn = L.split('\n').filter((ln) => ln.includes('Date.now()'));
-  assert.ok(dn.length === 1 && dn[0].includes('authorSent'), `obyemBatlah: Date.now() үлдсэн — ${dn.join(' | ')}`);
+  /* 2026-11-30 (аудит): `authorSent` ч серверийн цагаар (`huvaariBatlah.submitPlan`-тай ижил) — `Date.now()` огт үлдэхгүй */
+  assert.ok(dn.length === 0, `obyemBatlah: Date.now() үлдсэн — ${dn.join(' | ')}`);
   const HB = fs.readFileSync(new URL('./huvaariBatlah.ts', import.meta.url), 'utf8');
   assert.ok(!/from '\.\/obyemBatlah'/.test(HB), 'huvaariBatlah → obyemBatlah тойрог импорт');
   /* (c) `claimObyem` агшин буцаана; guard/mark/decide `claimAt` тулгана (`sameClaimAt`) */
@@ -243,7 +244,13 @@ console.log('✅ архивлалтын хаалт · isLostWrite = isLostRespon
   const mpWrite = mp.indexOf('await arcgisPost(');
   assert.ok(/const had = partialBy\(st, s\(cur\[F\.reason\]\)\);\s*if \(had != null\) return \{ ok: true, existing: had \};/.test(mp.slice(0, mpWrite)), 'markObyemPartial: байгаа тэмдгийг дарж бичиж байна');
   const cp = L.slice(L.indexOf('export async function clearObyemPartial('), L.indexOf('export async function decideObyem('));
-  assert.ok(/clearObyemPartial\(oid: number, owner\?: string\)/.test(cp) && /if \(owner != null && pb !== owner\.trim\(\)\.toLowerCase\(\)\) return false;/.test(cp), 'clearObyemPartial: эзэнгүй арилгаж байна');
+  /* 2026-11-30 (аудит): эзэн ЗААВАЛ (`owner?` биш) + `requireSelf` — хуваарийн хуулбартай (`huvaariBatlah`) ижил */
+  assert.ok(cp.includes('clearObyemPartial(oid: number, owner: string)') && cp.includes('if (pb !== owner.trim().toLowerCase()) return false;')
+    && cp.includes('if (!owner.trim()) return false;') && cp.includes('try { requireSelf(owner); } catch { return false; }'), 'clearObyemPartial: эзэнгүй арилгаж байна');
+  assert.ok(mp.includes('requireSelf(args.approver)')
+    && L.slice(L.indexOf('export async function releaseObyemClaim('), L.indexOf('export async function markObyemPartial(')).includes('requireSelf(args.approver)'),
+  'releaseObyemClaim · markObyemPartial: бусдын нэрээр ажиллаж байна');
+  assert.ok(L.includes('[F.authorSent]: serverNow()') && !L.includes('[F.authorSent]: Date.now()'), 'submitObyem: илгээсэн цаг серверийн цагаар биш');
   /* useObyem: claimAt дамжуулна · толгойд/`existing` тэмдэг байвал wroteSomeRef · эзэнтэй clear */
   const fn = U.slice(U.indexOf('const decideObyemHere'));
   assert.ok(/claimAt = claim\.at;/.test(fn), 'useObyem: claimObyem.at-ыг хадгалахгүй');

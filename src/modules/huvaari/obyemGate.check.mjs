@@ -311,4 +311,21 @@ console.log('✓ obyemGate §9: хөндөөгүй уялдаа · обьём с
   assert.match(partialMsg('', { step: 'dates', written: 500, total: 1471 }), /^Огнооны бичилт дундуур тасарлаа.*500\/1.?471/);
   assert.match(partialMsg('x', { step: 'obyem', written: 3 }), /^Огноо эх хуудсанд.*Бичигдсэн: 3 мөр\. \(x\)$/);
 }
+/* ── §11 (2026-11-30, аудит): мөнгөний дараалал муруйтай ижил · нэгж хоосон бичигдэхгүй · дахин уншилтын уналт ил ── */
+{
+  const fs = await import('node:fs');
+  const H = fs.readFileSync('src/modules/Huvaari.tsx', 'utf8');
+  const SP = fs.readFileSync('src/modules/huvaari/savePrep.ts', 'utf8');
+  const GP = fs.readFileSync('src/modules/huvaari/useGroupPlan.ts', 'utf8');
+  const SH = fs.readFileSync('src/modules/sheet/bagtsSheet.ts', 'utf8');
+  const rule = 'r?.vol != null && r?.unit != null ? r.vol * r.unit : (r?.money ?? null)';
+  assert.ok(SH.includes('H[i] = r.vol != null && r.unit != null ? r.vol * r.unit : r.money;'), 'муруйн жин: обьём × нэгж үнэ эхэлж');
+  assert.ok(GP.includes(rule) && H.includes(rule), 'бүлгээр төлөвлөх · багц хооронд хуулах — муруйтай ижил дараалал');
+  assert.ok(!GP.includes('r?.money ?? (') && !H.includes('r?.money ?? ('), 'эсрэг дараалал үлдсэн');
+  assert.ok(SP.includes("negj: negjOf(r.work) ?? '',") && !SP.includes("negj: '',"), 'savePrep: сарын обьёмын мөрд нэгж хоосон');
+  assert.ok(!H.includes("negj: '', niit: modalRow.vol"), 'Huvaari: долоо хоногийн обьёмын мөрд нэгж хоосон');
+  assert.ok(!H.includes('catch { /* задаргаагүйгээр үргэлжилнэ */ }'), 'бичилтийн дараах 186-ийн дахин уншилтын уналтыг залгиж байна');
+  assert.ok(H.includes("setObState('fail'); obLoadedRef.current = false; reloadFail = true;"), 'дахин уншилт унавал fail төлөв + сануулга');
+}
+console.log('✓ obyemGate §11: мөнгөний дараалал · нэгж · дахин уншилт');
 console.log('✓ obyemGate §10: сарын зөрчил сараар · хагас бичилт дахин батлагдана · partialMsg ctx');

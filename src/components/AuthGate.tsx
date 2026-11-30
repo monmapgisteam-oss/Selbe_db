@@ -271,11 +271,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Байгууллага нь таарахгүй бол poll хийх утгагүй — эрх сэргэх боломжгүй
     if (!orgOkRef.current) return;
     let alive = true;
+    /* 2026-11-30 (аудит): сүүлийн шалгалтаар эрхийн хүснэгт УНШИГДААГҮЙ юу. Урьд нь нэг удаа уншсан цонх хүснэгт унасан үед
+       хуучин эрхээрээ дараагийн 5 минут хүртэл хүлээдэг байв — одоо уншигдтал 1 минут тутам дахин оролдоно (эрх хасагдсаныг
+       хүснэгт сэргэмэгц барина). Эрхийг ХААХГҮЙ: сүлжээний тасалдал бүрд хүн бүрийг гаргах эсэх нь тусдаа шийдвэр. */
+    let readFailed = false;
     const check = async () => {
       if (document.visibilityState === 'hidden') return;
       try {
         await ensureFreshToken();
         const rok = await initRemote(false, roleForUser(user.username) === 'super');
+        readFailed = !rok;
         if (!alive) return;
         setPermsRead(rok || !!roleForUser(user.username));
         const ok = hasAccess(user.username);
@@ -292,10 +297,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Үүрэг нь солигдсон бол (шатанд томилогдох г.м.) дараагийн нэвтрэлт
         // хүлээлгүй шинэчилнэ — Гүйцэтгэлийн хяналтын шат зөв түгжигдэнэ.
         setRole(roleOf(user.username));
-      } catch { /* сүлжээний тасалдал — эрхийг хэвээр үлдээнэ */ }
+      } catch { readFailed = true; /* сүлжээний тасалдал — эрхийг хэвээр үлдээнэ */ }
     };
     checkRef.current = check;
-    const period = () => (status === 'denied' || !remoteReady() ? 15_000 : 5 * 60_000);
+    const period = () => (status === 'denied' || !remoteReady() ? 15_000 : readFailed ? 60_000 : 5 * 60_000);
     let timer: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
       timer = setTimeout(() => {

@@ -515,9 +515,20 @@ export const signDoc = (rec: IpcRec, itemId: string, day: string): Row => ({
   [IPC_DOC.oid]: rec.oid, [F.docItem]: itemId, [F.status]: S.signed, [F.signDate]: day,
 });
 
-/** Гэрээний мөрийн талбарууд — гараар оруулсан мөрөөс (AUTO · баримт · төлбөрийн мөр биш), олдохгүй бол аль ч мөрөөс */
-function headOf(pays: readonly Row[]): Row {
-  const main = pays.filter((r) => !isAuto(r) && !isDocRow(r) && !isPayRow(r));
+/** Ажлын төрөл ТЭЗҮ · судалгааных уу — `hoSync/compute.phasesOf`-той нэг дүрэм */
+const isDesignRow = (r: Row): boolean => /тэзү|судалгаа/i.test(txt(r[C.workType]));
+
+/**
+ * Гэрээний мөрийн талбарууд — гараар оруулсан мөрөөс (AUTO · баримт · төлбөрийн мөр биш), олдохгүй бол аль ч мөрөөс.
+ * 2026-11-30 (аудит): нэг кодонд зургийн ба барилгын мөр холилдсон бол (ХО-0075…0081) зургийн мөр бага objectid-тай үед
+ * барилгын IPC-ийн төлбөрийн мөр зургийн гэрээний ажлын төрөл · гүйцэтгэгч · гэрээт дүнг авдаг байв. Одоо эрэмбэ: баримтын
+ * гэрээний дугаартай барилгын мөр → бусад барилгын мөр → зургийн мөр (`hoSync.contractKeyer`-ийн салгалттай нийцнэ).
+ */
+function headOf(pays: readonly Row[], rec?: IpcRec): Row {
+  const no = rec ? txt(rec.row[F.contractNo]) : '';
+  const rank = (r: Row): number => (isDesignRow(r) ? 2 : 0) + (no && txt(r[C.contractNo]) === no ? 0 : 1);
+  const main = pays.filter((r) => !isAuto(r) && !isDocRow(r) && !isPayRow(r))
+    .map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map((x) => x.r);
   const out: Row = {};
   for (const f of Object.values(C)) {
     const has = (r: Row) => r[f] != null && txt(r[f]) !== '';
@@ -551,7 +562,7 @@ export function approveDoc(rec: IpcRec, pays: readonly Row[], day: string): Appr
     .map((r) => ({ [HO_IPC.oid]: num(r[HO_IPC.oid]), [S.field]: S.paid }));
   if (!rec.advance && !has && !auto.length) return 'no-fills';
   const year = Number(day.slice(0, 4));
-  const head = headOf(pays);
+  const head = headOf(pays, rec);
   const pay: Row | null = has ? null : {
     ...head,
     [P.id]: payId(code, no),
@@ -648,6 +659,39 @@ export function rollbackRelease(after: readonly Row[], mine: readonly PerfRow[],
   return perfRows(after)
     .filter((r) => my.has(r.oid) && r.ipcNo === no && r.status === S.created && !covered(r.day))
     .map((r) => ({ [HO_IPC.oid]: r.oid, [P.ipcNo]: null, [S.field]: S.work }));
+}
+
+/**
+ * БАРИМТАД ОРСОН БӨГЛӨЛТ (2026-11-30, аудит) — 185-д энэ баримтын дугаар · багцаар түгжигдсэн AUTO мөрүүдийн тоо ба нийлбэр
+ * (`approveDoc`-ийн `mine`-тэй нэг дүрэм). «Засах» · «Баталгаажуулах» үед нийт дүнг бөглөлтийн нийлбэртэй тулгахад.
+ */
+export function docFills(pays: readonly Row[], rec: IpcRec): { n: number; total: number } {
+  if (rec.no == null) return { n: 0, total: 0 };
+  const rows = perfRows(pays).filter((r) => r.ipcNo === rec.no && r.status !== S.cancelled && (!rec.pkg || pkgOf(r.pkg) === pkgOf(rec.pkg)));
+  return { n: rows.length, total: r2(rows.reduce((a, r) => a + (r.une ?? 0), 0)) };
+}
+
+/**
+ * ДАРААГИЙН ТОГТСОН IPC (2026-11-30, аудит) — `rec`-ийн ДАРАА (`recordsOf`-ийн дарааллаар) байгаа, аль хэдийн гарын үсэг
+ * зурагдсан эсвэл олгогдсон баримтуудын дугаар. Өмнөх · хуримтлагдсан · үлдэгдэл хадгалагддаггүй тул `rec`-ийн дүнг засах /
+ * устгахад тэдгээрийн «Хүснэгт 7» буцаж өөрчлөгдөнө — хадгалах · устгахын өмнө анхааруулна.
+ */
+export function laterFixed(recs: readonly IpcRec[], rec: IpcRec): number[] {
+  const i = recs.findIndex((x) => x.src === rec.src && x.oid === rec.oid);
+  if (i < 0) return [];
+  return recs.slice(i + 1).filter((x) => x.src !== 'pay' && x.no != null && (x.status === S.signed || x.status === S.paid)).map((x) => x.no as number);
+}
+
+/**
+ * БӨГЛӨЛТГҮЙ «IPC ҮҮССЭН» БАРИМТ (2026-11-30, аудит) — 238-д бичигдсэн боловч 185-д нэг ч бөглөлт түгжээгүй гүйцэтгэлийн IPC:
+ * өөр хэрэглэгч яг одоо үүсгэж байна (баримт → шалгалт → түгжилт гурван хүсэлт), эсвэл түгжилт унаад буцаалт нь ч унасан.
+ * Ийм баримт байхад шинэ IPC үүсгэвэл хоёулаа ижил бөглөлтийг «чөлөөтэй» гэж уншиж, хожуу түгжсэн нь нөгөөгийн бөглөлтийг
+ * авч, хоёр баримтын нийт дүнд нэг бөглөлт хоёр тоологдоно. `pays` · `recs` — сервероос САЯ уншсан.
+ */
+export function unlockedDocs(pays: readonly Row[], recs: readonly IpcRec[]): IpcRec[] {
+  const perf = perfRows(pays);
+  return recs.filter((x) => x.src === 'doc' && !x.advance && x.no != null && x.status === S.created
+    && !perf.some((r) => r.ipcNo === x.no && (!x.pkg || pkgOf(r.pkg) === pkgOf(x.pkg))));
 }
 
 /** Гэрээ цуцлах боломжгүй — 238-д тэр гэрээний баримт байна */

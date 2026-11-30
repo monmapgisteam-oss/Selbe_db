@@ -417,8 +417,10 @@ export function HseActionPanel({ part, pkgs, cos = NONE, days = NONE, months = N
 
     /* Төлөв (донат) — ажлын урсгалын бүх шат (0 ч гэсэн): хаана гацаж буйг харуулна; төлөвгүй мөр тусдаа */
     const stRows = rowsFor('status');
-    const doneN = rows.filter((r) => r.status === DONE).length;
-    const knownN = rows.filter((r) => r.status != null).length;
+    /* 2026-11-30 (аудит): «N% дууссан» — донаттай ИЖИЛ мөрөөс (`stRows`: төлөвийн сонголтыг тооцохгүй). Урьд нь `rows`-оос
+       тул «Дууссан» зүсмэг дарахад 100%, «Хуваарилсан» дарахад 0% болдог байв. */
+    const doneN = stRows.filter((r) => r.status === DONE).length;
+    const knownN = stRows.filter((r) => r.status != null).length;
     const stItem = (key: string, label: string, color: string, n: number, mj: number) => ({
       key, label, value: n, color,
       display: mj > 0 ? `${num(n)} · ${tr('ноцтой {0}', num(mj))}` : num(n),

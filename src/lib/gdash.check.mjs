@@ -672,4 +672,35 @@ assert.deepEqual(sCurve([row({ share: 0 })]), []);
   assert.ok(!/phase !== 'tezu'/.test(ex), 'удирдлагын тайлан өөр жингээр (ТТБ-ийн E) бодохгүй');
 }
 
+/* 2026-11-30 (хяналт): `loadLiveProgress` татгалзахад дуудагчид ЧИМЭЭГҮЙ хоосон (0%) болгохгүй — «уншигдсангүй» гэж тэмдэглэнэ */
+{
+  const { markCfLive, cfLiveFailed, liveFailText } = await import('./gdash.ts');
+  const ok = [{ oid: 1, progress: 42 }];
+  assert.equal(markCfLive(ok, null), ok, 'мөн массивыг буцаана');
+  assert.equal(cfLiveFailed(ok), null, 'уншигдсан — тэмдэггүй');
+  const bad = markCfLive([{ oid: 1, progress: null }], 'Гэрээний амьд гүйцэтгэл уншигдсангүй (Зөвшөөрөл)');
+  assert.equal(cfLiveFailed(bad), 'Гэрээний амьд гүйцэтгэл уншигдсангүй (Зөвшөөрөл)', 'уншигдаагүй — шалтгаантай');
+  assert.equal(cfLiveFailed(bad.filter(() => true)), null, 'шүүсэн шинэ массивд тэмдэг дамжихгүй — эх массиваар асууна');
+  assert.equal(cfLiveFailed(null), null);
+  assert.equal(cfLiveFailed(undefined), null);
+  assert.match(liveFailText(new Error('X уншигдсангүй (Зөвшөөрөл)')), /Зөвшөөрөл/, 'алдааны мессеж (эхийн нэртэй) хадгалагдана');
+  assert.ok(liveFailText('').length > 0 && liveFailText(new Error('  ')).length > 0, 'мессежгүй алдаа ч хоосон бичвэр биш (тэмдэг алдагдахгүй)');
+  const { readFileSync } = await import('node:fs');
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const gs = rd('./gdash.ts');
+  const ng = rd('./negtgel.ts');
+  for (const [name, src] of [['gdash.ts', gs], ['negtgel.ts', ng]]) {
+    assert.ok(!/loadLiveProgress\(\)\)\s*\.catch\(\(\) => null\)/.test(src), `${name}: амьд гүйцэтгэлийн уналтыг null болгож залгихгүй`);
+  }
+  assert.match(gs, /\}\), liveRead\.why\);/, 'loadGdashCf үр дүнг шалтгаанаар тэмдэглэнэ');
+  assert.match(gs, /\['CASHFLOW_NEW', 'BAGTS_SHEET', 'HUVAARI_OBYEM'\], \(v\) => !cfLiveFailed\(v\)\)/, 'уншигдаагүй үр дүн кэшлэгдэхгүй');
+  assert.match(ng, /m\.loadLiveProgress\(\)\);/, 'negtgel.loadCfStages: алдаа дуудагчид хүрнэ');
+  const gd = rd('../modules/GeneralDash.tsx');
+  assert.match(gd, /const liveWhy = cfLiveFailed\(rows\)/, 'дашбоард тэмдгийг уншина');
+  assert.equal((gd.match(/\{liveNote\}/g) ?? []).length, 2, '«Төсөв, гэрээлсэн дүн» ба «Төслийн нийт явц» хоёуланд «уншигдсангүй»');
+  assert.match(gd, /<FinCharts rows=\{rows\} retry=\{cf\.retry\}/, 'эх массив (шүүгээгүй) ба дахин оролдох товч');
+  const sc = rd('./ceo/scorecardLoad.ts');
+  assert.match(sc, /if \(cfLiveFailed\(cf\)\) failed\.push\(tr\('Гэрээний амьд гүйцэтгэл'\)\)/, 'CEO оноо: failed-д нэрлэнэ (кэшлэгдэхгүй)');
+}
+
 console.log('gdash.check.mjs — БҮГД ТЭНЦЛЭЭ');

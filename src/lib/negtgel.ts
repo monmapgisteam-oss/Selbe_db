@@ -4,15 +4,17 @@
 import { queryFeatures, queryStats, count } from '@/lib/query';
 import type { LiveProgress } from '@/lib/projectPlanInputs';
 
-const loadLiveProgressLazy = (): Promise<ReadonlyMap<number, LiveProgress> | null> =>
-  import('@/lib/projectPlanInputs').then((m) => m.loadLiveProgress()).catch(() => null);
+/* 2026-11-30 (хяналт): `loadLiveProgress` гүйцэтгэлийн эх унасан үед ТАТГАЛЗДАГ — урьд энд `.catch(() => null)`-оор залгиж,
+   `loadCfStages` үе шат бүрийг ЧИМЭЭГҮЙ хоосон (хэмжилтгүй мэт) буцаадаг байв. Одоо алдаа дуудагчид хүрнэ («уншигдсангүй»). */
+const loadLiveProgressLazy = (): Promise<ReadonlyMap<number, LiveProgress>> =>
+  import('@/lib/projectPlanInputs').then((m) => m.loadLiveProgress());
 import {
   CF_MONTH, TUSUL_NEGTGEL, CASHFLOW_NEW, PARCEL_LEFT, parcelClearedWhere,
   CF_WORK_WHERE,
 } from '@/lib/services';
 import { t as tr } from '@/lib/i18nCore';
 import { register } from '@/lib/dataBus';
-import type { NegRaw, NegSources, NegSyncState } from '@/lib/negtgelAuto';
+import type { NegRaw, NegSources, NegSyncState, NegVals } from '@/lib/negtgelAuto';
 
 const F = TUSUL_NEGTGEL.fields;
 const CF = CASHFLOW_NEW.fields;
@@ -94,7 +96,7 @@ export async function loadCfStages(): Promise<CfStageRow[]> {
   const FIELDS = [ST.tezu, ST.design, ST.land, ST.permit, ST.tender, ST.build];
   return rows.map((r) => {
     const id = numOrNull(r[CF_MONTH.id]);
-    const lp = live && id != null ? live.get(id) ?? null : null;
+    const lp = id != null ? live.get(id) ?? null : null;
     return {
       turul: String(r[CF.type] ?? '') || String(r[CF.project] ?? ''),
       pkg2: String(r[CF.pkg2] ?? ''),
@@ -559,7 +561,19 @@ async function loadNegtgelFullRaw(): Promise<NegtgelFull> {
     ...r, auto: false, how: A.negTreeSource() === 'excel' ? tr('Нэгтгэл гүйцэтгэл (Excel)') : tr('Төсөл төлөвлөгөө биелэлт — сүүлд хадгалсан'),
   }));
   const { rows, calc } = negDisplay(use);
-  return { rows, calc, live: calcRows != null, sync, failed, tree: A.negTreeSource(), stored, src: calcRows ? src : null, source: 'negtgel' };
+  /* 2026-11-30 (аудит): нөөц горимд ч Төслийн нийт мөр = СҮҮЛД ТОЛИЛСОН ТТБ-ийн үндэс мөр (187-ийн «0» мөр, `negtgelMirror`) —
+     урьд нь тэр мөр уншигдаад хаягдаж, 1-р түвшний мөрүүдийг дахин нэмдэг байсан тул «Төслийн нийтэд тооцохгүй» үе шат,
+     тогтмол жингийн нийлбэр 100% биш үед хэвийн горимын тооноос зөрдөг байв */
+  const root = !calcRows && A.negTreeSource() === 'code' ? mirroredRoot(A.negRootOf(stored)) : undefined;
+  return { rows, calc, live: calcRows != null, sync, failed, tree: A.negTreeSource(), stored, src: calcRows ? src : null, source: 'negtgel', ...(root ? { root } : {}) };
+}
+
+/** 187-ийн толилсон «Төслийн нийт» мөр (0–1) → `NegtgelFull.root` (0–100); ганц, гүйцэтгэлтэй мөр байвал л. Цэвэр (тестлэгдэнэ) */
+export function mirroredRoot(roots: readonly NegVals[] | undefined): NegtgelFull['root'] | undefined {
+  if (roots?.length !== 1 || roots[0].act == null) return undefined;
+  const r = roots[0];
+  const pc = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : v * 100);
+  return { act: pc(r.act), actPw: null, planG: pc(r.planG), planGch: pc(r.planGch), planGu: pc(r.planGu), planNw: pc(r.planNw), planPw: pc(r.planPw) };
 }
 
 let fullP: Promise<NegtgelFull> | null = null;

@@ -921,6 +921,41 @@ async function archivedDayOf(pkgKey: string, aOid: number, fm: number | null | u
 }
 
 /**
+ * ИЛГЭЭЛТИЙН МӨРГҮЙ ХЯНАЛТЫН МӨР ҮНЭХЭЭР «ХУУЧИН» УУ (2026-11-30, аудит F3) — цэвэр (`hyanaltStore.check.mjs`).
+ * Хуучин мөрд `Эх_мөрийн_дугаар` нь архивын жаазны эхний OBJECTID. `frameDays` — багцын АРХИВЫН ХУУДАС БҮРИЙН тэр дугаартай
+ * мөрийн бөглөсөн өдөр («YYYY-MM-DD»; нэг ч хуудсанд мөр алга бол хоосон / `null`). Нэг багц хэд хэдэн архивын хуудастай
+ * (жишээ нь «Багц-1» — 9 ба 12 давхрын хуудас) бөгөөд OBJECTID нь хуудас бүрд тусдаа тоологддог тул ижил дугаар өөр өдрөөр
+ * хэд хэдэн хуудсанд байж болно — АЛЬ НЭГ хуудасных нь өдөр ажлын нэрийн өдөртэй («Гүйцэтгэл · YYYY.MM.DD») таарвал хуучин мөр.
+ * @returns `null` — хуучин мөр гэж баталсан; `'missing'` — архивт ийм мөр алга; `'day'` — бүх хуудсанд өөр өдрийн жааз
+ */
+export function legacyArchiveDeny(ajil: string, frameDays: string | readonly string[] | null): 'missing' | 'day' | null {
+  const days = (typeof frameDays === 'string' ? [frameDays] : frameDays ?? []).filter(Boolean);
+  if (!days.length) return 'missing';
+  const m = /^Гүйцэтгэл · (\d{4})\.(\d{2})\.(\d{2})/.exec(ajil);
+  if (m && !days.includes(`${m[1]}-${m[2]}-${m[3]}`)) return 'day';
+  return null;
+}
+
+/**
+ * `bagts` багцын АРХИВЫН ХУУДАС БҮРЭЭС `oid` дугаартай мөрийн бөглөсөн өдөр («YYYY-MM-DD», давхардалгүй) — мөр байхгүй хуудас орохгүй.
+ * 2026-11-30 (засварын хяналт): эхний таарсан хуудсаар зогсдог байсан тул хоёр архивын хуудастай багцад (OBJECTID тус тусдаа)
+ * нөгөө хуудасны жинхэнэ жааз шалгагдахгүй үлддэг байв. Аль нэг хуудасны уншилт унавал шиднэ (дутуу жагсаалтаар татгалзахгүй).
+ */
+async function legacyFrameDays(bagts: string, oid: number): Promise<string[]> {
+  const [{ PKGS, fillSchema }, { agsFetch }, { msToDay: m2d, normDayMs: ndm }] = await Promise.all([import('@/modules/sheet/bagts.pkg'), import('@/modules/sheet/ags'), import('@/modules/sheet/bagtsSheet')]);
+  const days: string[] = [];
+  for (const pkg of PKGS.filter((p) => bagtsKey(p.group) === bagtsKey(bagts))) {
+    const sc = await fillSchema(pkg);
+    if (!sc.f.fillDate) continue;
+    const j = await agsFetch(`${pkg.url}/query`, { where: `${sc.f.oid} = ${oid}`, outFields: sc.f.fillDate, returnGeometry: 'false' });
+    const v = j.features?.[0]?.attributes?.[sc.f.fillDate];
+    const d = typeof v === 'number' ? m2d(ndm(v)) : '';
+    if (d && !days.includes(d)) days.push(d);
+  }
+  return days;
+}
+
+/**
  * СУУРЬ ЖААЗ (`rows` — ачаалсан, `sameFrame`-ээр батлагдсан) АЧААЛСНААС ХОЙШ ЗАСАГДСАН УУ (2026-10-12, A4).
  *   · `EditDate` (`edited`) байвал: жаазын OID-ийн мужийн `max(EditDate)` > бичихийн ӨМНӨ ижил хүсэлтээр авсан `mx0`
  *     (2026-10-12 гүйцэтгэлийн аудит — `frameEditMax`);
@@ -1046,7 +1081,20 @@ async function archiveSubmission(
   const read = await readSubmissionByOid(subOid);
   if (!read.ok) return { ok: false, error: read.error };
   const staged = read.sub;
-  if (!staged) return { ok: true, archiveOid: subOid };
+  if (!staged) {
+    /* 2026-11-30 (аудит F3): илгээлтийн мөр алга = «хуучин мөр» гэж шууд итгэдэг байв — устсан илгээлттэй мөр юу ч архивлалгүй
+       «Шилжүүлсэн» болдог байв. Одоо тэр дугаартай архивын жааз ЭНЭ багцад, ЭНЭ ажлын өдрөөр байгааг баталсан үед л хуучин зам. */
+    let fd: string[];
+    try { fd = await legacyFrameDays(String(cur[F.bagts] ?? ''), subOid); } catch (e) {
+      return { ok: false, error: tr('Архивын жаазыг уншиж чадсангүй ({0}) — дахин оролдоно уу.', String((e as Error)?.message ?? e)) };
+    }
+    const why = legacyArchiveDeny(String(cur[F.ajil] ?? ''), fd);
+    if (why === 'missing')
+      return { ok: false, error: tr('Илгээлтийн мөр (№{0}) олдсонгүй, архивт ч ийм дугаартай жааз алга — «Шилжүүлсэн» болгосонгүй. Гүйцэтгэгчээр дахин илгээлгэнэ үү.', String(subOid)) };
+    if (why === 'day')
+      return { ok: false, error: tr('Илгээлтийн мөр (№{0}) олдсонгүй; ижил дугаартай архивын жааз {1}-ний өдрийнх тул энэ ажлынх биш — «Шилжүүлсэн» болгосонгүй. Гүйцэтгэгчээр дахин илгээлгэнэ үү.', String(subOid), fd.join(', ')) };
+    return { ok: true, archiveOid: subOid };
+  }
   if (staged.done || staged.payload.archiveOid != null) {
     {
       const { PKGS } = await import('@/modules/sheet/bagts.pkg');
@@ -2031,6 +2079,12 @@ export async function retryPendingRegistrations(
             const at = Number.isFinite(sub.payload.approvedAt) ? Number(sub.payload.approvedAt) : serverNow();
             const logged = lastApproverName(live[F.history], final);
             const name = logged || (who ?? me ?? '').trim();
+            if (!logged) {
+              /* 2026-11-30 (аудит F4): батлагчийн нэр түүхэнд үлдээгүй бол НЭЭСЭН хүний нэр бичигддэг — тэр хүн энэ тойргийн
+                 өмнөх шатыг зөвшөөрсөн эсвэл өөрөө бөглөсөн бол эцсийн батлагчаар бичихгүй (өөр эцсийн шатны хянагч нөхнө) */
+              const subr = await submittersFor(final, live, me, bypass);
+              if (!subr.ok || authz(final, me, bagts, bypass, live[F.history] ?? '', { row: live, who: name }, subr.list)) continue;
+            }
             const fix: Attrs = {
               [HYANALT.oid]: cur.__oid,
               [sf.who]: name,
@@ -2215,10 +2269,17 @@ export async function recheck(
         let lost: Row | undefined;
         try {
           const so = Number(fresh[F.sheetOid]);
-          lost = (await queryAll()).map(toRow)
+          const all = (await queryAll()).map(toRow);
+          lost = all
             .filter((r) => r.__oid > 0 && r.__oid < mine && Number(r[F.sheetOid]) === so
               && sameBagts(r[F.bagts], base[F.bagts]) && Number(r[F.ergelt]) === ergelt)
             .sort((x, y) => x.__oid - y.__oid)[0];
+          /* 2026-11-30 (аудит F10): «ok» ба «back» зэрэг — нөгөө хянагч бичихийн өмнөх шалгалтын (`movedSince`) ДАРАА хуучин мөрийг
+             буцаасан бол (төлөв `want` биш болсон) шинэ тойргоо устгана; эс бөгөөс буцаалт ба дээд шатны шинэ мөр хоёул үлдэнэ */
+          if (!lost) {
+            const old = all.find((r) => r.__oid === oid);
+            if (old && old[F.status] !== want) lost = old;
+          }
         } catch (e) {
           console.warn('[selbe] дахин шалгалтын давхар тойргийн шалгалт унав:', e);
         }
@@ -2280,5 +2341,16 @@ export async function recheck(
     return fail(e);
   }
   await refreshQuiet();
-  return okp.warn ? { ok: true, warn: okp.warn } : { ok: true };
+  /* 2026-11-30 (аудит F10): бичихийн өмнөх шалгалт (`movedSince`) ба бичилтийн завсарт нөгөө хянагч «ok» хийж шинэ тойрог нээсэн бол
+     буцаалт ба дээд шатны мөр хоёул үлдэнэ — буцаалтыг сэргээх аргагүй тул чимээгүй биш, анхааруулна */
+  const so = Number(prev[F.sheetOid]);
+  const tw = Number.isInteger(so) && so > 0
+    ? ROWS.find((r) => r.__oid !== oid && Number(r[F.sheetOid]) === so && sameBagts(r[F.bagts], prev[F.bagts]) && Number(r[F.ergelt]) > Number(prev[F.ergelt]))
+    : undefined;
+  const raceWarn = tw
+    ? tr('Таныг буцаах хооронд {0} энэ ажлыг зөвшөөрч дээд шатанд илгээсэн (бүртгэл №{1}) — буцаалт ба шинэ тойрог хоёул үүслээ, админаар нэгийг нь цуцлуулна уу.',
+      String((tw as Record<string, unknown>)[bf.who] ?? '').trim() || tr('өөр хянагч'), String(tw.__oid))
+    : '';
+  const warn = [okp.warn, raceWarn].filter(Boolean).join(' · ');
+  return warn ? { ok: true, warn } : { ok: true };
 }

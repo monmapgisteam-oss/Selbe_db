@@ -9,7 +9,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { cached } from '@/lib/live';
 import { HO_IPC, hoAmount, hoPayCode } from '@/lib/services';
 import {
-  loadHoRows, groupHo, hoTotals, unlinkedPays, ipcGaps,
+  loadHoRows, groupHo, hoCodeOf, hoTotals, unlinkedPays, ipcGaps,
   type Row, type HoContract, type HoTotals,
 } from '@/lib/ipc';
 import { mnt, pct, date, text, dayKey } from '@/lib/format';
@@ -93,7 +93,8 @@ export function summarize(rows: readonly Row[]): IpcSummary {
     ...hoTotals(rows),
     /* 2026-11-16: IPC баримтын мөр (`IPC|…`) дүнгээ «Олгосон» шатанд л авдаг — батлагдаагүй IPC «дүнгүй» биш */
     noAmount: rows.filter((r) => !isAuto(r) && !isDocRow(r) && hoAmount(r) == null).length,
-    noCode: cs.filter((c) => !c.code).length,
+    /* 2026-11-30 (засвар): холимог кодоос салгасан зургийн гэрээ кодтой (`hoCodeOf`) — «кодгүй» гэж тоологдохгүй */
+    noCode: cs.filter((c) => !hoCodeOf(c)).length,
     unlinked: un.length,
     unlinkedPaid,
     noKind: rows.filter((r) => {
@@ -118,7 +119,7 @@ export function ipcLevel(s: IpcSummary): Level {
 /**
  * Гэрээний харагдах нэр — код → багц → төслийн нэр → «—».
  */
-const nameOf = (c: HoContract): string => c.code || c.pkg || c.project || '—';
+const nameOf = (c: HoContract): string => hoCodeOf(c) || c.pkg || c.project || '—';
 
 /**
  * ТӨЛБӨРИЙН мөрийн харагдах эзэн — багц → гэрээний код → мөрийн ID.
@@ -158,7 +159,7 @@ export function computeIpc(rows: readonly Row[], now: number, ref: IpcContractRe
       tr('Төсөвт өртөг'), tr('Гэрээт төсөв («Олгосон санхүүжилт · IPC» хүснэгтээр)'), tr('Олгосон'), tr('Гэрээнд эзлэх'),
     ],
     byPct.map((c): Cell[] => [
-      cell(c.code || '—'), cell(c.pkg || '—'), cell(c.contractor || '—'),
+      cell(hoCodeOf(c) || '—'), cell(c.pkg || '—'), cell(c.contractor || '—'),
       cell(c.workType || '—'),
       cell(c.budgetTotal, 'mnt'), cell(c.contractTotal, 'mnt'),
       cell(c.paidTotal, 'mnt'), cell(c.paidPct, 'pct'),
@@ -170,7 +171,7 @@ export function computeIpc(rows: readonly Row[], now: number, ref: IpcContractRe
     tr('Төлбөргүй гэрээ'),
     [tr('Гэрээний код'), tr('Багц'), tr('Гүйцэтгэгч'), tr('Гэрээт төсөв')],
     cs.filter((c) => c.paidTotal == null).map((c): Cell[] => [
-      cell(c.code || '—'), cell(c.pkg || '—'), cell(c.contractor || '—'),
+      cell(hoCodeOf(c) || '—'), cell(c.pkg || '—'), cell(c.contractor || '—'),
       cell(c.contractTotal, 'mnt'),
     ]),
   );
@@ -199,7 +200,7 @@ export function computeIpc(rows: readonly Row[], now: number, ref: IpcContractRe
     }
   }
   for (const c of cs) {
-    if (!c.code) {
+    if (!hoCodeOf(c)) {
       issues.push({
         tone: 'warn',
         text: tr('{0} — гэрээний код бүртгэгдээгүй, {1}', nameOf(c), mnt(c.contractTotal)),
@@ -237,7 +238,10 @@ export function computeIpc(rows: readonly Row[], now: number, ref: IpcContractRe
       tr('гүйцэтгэл {0}', mnt(s.work)),
       ...(ref
         ? [
-          tr('гэрээлсэн дүн {0} (Cashflow)', mnt(ref.contract)),
+          /* 2026-11-30 (аудит): дүн нь «Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт гэрээ («Cashflow» гэсэн шошго буруу байв);
+             хувийн тоологчийг (ТЭЗҮ · нөхөх олговор орсон) хажууд нь — картын «олгосон»-оос өөр суурьтай */
+          tr('гэрээлсэн дүн {0}', mnt(ref.contract)),
+          tr('гэрээнд тооцох олголт {0}', mnt(ref.paidContracted)),
           tr('гэрээнд эзлэх {0}', pct(refPct)),
         ]
         /* 2026-11-23: санхүү уншигдаагүй бол өөр томьёоны нөөц хувь (33.03%) харуулахгүй — портал даяар нэг хувь */

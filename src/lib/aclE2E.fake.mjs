@@ -50,6 +50,8 @@ export const fake = {
   latency: 0,
   /** Хүлээгээгүй `fetch` URL-ууд — хоосон байх ЁСТОЙ */
   unexpected: [],
+  /** Өөрчлөлтийн түүхэд (`Guitsetgel_talbe/235`) нэмэгдсэн мөрүүд (2026-11-30) — эрхийн бичилт бүртгэгддэг болсон */
+  audit: [],
   /** Хүснэгтийн эзэн — хатуу super байх ёстой (`permsRemote.findTableUrl`) */
   owner: '',
   /**
@@ -188,6 +190,12 @@ g.fetch = async (input, init) => {
   if (url === `${TABLE}/230` || url === TABLE) return json({ type: 'Table', fields: [] });
   if (/\/Guitsetgel_talbe\/FeatureServer\/(189|191|192|193)\/query$/.test(url) && url.startsWith(TABLE.replace(/\/SYS_Selbe_Permissions\/FeatureServer$/, ''))) {
     return json({ features: [] });
+  }
+  /* 2026-11-30: өөрчлөлтийн түүхийн бичилт (`auditLog.logAudit`) — мөрийг `fake.audit`-д хураана */
+  if (/\/Guitsetgel_talbe\/FeatureServer\/235\/applyEdits$/.test(url)) {
+    const adds = JSON.parse(new URLSearchParams(init?.body).get('adds') ?? '[]');
+    fake.audit.push(...adds.map((a) => a.attributes));
+    return json({ addResults: adds.map((_, i) => ({ objectId: fake.audit.length - adds.length + i + 1, success: true })) });
   }
   fake.unexpected.push(`${init?.method ?? 'GET'} ${url}`);
   throw new TypeError(`aclE2E: сүлжээ хаалттай (${url})`);

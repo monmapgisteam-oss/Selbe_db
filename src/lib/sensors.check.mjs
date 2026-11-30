@@ -111,4 +111,25 @@ assert.match(iot, /has \? num\(c\.m\.latest \?\? 0, c\.m\.dp\) : '—'/, 'Iot к
   assert.ok(s.points.length <= 90, 'зурагт ≤ 90');
   assert.ok(iot.includes('{num(c.m.points.length)} / {num(c.m.inPeriod)}'), 'карт хугацааны тоогоор');
 }
+/* 2026-11-30 (аудит): хөрсний чийгийн чарт — босгоос ДООШ (хуурай) цэг улаан; хуримтлагдсан тоолуурын тэнхлэг 0-оос биш */
+{
+  const { HIGHER_IS_GOOD, cached } = await import('@/lib/sensors.ts');
+  assert.ok(HIGHER_IS_GOOD.has('soil:moisture'));
+  assert.ok(iot.includes('alertBelow={HIGHER_IS_GOOD.has(`${c.s.key}:${c.m.key}`)}'), 'Trend-д чиглэл дамжина');
+  assert.ok(iot.includes('zeroBase={!c.m.dailyDiff}'), 'хуримтлагдсан тоолуур 0-оос эхлэхгүй');
+
+  /* 5 минутын таймер = 5 минутын TTL: цагтаа ассан таймер дахин татна (урьд нь `>` тул алгасаж 10 минут хуучирдаг байв) */
+  const realNow = Date.now;
+  let t = 1_000_000_000;
+  Date.now = () => t;
+  try {
+    let calls = 0;
+    const f = cached(async () => { calls += 1; return calls; }, 5 * 60_000);
+    await f();
+    t += 60_000; await f();
+    assert.equal(calls, 1, 'TTL дотор — кэшээс');
+    t += 4 * 60_000; await f();
+    assert.equal(calls, 2, 'яг 5 минутад дахин татна');
+  } finally { Date.now = realNow; }
+}
 console.log('sensors.check: OK');

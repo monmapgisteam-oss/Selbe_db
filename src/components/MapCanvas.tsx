@@ -149,6 +149,8 @@ async function computeBimHide(map: Map, bld: FeatureLayer): Promise<BimHide> {
 }
 type AnyView = MapView | SceneView;
 const is3D = (d: Dim) => d === '3d' || d === 'bim';
+/** Дибаг хувьсагчид (`__dbgmap` · `__dbgview` · `__dbgsketch`) — зөвхөн хөгжүүлэлтийн горимд (2026-11-30, аудит) */
+const DBG_GLOBALS = typeof window !== 'undefined' && process.env.NODE_ENV !== 'production';
 
 /* ─────────────────── Map контекст ─────────────────── */
 
@@ -1961,7 +1963,8 @@ export const MapCanvas = memo(function MapCanvas({
     recreateFailedLayers(mapCache[mapKey]);
 
     const map = mapRef.current;
-    if (typeof window !== 'undefined') (window as unknown as { __dbgmap: Map }).__dbgmap = map;
+    /* 2026-11-30 (аудит): дибаг хувьсагчид зөвхөн хөгжүүлэлтийн горимд — production багцад window дээр тавихгүй */
+    if (DBG_GLOBALS) (window as unknown as { __dbgmap: Map }).__dbgmap = map;
     setReady(false);
     setInitError(null);
 
@@ -2024,7 +2027,7 @@ export const MapCanvas = memo(function MapCanvas({
       ownUi.push(w);
       view.ui.add(w, pos);
     };
-    if (typeof window !== 'undefined') (window as unknown as { __dbgview: AnyView }).__dbgview = view;
+    if (DBG_GLOBALS) (window as unknown as { __dbgview: AnyView }).__dbgview = view;
     if (typeof window !== 'undefined') (window as unknown as { __selbeMapStats: typeof mapStats }).__selbeMapStats = mapStats;
 
     /**
@@ -3405,7 +3408,7 @@ export const MapCanvas = memo(function MapCanvas({
       } as unknown as __esri.SimpleMarkerSymbol,
     });
     sketchVMRef.current = svm;
-    if (typeof window !== 'undefined') {
+    if (DBG_GLOBALS) {
       (window as unknown as { __dbgsketch: SketchViewModel }).__dbgsketch = svm;
     }
     if (pendingDrawRef.current) {
@@ -3722,9 +3725,14 @@ export const MapCanvas = memo(function MapCanvas({
         const PERIOD = 1400;        // нэг мөчлөг (мс)
         const GROW = 0.35;          // 1×…1.35× томроод буцна
         let base = -1;
+        /* 2026-11-30 (аудит): геометрийг кадр БҮРД (60/с) шинээр үүсгэдэг байв — ~30/с-д хязгаарлана (пульс нүдэнд ижил) */
+        const FRAME_MS = 33;
+        let drawn = -FRAME_MS;
         const step = (t: number) => {
           if (base < 0) base = t;
           if (cancelled || src.destroyed || !src.visible) { finish(); return; }
+          if (t - drawn < FRAME_MS) { raf = requestAnimationFrame(step); return; }
+          drawn = t;
           const wave = 0.5 - 0.5 * Math.cos(((t - base) % PERIOD) / PERIOD * Math.PI * 2);
           const f = 1 + GROW * wave;              // 1…1.35…1
           items.forEach((it, i) => {

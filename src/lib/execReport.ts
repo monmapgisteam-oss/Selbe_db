@@ -67,7 +67,8 @@ export type ExecReport = {
      */
     hse: { date: string; workers: number | null; equipment: number | null; manHours: number | null } | null;
     /** Ажлын төрөл бүрийн төсөв · гэрээлсэн · гүйцэтгэл (өртгөөр буурах) */
-    byType: { label: string; cost: number; contract: number; perf: number | null; n: number; contracted: number }[];
+    /** `perfUnread` (2026-11-30, аудит): гүйцэтгэлийн эх УНШИГДСАНГҮЙ — «уншигдсангүй» (`execTypePerfText`), хэмжилтгүйн 0.0% БИШ */
+    byType: { label: string; cost: number; contract: number; perf: number | null; n: number; contracted: number; perfUnread?: boolean }[];
     /**
      * ЗАХИРАМЖИЙН ЭХ ҮҮСВЭР — мөнгө ба ажлын тоо (дүнгээр буурах).
      */
@@ -123,6 +124,12 @@ export type ExecReport = {
      * нийлбэр (524.90) БИШ — диапазон мөрийн 5.97 тэрбум тэнд алдагддаг (`ipc.ts`).
      */
     given: number | null;
+    /**
+     * 2026-11-30 (аудит): ЗӨВХӨН «Төлбөрийн акт (IPC)»-ийн төлбөрийн мөрийн нийлбэр (`hoTotals.paid`) — газрын нөхөх олговоргүй.
+     * `given` нь `reportData.finance.paid`-тай НЭГ (олговор «Мөнгөний нийлбэрт тооцох» асаалттай бол орно) болсон тул IPC-ийн
+     * төлбөрөөр л тулгах тооцоонд (хугацааны өөрчлөлт, огноогүй төлбөр, IPC-ийн төлөв) энэ талбарыг ашиглана.
+     */
+    givenIpc?: number | null;
     givenContracted: number;
     /**
      * ГЭРЭЭЛСЭН БАГЦААС ГАДУУРХ олголт, ₮ = `given − givenContracted` (`paidShare.paidOther`).
@@ -254,6 +261,8 @@ async function loadExecReportRaw(): Promise<ExecReport> {
       byType.push({
         label: 'ТЭЗҮ, зураг төсөл', cost: design.budget, contract: design.contract, perf: wbs?.design ?? null,
         n: design.n, contracted: design.contracted,
+        /* 2026-11-30 (аудит): «Нэгтгэл гүйцэтгэл» унасан (`wbs` null) бол 0.0% гэж хэмжилт мэт харуулахгүй */
+        ...(wbs == null ? { perfUnread: true } : {}),
       });
       byType.sort((a, b) => b.cost - a.cost);
     }
@@ -278,8 +287,12 @@ async function loadExecReportRaw(): Promise<ExecReport> {
     rangePaid: r.rangePaid,
   }));
   const finGivenContracted = finance.paidContracted;
+  /* 2026-11-30 (аудит): «Олгосон» = `finance.paid` (дэлгэрэнгүй тайлан · «Багцын санхүү»-тэй НЭГ дүн — газрын нөхөх олговор
+     гэрээлсэн нийтэд орсон бол олгосонд ч орно). Урьд нь толгой IPC-ийн төлбөр л, хувь · үлдэгдэл олговортой байсан тул
+     «гэрээлсэн багцад» дүн нийт олгосноос ИХ гарч, гадуурх олголтын тэмдэглэл алга болдог байв. */
+  const finGivenAll = finGiven == null ? null : finance.paid ?? finGiven;
   /* 2026-11-27 (аудит №5): багц бүрд хуваагдсан жагсаалтын олголт мөрүүдэд орсон (`pkgFinRows`) — тусдаа мөр давхардахгүй */
-  const finRanges = execFinRanges(finRows, unsplitPays(fin.pays, fin.contracts), finGiven);
+  const finRanges = execFinRanges(finRows, unsplitPays(fin.pays, fin.contracts), finGivenAll);
   if (finGiven != null) {
     const HC = HO_IPC.contractFields;
     const rowKeys = new Set(finRows.filter((r) => r.contracted).map((r) => r.key));
@@ -303,7 +316,8 @@ async function loadExecReportRaw(): Promise<ExecReport> {
       else if (fk && parents.has(fk)) inParents += n;
       else if (isDesignPay(p)) inDesign += n;
     }
-    const miss = finGivenContracted - inRows - inParents - inDesign;
+    /* 2026-11-30: тоологчид орсон газрын нөхөх олговор (`finGivenAll − finGiven`) IPC-ийн мөр биш — зөрүүд тооцохгүй */
+    const miss = finGivenContracted - inRows - inParents - inDesign - Math.max(0, (finGivenAll ?? finGiven) - finGiven);
     if (miss > 1) {
       console.warn('[execReport] гэрээлсэн олголтын нэг хэсэг багцын мөрд ороогүй', { paidContracted: finGivenContracted, inRows, inParents, miss });
     }
@@ -394,9 +408,9 @@ async function loadExecReportRaw(): Promise<ExecReport> {
     },
     fin: {
       /* 2026-11-19 (аудит): 1-р хэсгийн «Гэрээлсэн дүн»-тэй ИЖИЛ — ТТБ-ийн Төслийн нийт мөр */
-      planTotal: k.contract ?? csum, given: finGiven,
+      planTotal: k.contract ?? csum, given: finGivenAll, givenIpc: finGiven,
       givenContracted: finGivenContracted,
-      givenOther: finGiven == null || finGiven - finGivenContracted < 0.5 ? 0 : finGiven - finGivenContracted,
+      givenOther: finGivenAll == null || finGivenAll - finGivenContracted < 0.5 ? 0 : finGivenAll - finGivenContracted,
       share: finGiven != null ? paidPctOf(finGivenContracted, k.contract ?? csum) : null,
       remain: finGiven == null ? null : Math.max(0, (k.contract ?? csum) - finGivenContracted),
       rows: finRows,
@@ -426,6 +440,13 @@ export function execPkgPct(pp: ReadonlyMap<string, PlanPkgProgress> | null): Map
 
 /** «Багцын гүйцэтгэл» уншигдаагүй үеийн бичвэр (2026-11-30) */
 export const PKG_UNREAD_TEXT = (): string => tr('уншигдсангүй');
+
+/**
+ * «Ажлын төрлөөр» мөрийн гүйцэтгэлийн бичвэр (2026-11-30, аудит): эх уншигдаагүй (`perfUnread`) бол «уншигдсангүй»; уншигдсан
+ * бол хэмжилтгүй = 0% (хэрэглэгчийн дүрэм). Дэлгэц · PDF · инфографик · AI-ийн баримт НЭГ бичвэр. Цэвэр (тест).
+ */
+export const execTypePerfText = (t: { perf: number | null; perfUnread?: boolean }): string =>
+  (t.perfUnread ? PKG_UNREAD_TEXT() : pct(t.perf ?? 0, 1));
 
 /**
  * Багцын хувийн БИЧВЭР — дэлгэц · PDF · PNG · текстэд НЭГ дүрэм (2026-11-30, аудит): эх уншигдаагүй (`pkgUnread`) бол
@@ -796,7 +817,7 @@ export function execFacts(x: ExecReport): string {
   L.push(`ХАБ (сүүлийн бүртгэл ${x.gdash.hse?.date || '—'}): ${x.gdash.hse ? `ажиллаж буй хүн ${x.gdash.hse.workers ?? '—'}, техник ${x.gdash.hse.equipment ?? '—'}, хүн цаг ${x.gdash.hse.manHours ?? '—'}` : 'мэдээлэлгүй'}`);
   L.push(`Ажлын төрлөөр (төсөв / гэрээлсэн / гүйцэтгэл):`);
   const cl = (v: unknown) => String(v ?? '').replace(/[\r\n]+/g, ' ').replace(/^\s*#+\s*/, '').trim();
-  for (const t of x.gdash.byType) L.push(`- ${cl(t.label)}: ${num(t.cost)} / ${num(t.contract)} / ${pct(t.perf ?? 0, 1)} (${t.n} ажил, ${t.contracted} гэрээлсэн)`);
+  for (const t of x.gdash.byType) L.push(`- ${cl(t.label)}: ${num(t.cost)} / ${num(t.contract)} / ${execTypePerfText(t)} (${t.n} ажил, ${t.contracted} гэрээлсэн)`);
   L.push(`## 05. Багцын гүйцэтгэл (орон сууцны барилга угсралт)`);
   const hh = x.prog.blocks > 0 && x.prog.householdsMissing >= x.prog.blocks
     ? 'мэдээлэлгүй'

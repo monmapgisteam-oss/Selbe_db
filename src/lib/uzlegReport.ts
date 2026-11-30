@@ -97,14 +97,18 @@ export function loadUzFields(url: string): Promise<UzField[]> {
  * Хариултыг ангилна. ДАРААЛАЛ ЧУХАЛ: «Minor Non-Conformance» нь «conform»-ыг
  * агуулдаг тул ноцтой/бага/ажиглалтыг НИЙЦСЭНЭЭС өмнө шалгана.
  */
+const CYR_YES = /(?<![0-9a-zа-яёөү_])тийм(?![0-9a-zа-яёөү_])/;
+const CYR_NO = /(?<![0-9a-zа-яёөү_])үгүй(?![0-9a-zа-яёөү_])/;
 export function ansCls(code: unknown, label: unknown): AnsCls {
   const t = `${String(code ?? '')} ${String(label ?? '')}`.toLowerCase();
   if (/major|ноцтой/.test(t)) return 'major';
   if (/minor|бага зэрг/.test(t)) return 'minor';
   if (/observ|ажиглалт/.test(t)) return 'obs';
   if (/\bn\/?a\b|хамааралгүй|not applicable/.test(t)) return 'na';
-  if (/^yes\b|\bтийм\b/.test(t)) return 'conf';
-  if (/^no\b|\bүгүй\b/.test(t)) return 'major';
+  /* 2026-11-30 (аудит): `\b` нь кирилл үсгийг «үг» гэж тооцдоггүй тул `\bтийм\b` / `\bүгүй\b` ХЭЗЭЭ Ч таардаггүй байв
+     (код 1/2, нэр «Тийм»/«Үгүй» → 'other') — үгийн хилийг кирилл үсэгтэй нь гараар шалгана */
+  if (/^yes\b/.test(t) || CYR_YES.test(t)) return 'conf';
+  if (/^no\b/.test(t) || CYR_NO.test(t)) return 'major';
   if (/conform|нийцсэн/.test(t)) return 'conf';
   return 'other';
 }
@@ -390,6 +394,8 @@ export function buildUzReport(
   };
   const sectionMap = new Map<string, UzSection>();
   const sections: UzSection[] = [];
+  /** Хариулттай (тайланд мөр болсон) асуултууд — хариултгүй асуултын зургийг «бусад зураг» руу (2026-11-30) */
+  const shownQ = new Set<string>();
   for (const q of answers) {
     const key = grouped ? stemOf(q.name) : 'all';
     let sec = sectionMap.get(key);
@@ -401,6 +407,7 @@ export function buildUzReport(
     }
     const code = r[q.name];
     if (code == null || code === '') continue;
+    shownQ.add(q.name);
     const ans = q.dom?.get(String(code)) ?? String(code);
     let block: string | null = null;
     const notes: string[] = [];
@@ -434,6 +441,9 @@ export function buildUzReport(
   /* Гарын үсгийн зураг — түлхүүр үгтэй хамгийн урт нийтлэг угтвартай мөрийн ДАРАА */
   const signatures: UzSigRow[] = tail.map((x) => x.row);
   const extraPhotos: UzPhotoRef[] = [];
+  /* 2026-11-30 (аудит): ХАРИУЛТГҮЙ асуултад хавсаргасан зураг хаана ч гардаггүй байв (мөр нь үүсдэггүй, `loose`-д ч ороогүй)
+     — чимээгүй алдагдахгүйн тулд «бусад зураг»-т */
+  for (const [name, refs] of qPhotos) if (!shownQ.has(name)) extraPhotos.push(...refs);
   for (const [kw, refs] of loose) {
     let at = -1; let best = 2;
     tail.forEach((x, i) => { const p = prefixLen(kw, x.f.name); if (p > best) { best = p; at = i; } });

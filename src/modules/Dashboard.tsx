@@ -954,7 +954,7 @@ function IndStrip({ d }: { d: DashData }) {
   const b = d.bagts.state === 'ready' ? d.bagts.data : null;
   const f = d.fin.state === 'ready' ? d.fin.data : null;
   const nowYm = monthKey();
-  /** Төслийн биет гүйцэтгэл — `physNow` (pkgShared.ts), PkgProg/ExecReport-той НЭГ тоо.
+  /** Орон сууцны (HOUSING_SET) биет гүйцэтгэл — `physNow` (pkgShared.ts), PkgProg/ExecReport-той НЭГ тоо.
    */
   const overall = f ? physNow(f, nowYm) : null;
   const l = d.land.state === 'ready' ? d.land.data : null;
@@ -1583,7 +1583,7 @@ function ScheduleDetail({ fin, prog, bagts, pkgProg, pkgVol, planPkg }: {
     <>
       <Panel title={tr('Хэрэгжилтийн ерөнхий график')} note={tr('Cashflow_0909 · HO_guitsetgel · Гүйцэтгэл бөглөх')}>
         <Stats cols={2}>
-          <Stat accent color={HUE[0]} value={dash(actual, (x) => num(x, PCT_DEC))} unit="%" label={tr('Биет гүйцэтгэл')} />
+          <Stat accent color={HUE[0]} value={dash(actual, (x) => num(x, PCT_DEC))} unit="%" label={tr('Орон сууцны биет гүйцэтгэл')} />
           <Stat accent color={HUE[1]} value={dash(planned, (x) => num(x, PCT_DEC))} unit="%" label={scopeNote ? tr('Төлөвлөсөн гүйцэтгэл (хуваарьтай багцаар)') : tr('Төлөвлөсөн гүйцэтгэл')} />
           <Stat
             accent
@@ -1695,7 +1695,7 @@ function ScheduleDetail({ fin, prog, bagts, pkgProg, pkgVol, planPkg }: {
       <Panel
         key="zBottom-2"
         title={tr('Төлөвлөгөө vs бодит — сараар')}
-        note={srcNote(tr('төслийн биет % (хөрөнгө оруулалтын дүнгээр жигнэсэн)'), SRC_SHEET) + (scopeNote ? ` · ${scopeNote}` : '')}
+        note={srcNote(tr('орон сууцны багцуудын биет % (хөрөнгө оруулалтын дүнгээр жигнэсэн)'), SRC_SHEET) + (scopeNote ? ` · ${scopeNote}` : '')}
       >
         <Data q={fin} loading={tr('Татаж байна…')}>
           {() => {

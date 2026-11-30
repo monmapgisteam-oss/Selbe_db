@@ -459,6 +459,15 @@ export const tenderLockWhy = (n: PlanNode, today: number): string | null =>
     ? tr('Гэрээ байгуулагдсан тул сонгон шалгаруулалт 100% — систем бодно')
     : null);
 
+/**
+ * БҮРТГЭЛЭЭР ДАРАГДСАН МӨРИЙН ТҮГЖЭЭ (2026-11-30, аудит). «Төсөл төлөвлөгөө биелэлт»-ийг ачаалах бүрт (`projectPlanInputs.loadProjectPlan`)
+ * сүүлд уншсан «Зөвшөөрөл» бүртгэл · «Зургийн бүртгэл»-ээр шинэчлэгдэнэ. Урьд нь бүртгэлээр дарагддаг навч мөрийн хувийг засаж
+ * болдог, хадгалагддаг ч тооцоонд орохгүй, дараагийн синкээр чимээгүй дарагддаг байв. Тавигдаагүй бол түгжээгүй (null).
+ */
+let registerLock: ((n: PlanNode) => string | null) | null = null;
+export function setRegisterLock(fn: ((n: PlanNode) => string | null) | null): void { registerLock = fn; }
+export const registerLockWhy = (n: PlanNode): string | null => registerLock?.(n) ?? null;
+
 export type MoneySums = { paid: number | null; advance: number | null; contract: number | null };
 
 /**

@@ -275,9 +275,16 @@ function finFlow(i: ReportInputs, no: string, group: number, withContract: boole
     /* Огноогүй төлбөр — тэнхлэгийн ТӨГСГӨЛИЙН хуримтлал ба нийт олголтын зөрүү (графикийн шугамд орохгүй). 2026-11-24 (аудит):
        цуваа БҮХ огноотой IPC төлбөрийг (ТЭЗҮ · олон багцын ч) агуулна — зөрүү = зөвхөн огноогүй төлбөр */
     const end = s.paidCum[s.paidCum.length - 1];
-    const undated = x.fin.given != null && end != null ? x.fin.given - end : 0;
+    /* 2026-11-30 (аудит): IPC-ийн төлбөрийн нийлбэрээр тулгана — `fin.given`-д газрын нөхөх олговор орж болно (огноогүй төлбөр биш) */
+    const ipcGiven = x.fin.givenIpc !== undefined ? x.fin.givenIpc : x.fin.given;
+    const undated = ipcGiven != null && end != null ? ipcGiven - end : 0;
+    /* 2026-11-30 (аудит): хаалтан дахь нийт нь зөрүүг бодсон СУУРЬТАЙ нэг байна (төгсгөлийн хуримтлал + огноогүй = нийт). `fin.given`-д
+       IPC-ээс гадуурх дүн (газрын нөхөх олговор) орсон бол «IPC-ийн нийт олголт» гэж нэрлэж IPC-ийн нийлбэрийг бичнэ */
+    const mixed = ipcGiven != null && x.fin.given != null && Math.abs(x.fin.given - ipcGiven) >= 0.005;
     text.push(Math.abs(undated) >= 1e6
-      ? tr('{0} сард {1} олгосон; хуримтлагдсан олголт {2}; огноо бөглөгдөөгүй IPC төлбөр {3} графикт ороогүй (нийт олголт {4}).', months[lastIdx], money(s.paidMonthly[lastIdx]), money(cum), money(undated), money(x.fin.given))
+      ? mixed
+        ? tr('{0} сард {1} олгосон; хуримтлагдсан олголт {2}; огноо бөглөгдөөгүй IPC төлбөр {3} графикт ороогүй (IPC-ийн нийт олголт {4}).', months[lastIdx], money(s.paidMonthly[lastIdx]), money(cum), money(undated), money(ipcGiven))
+        : tr('{0} сард {1} олгосон; хуримтлагдсан олголт {2}; огноо бөглөгдөөгүй IPC төлбөр {3} графикт ороогүй (нийт олголт {4}).', months[lastIdx], money(s.paidMonthly[lastIdx]), money(cum), money(undated), money(x.fin.given))
       : tr('{0} сард {1} олгосон; хуримтлагдсан олголт {2}.', months[lastIdx], money(s.paidMonthly[lastIdx]), money(cum)));
   } else text.push(tr('Сарын олголтын цуваа уншигдаагүй тул график мэдээлэлгүй.'));
   return { key: 'finFlow', no, group, title: tr('Санхүүжилт — сарын олголт ба хуримтлал'), chart, text };

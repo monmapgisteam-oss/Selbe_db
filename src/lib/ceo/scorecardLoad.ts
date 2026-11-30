@@ -3,7 +3,7 @@
  */
 import { t as tr } from '@/lib/i18nCore';
 import { cached } from '@/lib/live';
-import { loadGdashCf, loadContractSum, isContracted } from '@/lib/gdash';
+import { loadGdashCf, loadContractSum, isContracted, cfLiveFailed } from '@/lib/gdash';
 import { loadLandStatus } from '@/lib/land';
 import { loadPkgOverlaps } from '@/lib/pkgSaad';
 import { bagtsKey, pkgKeyOf } from '@/lib/services';
@@ -116,6 +116,8 @@ export const loadScoreBase = cached(async (): Promise<ScoreBase> => {
   ]);
   const failed: string[] = [];
   if (!ttb) failed.push(SRC_TTB());
+  /* 2026-11-30 (хяналт): гэрээний амьд гүйцэтгэл уншигдаагүй бол мөр бүрийн `progress` хоосон — «хэмжилтгүй» биш, «уншигдсангүй» */
+  if (cfLiveFailed(cf)) failed.push(tr('Гэрээний амьд гүйцэтгэл'));
   if (!contracts) failed.push(tr('Гэрээний дүн'));
   if (!fin) failed.push(tr('Санхүүжилтийн гүйцэтгэл (HO_IPC)'));
   if (!bld) failed.push(tr('Барилгын бүртгэл'));

@@ -32,6 +32,20 @@ export const SENSITIVE_ENABLED = true;
 export const WASTE_DISTANCE_FIELD = 'payload_decoded_data_distance';
 export const WASTE_BIN_DEPTH_MM = 3015;
 
+/**
+ * IoT хэмжигдэхүүний ГЭМТЛИЙН МӨРИЙГ хасах where (2026-11-30, аудит) — `sensors.ts`-ийн дэлгэцийн дүрэмтэй ижил:
+ * түүхий муж (`rawValid`), үгүй бол физик муж (`valid`, хөрвүүлэлтгүй талбарт), мөн хамт шалгах талбар (`faultWith` — хоосон бол дүгнэхгүй).
+ * Мужгүй хэмжигдэхүүнд хоосон мөр.
+ */
+export function iotFaultWhere(m: Pick<(typeof SENSORS)[number]['metrics'][number], 'field' | 'valid' | 'rawValid' | 'faultWith' | 'derive'>): string {
+  const own = m.rawValid ?? (m.derive ? undefined : m.valid);
+  const fw = m.faultWith;
+  return [
+    own ? `${m.field} BETWEEN ${own.min} AND ${own.max}` : '',
+    fw ? `(${fw.field} IS NULL OR ${fw.field} BETWEEN ${fw.min} AND ${fw.max})` : '',
+  ].filter(Boolean).join(' AND ');
+}
+
 export type Dataset = {
   /** `ds:` угтвартай — давхаргын id-аас ялгарна */
   id: string;
@@ -308,7 +322,12 @@ const ALL: Dataset[] = [
           + tr('⚠️ Сүүлийн заалт нь ӨНӨӨДРИЙНХ байх албагүй: хэдэн хоногоор хоцорч болно. Хариултад заалтын ОГНООГ заавал дурд. ')
           + (sn.metrics.some((m) => m.derive)
             ? tr('⚠️ Түүхий талбар нь дэлгэцийн утгаас ӨӨР: «{0}» нь мм-ээр хэмжсэн ЗАЙ бөгөөс дүүрэлтийн хувь БИШ (дүүрэлт = (3015 − зай) / 3015 × 100).', sn.metrics.find((m) => m.derive)?.field ?? '')
-            : '');
+            : '')
+          /* 2026-11-30 (аудит): «IoT мэдрэгч» дэлгэц мэдрэгчийн ГЭМТЛИЙН мөрийг (чийг 654.36, температур −1) хасдаг ч туслах
+             түүхий мөрөөр дундаж / сүүлийн заалт бодож дэлгэцээс өөр тоо хэлдэг байв — дэлгэцийн мужийг шүүлт болгож өгнө */
+          + ((conds) => (conds.length
+            ? ' ' + tr('⚠️ МЭДРЭГЧИЙН ГЭМТЛИЙН мөрийг (боломжгүй утга) дэлгэц тооцдоггүй — тухайн талбарыг бодохдоо where-д ЗААВАЛ нэм: {0}.', conds.join('; '))
+            : ''))(sn.metrics.map(iotFaultWhere).filter(Boolean));
       },
     };
   }),

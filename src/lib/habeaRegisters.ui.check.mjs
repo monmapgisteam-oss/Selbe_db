@@ -141,6 +141,20 @@ try {
     const both = R.wasteRowsFor(d.byWeek, [40, 41]);
     assert.equal(both.length, 2, 'хоёр долоо хоногийн хоёр төрөл');
     assert.deepEqual(R.wasteRowsFor(d.byWeek, [40]), d.rows, 'анхдагч rows = өмнөх долоо хоног');
+    /* 2026-11-30 (аудит): оруулах маягтын «аль хэдийн бүртгэсэн» анхааруулга — долоо хоног + төрлөөр, багц бүрийн нийлбэр */
+    {
+      const bw = [
+        { wk: 47, metric: 'Ахуйн хог (рейс)', byPkg: { 'Багц-1': 5 } },
+        { wk: 47, metric: 'Ахуйн хог (рейс)', byPkg: { 'Багц-1': 5, 'Багц-2': 1 } },
+        { wk: 47, metric: 'Бетон (рейс)', byPkg: { 'Багц-1': 9 } },
+        { wk: 46, metric: 'Ахуйн хог (рейс)', byPkg: { 'Багц-1': 7 } },
+      ];
+      assert.deepEqual(R.wasteExisting(bw, 47, 'Ахуйн хог (рейс)'), [{ name: 'Багц-1', value: 10 }, { name: 'Багц-2', value: 1 }]);
+      assert.deepEqual(R.wasteExisting(bw, 48, 'Ахуйн хог (рейс)'), [], 'бүртгэлгүй долоо хоног — анхааруулгагүй');
+      const dlg = (await import('node:fs')).readFileSync(new URL('../modules/HabeaEntry.tsx', import.meta.url), 'utf8');
+      assert.ok(dlg.includes('wasteExisting(had, weekN, metric)') && dlg.includes('{existNote && <p className={e.muted} role="status">{existNote}</p>}'),
+        'маягт өмнөх бүртгэлийг хадгалахаас өмнө харуулна');
+    }
     assert.equal(R.wasteWeeksFor([], []), null, 'шүүлтгүй → анхдагч долоо хоног');
     assert.deepEqual(R.wasteWeeksFor(['2026-10-05', '2026-10-06', '2026-10-12'], []), [41, 42], 'өдөр → тэр өдрийн долоо хоног');
     assert.deepEqual(R.wasteWeeksFor([], ['2026-10']), [40, 41, 42, 43, 44], 'сар → Пүрэв гараг нь сардаа орсон долоо хоногууд');

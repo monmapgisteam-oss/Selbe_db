@@ -25,11 +25,13 @@
  *      таарсан; зөрвөл эх сурвалж эвдэрсний дохио.
  */
 import assert from 'node:assert/strict';
+import { contractKeyer } from './hoSync/compute.ts';
 import {
-  groupHo, hoTotals, paidByPkg, unlinkedPays,
+  groupHo, hoTotals, paidByPkg, unlinkedPays, hoCodeOf, sameContractRows,
   sumPaid, sumPaidByKind, ipcNumbers, ipcSeqOk, ipcGaps,
 } from './ipc.ts';
 import { HO_IPC, hoAmount, hoPayCode, hoSaving, num } from './services.ts';
+import { contractCancelFresh, contractCancelWhy } from './ipcFlow.ts';
 
 const C = HO_IPC.contractFields;
 const P = HO_IPC.payFields;
@@ -323,6 +325,113 @@ const pay = (oid, code, pkg, kind, dun, extra = {}) => row(oid, {
   assert.equal(t.paidPct, 25, 'хувь 25% (250/1000) байх ёстой — 65% (650/1000) нь хуваарьт ороогүй мөнгөөр хөөрөгдсөн');
   /* Гэрээт дүн огт алга → хувь бодогдохгүй (null ≠ 0) */
   assert.equal(hoTotals([pay(1, 'Е', 'Е', work, 400)]).paidPct, null);
+}
+
+/* ══ 2026-11-30 (аудит): нэг кодонд зургийн ба барилгын мөр холилдсон — синкийн `contractKeyer`-тэй НЭГ бүлэглэл ══ */
+{
+  const rows = [
+    pay(1, 'Багц-2', 'Багц-2', work, 300, { [C.workType]: 'ТЭЗҮ,Судалгаа', [C.contractTotal]: 500, [C.contractor]: 'Зураг ХХК' }),
+    pay(2, 'Багц-2', 'Багц-2', work, 1200, { [C.workType]: 'Барилга угсралт', [C.contractTotal]: 100000, [C.contractor]: 'Барилга ХХК' }),
+    pay(3, 'Багц-2', 'Багц-2', work, null, { [P.id]: 'AUTO|БАГЦ2|2026-11-01' }), /* төрөлгүй — барилгынхтай */
+  ];
+  const g = groupHo(rows);
+  assert.equal(g.length, 2, 'холимог код — хоёр гэрээ (урьд нь нэг карт, гэрээт дүн 500, олгосон хувь 300%)');
+  const build = g.find((c) => c.code === 'Багц-2');
+  const design = g.find((c) => c.code === '');
+  assert.equal(build.contractTotal, 100000, 'барилгын гэрээт дүн');
+  assert.equal(build.contractor, 'Барилга ХХК');
+  assert.equal(build.paidTotal, 1200);
+  assert.deepEqual(build.pays.map((r) => r.objectid), [2, 3], 'AUTO мөр барилгын гэрээнд');
+  assert.equal(design.contractTotal, 500, 'зургийн гэрээт дүн');
+  assert.equal(design.paidTotal, 300);
+  assert.equal(design.workType, 'ТЭЗҮ,Судалгаа');
+  const t = hoTotals(rows);
+  assert.equal(t.contract, 100500, 'нийт гэрээт дүнд хоёр гэрээ хоёулаа (урьд нь 500)');
+  assert.equal(t.contracts, 2);
+  assert.equal(t.paid, 1500);
+  /* синкийн түлхүүртэй ижил хуваалт */
+  const key = contractKeyer(rows);
+  assert.equal(new Set(rows.map(key)).size, 2);
+  assert.equal(key(rows[1]), key(rows[2]), 'синк: AUTO мөр барилгынхтай');
+  /* холимог БИШ код (зөвхөн зураг) хуваагдахгүй, кодоо хадгална */
+  const only = groupHo([pay(1, 'З-1', 'Багц-3', work, 10, { [C.workType]: 'ТЭЗҮ,Судалгаа' }), pay(2, 'З-1', 'Багц-3', work, 20, { [C.workType]: 'ТЭЗҮ,Судалгаа' })]);
+  assert.equal(only.length, 1);
+  assert.equal(only[0].code, 'З-1');
+  assert.equal(only[0].srcCode, 'З-1');
+  assert.equal(only[0].designSplit, false);
+
+  /* 2026-11-30 (засвар): салгасан зургийн гэрээ КОДТОЙ — `code` '' (IPC-ийн урсгал барилгын гэрээнийх) ч `srcCode` жинхэнэ код */
+  assert.equal(design.srcCode, 'Багц-2', 'зургийн гэрээний жинхэнэ код хадгалагдана');
+  assert.equal(design.designSplit, true);
+  assert.equal(hoCodeOf(design), 'Багц-2', '«кодгүй» биш');
+  assert.equal(build.srcCode, 'Багц-2');
+  assert.equal(build.designSplit, false);
+  assert.equal(hoCodeOf(build), 'Багц-2');
+  const none = groupHo([pay(9, null, 'Багц-9', work, 1)])[0];
+  assert.equal(hoCodeOf(none), '', 'үнэхээр кодгүй гэрээ кодгүй хэвээр');
+  assert.equal(none.designSplit, false);
+  assert.equal(hoCodeOf({ code: 'Х' }), 'Х', 'srcCode-гүй объект');
+
+  /* сервероос кодоор дахин уншсан мөрүүд = КАРТЫН мөрүүд (`groupHo`-той нэг хуваалт) */
+  assert.deepEqual(sameContractRows(rows, build.pays).map((r) => r.objectid), [2, 3], 'барилгын карт — зургийн мөргүй');
+  assert.deepEqual(sameContractRows(rows, design.pays).map((r) => r.objectid), [1], 'зургийн карт — зөвхөн зургийн мөр');
+  const pure = [pay(1, 'Г', 'Г', work, 1, { [C.workType]: 'Барилга угсралт' }), pay(2, 'Г', 'Г', work, null)];
+  assert.equal(sameContractRows(pure, pure), pure, 'холимог биш код — бүх мөр хэвээр');
+  assert.deepEqual(sameContractRows(rows, []).map((r) => r.objectid), [2, 3], 'картын мөр хоосон — барилгынх (төрөлгүй мөртэй нэг тал)');
+  /* дэлгэц хуучирсан: карт зөвхөн зурагтай байсан, сервер дээр барилгын мөр нэмэгдсэн — зургийн карт зургийнхаа мөрийг л авна */
+  assert.deepEqual(sameContractRows(rows, [rows[0]]).map((r) => r.objectid), [1]);
+
+  /* «Гэрээ цуцлах»: зургийн гэрээ олголттой (300), барилгын гэрээ олголтгүй — товч гарсан бол дарахад цуцлагдана (урьд нь
+     дахин уншилт зургийн мөрийг хамт авч «IPC үүссэн эсвэл төлбөр олгогдсон» гэж үргэлж татгалздаг байв), зургийн мөр хөндөгдөхгүй */
+  const mix = [
+    pay(1, 'Багц-2', 'Багц-2', work, 300, { [C.workType]: 'ТЭЗҮ,Судалгаа', [C.contractTotal]: 500 }),
+    pay(2, 'Багц-2', 'Багц-2', work, null, { [C.workType]: 'Барилга угсралт', [C.contractTotal]: 100000 }),
+  ];
+  const bc = groupHo(mix).find((c) => c.code === 'Багц-2');
+  assert.equal(contractCancelWhy(bc.pays, []), null, 'дэлгэц: барилгын картад товч гарна');
+  assert.equal(contractCancelFresh(mix, [], []).ok, false, 'кодын БҮХ мөрөөр бол татгалзана — ийм учраас шүүнэ');
+  const e = contractCancelFresh(sameContractRows(mix, bc.pays), [], []);
+  assert.equal(e.ok, true, 'картын мөрөөр — дэлгэцтэй ижил шийдвэр');
+  assert.deepEqual(e.ho.map((r) => r.objectid), [2], 'зөвхөн барилгын мөр «Цуцлагдсан» болно, зургийнх биш');
+}
+
+/* ══ 2026-11-30 (засвар): холимог кодын `PAY|…` · `IPC|…` мөр зургийн ажлын төрөлтэй ч БАРИЛГЫН гэрээнд ══
+   Хуучин `headOf` зургийн толгой мөрөөс «ТЭЗҮ,Судалгаа» хуулсан төлбөрийн мөр зургийн гэрээнд бүлэглэгдэж, барилгын картаас алга болдог байв */
+{
+  const dz = { [C.workType]: 'ТЭЗҮ,Судалгаа' };
+  const rows = [
+    pay(1, 'Багц-2', 'Багц-2', work, 300, { ...dz, [C.contractTotal]: 500 }),
+    pay(2, 'Багц-2', 'Багц-2', work, null, { [C.workType]: 'Барилга угсралт', [C.contractTotal]: 100000 }),
+    pay(3, 'Багц-2', 'Багц-2', work, 700, { ...dz, [P.id]: 'PAY|Багц-2|1' }),
+    pay(4, 'Багц-2', 'Багц-2', work, 50, { ...dz, [P.id]: 'IPC|Багц-2|2' }),
+  ];
+  const g = groupHo(rows);
+  assert.equal(g.length, 2);
+  const build = g.find((c) => c.code === 'Багц-2');
+  const design = g.find((c) => c.designSplit);
+  assert.deepEqual(build.pays.map((r) => r.objectid), [2, 3, 4], '`PAY|…` · `IPC|…` мөр барилгын гэрээнд (урьд нь зургийнхад)');
+  assert.deepEqual(design.pays.map((r) => r.objectid), [1]);
+  assert.equal(design.paidTotal, 300, 'зургийн гэрээний олгосон дүнд IPC-ийн төлбөр орохгүй');
+  assert.equal(build.contractTotal, 100000);
+  assert.equal(build.workType, 'Барилга угсралт', 'ажлын төрөл гэрээний мөрөөс, төлбөрийн мөрийн хуучин төрлөөс биш');
+  assert.equal(groupHo([rows[2], rows[1], rows[0]]).find((c) => c.code === 'Багц-2').workType, 'Барилга угсралт', 'мөрийн дарааллаас үл хамаарна');
+  /* синкийн түлхүүр — ижил хуваалт */
+  const key = contractKeyer(rows);
+  assert.deepEqual(rows.map(key).map((k) => k === key(rows[1])), [false, true, true, true], 'синк: төлбөр барилгын мөрд тооцогдоно');
+  /* дахин уншилт — картын мөрүүдтэй ижил */
+  assert.deepEqual(sameContractRows(rows, build.pays).map((r) => r.objectid), [2, 3, 4]);
+  assert.deepEqual(sameContractRows(rows, design.pays).map((r) => r.objectid), [1]);
+  assert.deepEqual(sameContractRows(rows, [rows[2]]).map((r) => r.objectid), [2, 3, 4], 'картад зөвхөн төлбөрийн мөр — барилгын тал');
+  /* зөвхөн зургийн толгой + зургийн төрөлтэй `PAY|…` — холимог БИШ: баримтын мөр төрлийг шийдэхгүй, хуваагдахгүй */
+  const solo = [rows[0], rows[2]];
+  assert.equal(groupHo(solo).length, 1);
+  assert.equal(groupHo(solo)[0].code, 'Багц-2');
+  assert.equal(new Set(solo.map(contractKeyer(solo))).size, 1);
+  assert.equal(sameContractRows(solo, solo), solo);
+  /* барилгын төрөлтэй `PAY|…` дангаараа кодыг холимог болгохгүй (зургийн толгой мөр салж «кодгүй» болохгүй) */
+  const soloB = [rows[0], pay(5, 'Багц-2', 'Багц-2', work, 9, { [C.workType]: 'Барилга угсралт', [P.id]: 'PAY|Багц-2|3' })];
+  assert.equal(groupHo(soloB).length, 1);
+  assert.equal(new Set(soloB.map(contractKeyer(soloB))).size, 1);
 }
 
 console.log('ipc.check.mjs — БҮГД ТЭНЦЛЭЭ');

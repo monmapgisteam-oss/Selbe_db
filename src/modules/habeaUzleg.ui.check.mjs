@@ -118,6 +118,9 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
 {
   const act = readFileSync(new URL('./HabeaAction.tsx', import.meta.url), 'utf8');
   assert.ok(act.includes('useAsync(() => loadActions(), [tick], { keepOn: [tick] })'), 'HseActionPanel tick-ээр дахин татна');
+  /* 2026-11-30 (аудит): «N% дууссан» — донаттай ижил мөрөөс (төлөвийн сонголтыг тооцохгүй), эс бөгөөс зүсмэг дарахад 100% / 0% */
+  assert.ok(act.includes('const doneN = stRows.filter((r) => r.status === DONE).length;')
+    && act.includes('const knownN = stRows.filter((r) => r.status != null).length;'), '«% дууссан» stRows-оос');
   for (const part of ['left', 'right', 'fin']) {
     /* 2026-11-21: «right» — гүйцэтгэгчийн мэдэгдлээс нээсэн мөр (`openOid`) дэлгэрэнгүй жагсаалтад */
     const open = part === 'right' ? ' openOid={openActOid}' : '';
@@ -198,8 +201,9 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
     "const incKindBase = inc.filter((x) => incPass(x, 'incKind'));",
     "countBy(inc.filter((x) => incPass(x, 'cause') && x.cause !== '—'), (x) => x.cause)",
     "leadRed(countBy(inc.filter((x) => incPass(x, 'incCompany')), (x) => x.company))",
-    "rateByPkg(hourDays, inc.filter((x) => incPass(x, 'pkg'))",
-    'rateByMonth(hourDays, fInc,',
+    /* 2026-11-30 (аудит): «Ослын давтамж»-д ЗӨВХӨН «Осол» — «Зөрчил» / төрөл заагаагүй бүртгэл тоологдохгүй (KPI-тай ижил) */
+    "rateByPkg(hourDays, inc.filter((x) => incPass(x, 'pkg') && incKindClass(x.kind) === 'osol')",
+    "rateByMonth(hourDays, fInc.filter((x) => incKindClass(x.kind) === 'osol'),",
     '<PhotoWall list={[...fInc]',
     'for (const x of fInc) n[incKindClass(x.kind)] += 1;',
     'const ids = fInc.map((x) => x.oid);',
@@ -207,7 +211,7 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
   assert.ok(/pkgEff \|\| sel\.incType\.length \|\| sel\.incKind\.length/.test(habea), 'сонголт газрын зургийн шүүлтийг асаана');
   /* 2026-11-30 (хэрэглэгч): ослын фокуст газрын зураг — осол улаан, зөрчил шар PIN, донатын ангиллаар */
   assert.match(readFileSync(new URL('../lib/habeaIncident.ts', import.meta.url), 'utf8'),
-    /export const INC_KIND_HUE = \{ osol: '#dc2626', zurchil: '#eab308', none: '#94a3b8' \} as const;/, 'pin ба донат нэг өнгө');
+    /export const INC_KIND_HUE = \{ osol: '#dc2626', near: '#f97316', zurchil: '#eab308', none: '#94a3b8' \} as const;/, 'pin ба донат нэг өнгө');
   assert.ok(habea.includes('color: INC_KIND_HUE[incKindClass(it.key)],'), 'донат ижил өнгө');
   const st = habea.slice(habea.indexOf('const incStyle = useMemo('), habea.indexOf('const incLegend = useMemo('));
   assert.ok(st.includes('if (!incOpen || !inc.length) return undefined;'), 'зөвхөн ослын фокуст');
@@ -233,7 +237,7 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
   assert.ok(habea.includes('scopeNa ? scopeNaNote : undefined, incNa ? null : share(incCounts.osol))'), 'осол — зурвас, бичвэргүй');
   assert.ok(habea.includes('incNa ? null : share(incCounts.zurchil))'), 'зөрчил — зурвас');
   assert.ok(!habea.includes("tr('нийтийн {0}'"), '«нийтийн N%» бичвэр алга');
-  assert.ok(habea.includes('})(incCounts.osol + incCounts.zurchil + incCounts.none)}'), 'хувь нь заагаагүйг оруулсан нийтээс');
+  assert.ok(habea.includes('})(incCounts.osol + incCounts.near + incCounts.zurchil + incCounts.none)}'), 'хувь нь заагаагүй ба осол дөхсөнийг оруулсан нийтээс');
   assert.ok(habea.includes('osol: { tone: INC_KIND_HUE.osol }') && habea.includes('zurchil: { tone: INC_KIND_HUE.zurchil }'), 'pin-ий өнгө');
   const mc = readFileSync(new URL('../components/MapCanvas.tsx', import.meta.url), 'utf8');
   assert.ok(mc.includes("ov.marker ?? d.marker ?? 'circle'"), 'MapCanvas: дарлагын тэмдгийн хэлбэр (opt-in)');

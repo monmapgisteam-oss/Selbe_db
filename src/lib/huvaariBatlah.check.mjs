@@ -649,6 +649,8 @@ console.log('✅ хагас бичилтийн сервер тэмдэг · да
   assert.ok(/if \(holder && holder !== me\) \{\s*return \{ ok: false, error: tr\('\{0\} энэ илгээлтийг яг одоо батлаж байна/.test(rs), 'returnStuckPlan: өөр батлагчийн түгжээг татгалзахгүй байна');
   /* loadPending(kind) · submitPlan (багц · төрөл) · loadAllPending (багц · төрөл) */
   assert.ok(/const KIND_SQL = \(kind: PlanPayloadKind\): string =>/.test(L) && L.includes('"kind":"geree"'), 'KIND_SQL алга');
+  /* 2026-11-30 (аудит): агуулга NULL мөр `plan` төрөлд тооцогдоно — `NOT (NULL LIKE …)` дангаараа түүнийг хасдаг */
+  assert.ok(L.includes(": `(${F.payload} IS NULL OR NOT (${F.payload} LIKE '%\"kind\":\"geree\"%'))`);"), 'KIND_SQL(plan): NULL агуулгыг хасаж байна');
   assert.ok(L.includes('export async function loadPending(pkgKey: string, kind?: PlanPayloadKind)'), 'loadPending: kind параметр алга');
   const sp = part('export async function submitPlan(', 'export async function decidePlan(');
   assert.ok(sp.includes('loadPending(args.pkgKey, args.payload.kind)'), 'submitPlan: давхардлыг төрлөөр шалгахгүй байна');

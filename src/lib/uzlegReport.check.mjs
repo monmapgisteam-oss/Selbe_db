@@ -69,7 +69,21 @@ assert.equal(ansCls('obs', ANS.get('obs')), 'obs');
 assert.equal(ansCls('na', ANS.get('na')), 'na');
 assert.equal(ansCls('conf', ANS.get('conf')), 'conf');
 assert.equal(ansCls('major', ANS.get('major')), 'major');
+/* 2026-11-30 (аудит): кирилл «Тийм» / «Үгүй» — `\b` кирилл дээр ажилладаггүй тул урьд нь 'other' болдог байв */
+assert.equal(ansCls('1', 'Тийм'), 'conf');
+assert.equal(ansCls('2', 'Үгүй'), 'major');
+assert.equal(ansCls('2', 'Үгүй / No'), 'major');
+assert.equal(ansCls('3', 'Тиймэрхүү'), 'other', 'үгийн хэсэг нь «тийм» биш');
+assert.equal(ansCls('yes', 'Yes'), 'conf');
 console.log('✅ хариултын ангилал');
+{
+  /* 2026-11-30 (аудит): ХАРИУЛТГҮЙ асуултын зураг алга болохгүй — «бусад зураг»-т */
+  const r2 = buildUzReport('Захиалагчийн үзлэг', fields, { ...row, out_01: null }, 7, atts, (id) => `u/${id}`, {
+    pkg: 'Багц 3.2', company: '"Морин сувд" ХХК', date: row.insp_datetime,
+  });
+  assert.ok(r2.extraPhotos.some((p) => p.url === 'u/1'), 'хариултгүй асуултын зураг «Бусад»-д');
+  assert.ok(!r2.sections.some((s) => s.items.some((i) => i.code === 'out_01')), 'хариултгүй асуулт мөр болохгүй');
+}
 
 const rep = buildUzReport('Захиалагчийн үзлэг', fields, row, 7, atts, (id) => `u/${id}`, {
   pkg: 'Багц 3.2', company: '"Морин сувд" ХХК', date: row.insp_datetime,

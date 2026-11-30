@@ -46,7 +46,8 @@ export async function loadExecDeltas(x: ExecReport, period: ExecPeriod): Promise
       const k = pkgKeyOf(p[HC.pkg]);
       return { at: msOf(hoPayDate(p)), amount: hoAmount(p), key: k && k !== '0' ? finPkgKey(k) : undefined };
     }),
-    givenTotal: x.fin.given,
+    /* 2026-11-30 (аудит): төлбөрийн мөрүүдтэй нэг хүрээ — IPC-ийн төлбөр (нөхөх олговоргүй) */
+    givenTotal: x.fin.givenIpc !== undefined ? x.fin.givenIpc : x.fin.given,
     days: wf?.detail.days.map((d) => ({ key: d.key, workers: d.workers, technik: d.technik })) ?? [],
     zov: zovRows
       ? zovRows.map((z) => ({

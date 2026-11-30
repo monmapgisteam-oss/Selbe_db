@@ -30,7 +30,7 @@ import {
   PKG_BY_FAMILY, BUILDING, LAYER_BY_ID, PARCEL_LEFT, ZONE_FIELD, ZONE_NONE, type PkgFamily,
   ZONE_FIELDS, ZONE_LAYER, zoneCanon,
   pkgKeyOf,
-  HO_IPC, hoAmount,
+  hoAmount, hoPayDate,
   cfMonthAxis,
   BUILT_STATUS,
 } from '@/lib/services';
@@ -44,7 +44,7 @@ import {
   type XDim,
   grainOf, kpisOf, inPeriod, yearsOf, periodActive, activeSubPkgTypes, effectivePeriod,
   type Grain,
-  NO_PERIOD, isContracted, lvl3Pct, wbsGroupPct, DESIGN_WBS,
+  NO_PERIOD, isContracted, lvl3Pct, wbsGroupPct, DESIGN_WBS, cfLiveFailed,
   type CfRow, type Period, type SubBar, type SubPkg, type TimePoint,
 } from '@/lib/gdash';
 import { SplitGrip, useSideResize } from '@/components/SplitGrip';
@@ -165,11 +165,12 @@ export function GeneralDash({
     const byMonth = new Map<string, number>();
     let undated = 0;
     if (hoQ.state !== 'ready') return { ipcByMonth: byMonth, ipcUndated: 0 };
-    const P = HO_IPC.payFields;
     for (const r of hoQ.data) {
       const amt = hoAmount(r);
       if (amt == null) continue;
-      const k = ymOf(r[P.payDate]);
+      /* 2026-11-30 (аудит): огнооны дүрэм `Finance.aggregateMonths`-тай НЭГ — гүйлгээний огноо хоосон бол дараагийн нөөц огноо
+         (`hoPayDate`); урьд нь зөвхөн `guilgee_ognoo` тул ижил төлбөр энд «огноогүй», тайланд сартаа ордог байв */
+      const k = ymOf(hoPayDate(r));
       if (k) byMonth.set(k, (byMonth.get(k) ?? 0) + amt);
       else undated += amt;
     }
@@ -414,7 +415,7 @@ export function GeneralDash({
 
       <aside className={g.left}>
         <Data q={cf} minH={520}>
-          {(rows) => <FinCharts rows={rows} period={period} xs={xs} setXs={setXs} pkgPct={pkgPct} catPct={catPct} housingNow={housingNow?.pct ?? null} housingAt={housingNow?.at ?? null} contracts={contracts.state === 'ready' ? contracts.data : null} />}
+          {(rows) => <FinCharts rows={rows} retry={cf.retry} period={period} xs={xs} setXs={setXs} pkgPct={pkgPct} catPct={catPct} housingNow={housingNow?.pct ?? null} housingAt={housingNow?.at ?? null} contracts={contracts.state === 'ready' ? contracts.data : null} />}
         </Data>
       </aside>
 
@@ -974,9 +975,11 @@ const WBS_CHART: { label: string; wbs?: string[]; lvl3?: string; housing?: true 
 ];
 
 function FinCharts({
-  rows, period, xs, setXs, pkgPct, catPct, housingNow, housingAt, contracts,
+  rows, retry, period, xs, setXs, pkgPct, catPct, housingNow, housingAt, contracts,
 }: {
   rows: CfRow[];
+  /** Гэрээний мөрийг дахин унших (амьд гүйцэтгэл уншигдаагүй үеийн ⚠ товч) */
+  retry?: () => void;
   contracts: Map<number, number> | null;
   period: Period;
   /** Багц → объёмоор бодогдсон гүйцэтгэл (`chartTypeCost`-ийн тайлбар) */
@@ -991,6 +994,14 @@ function FinCharts({
     | ((p: { dim: XDim; key: string } | null) => { dim: XDim; key: string } | null)) => void;
 }) {
   const sel = useMemo(() => rows.filter((r) => inPeriod(r, period)), [rows, period]);
+  /* 2026-11-30 (хяналт): гэрээний амьд гүйцэтгэл уншигдаагүй (`gdash.cfLiveFailed`) бол «Биелэлт» тэмдэг ба гэрээний гүйцэтгэлийн
+     мөр чимээгүй алга болдог байв — хоёр чартын доор «уншигдсангүй» гэж ил бичнэ (0% / хоосон нь хэмжилт биш). */
+  const liveWhy = cfLiveFailed(rows);
+  const liveNote = liveWhy ? (
+    <p className={g.wait} role="note">
+      <FailMark why={liveWhy} retry={retry} /> {tr('{0} уншигдсангүй', tr('Гэрээний амьд гүйцэтгэл'))}
+    </p>
+  ) : null;
 
   /**
    * ХӨНДЛӨН ШҮҮЛТ — нэг чартын багана дарахад БУСАД чарт нарийсна.
@@ -1082,6 +1093,7 @@ function FinCharts({
             <b style={{ background: 'var(--warn)' }} />{tr('Биелэлт')}
           </span>
         </p>
+        {liveNote}
       </Section>
 
       {/*
@@ -1104,6 +1116,7 @@ function FinCharts({
               />
             ))}
         </Data>
+        {liveNote}
       </Section>
 
     </>
@@ -1126,11 +1139,14 @@ function FinCharts({
 function ymOf(v: unknown): string | null {
   if (v == null || v === '' || v === 0) return null;
   if (typeof v === 'number' && v > 1e12) return monthKey(v);
-  const m = String(v).trim().match(/^(\d{4})-(\d{1,2})(?:\D|$)/);
-  if (!m) return null;
-  const y = Number(m[1]);
-  if (y < 2000 || y > 2100) return null;
-  return `${m[1]}-${m[2].padStart(2, '0')}`;
+  /* 2026-11-30 (аудит): `Finance.ym`-тэй ИЖИЛ хэлбэрүүд — «2026.03.05» ба «3/5/2026» ч танигдана */
+  const s = String(v).trim().replace(/\./g, '-');
+  const okYear = (y: number) => y >= 2000 && y <= 2100;
+  let m = s.match(/^(\d{4})-(\d{1,2})(?:\D|$)/);
+  if (m && okYear(Number(m[1]))) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m && okYear(Number(m[3]))) return `${m[3]}-${m[1].padStart(2, '0')}`;
+  return null;
 }
 
 function Timeline({

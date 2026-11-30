@@ -187,7 +187,7 @@ ok('2026-11-27 (аудит №41): ds:pkg_progress-ийн хоцролтын т�
   assert.match(w, /эерэг бол төлөвлөгөөнөөс ХОЦОРСОН/);
   assert.doesNotMatch(w, /`bagts_guitsetgel_huvi_1 − tolovlogoot_huvi`/);
 });
-const { WASTE_DISTANCE_FIELD, WASTE_BIN_DEPTH_MM } = await import('./datasets.ts');
+const { WASTE_DISTANCE_FIELD, WASTE_BIN_DEPTH_MM, iotFaultWhere } = await import('./datasets.ts');
 const { SENSORS } = await import('@/lib/sensors.ts');
 ok('2026-11-27: хогийн савны зайн талбар — AI-д мм (дүүрэлтийн % биш); савны гүн sensors.ts-ийн derive-тэй ижил', () => {
   const m = SENSORS.flatMap((s) => s.metrics).find((x) => x.field === WASTE_DISTANCE_FIELD);
@@ -198,6 +198,20 @@ ok('2026-11-27: хогийн савны зайн талбар — AI-д мм (д
   assert.match(desc, /мм/);
   assert.match(desc, /% БИШ/);
   assert.doesNotMatch(desc, /^Хогийн савны дүүрэлт \(%\)/);
+});
+ok('2026-11-30 (аудит): IoT датасетын анхааруулгад мэдрэгчийн гэмтлийн мөрийг хасах шүүлт — дэлгэцийн мужтай ижил', () => {
+  const soil = SENSORS.find((s) => s.key === 'soil');
+  const moist = soil.metrics.find((m) => m.key === 'moisture');
+  const temp = soil.metrics.find((m) => m.key === 'temperature');
+  assert.equal(iotFaultWhere(moist), 'payload_decoded_data_moisture BETWEEN 0 AND 100');
+  assert.equal(iotFaultWhere(temp), 'payload_decoded_data_temperature BETWEEN -40 AND 80'
+    + ' AND (payload_decoded_data_moisture IS NULL OR payload_decoded_data_moisture BETWEEN 0 AND 100)');
+  const fill = SENSORS.flatMap((s) => s.metrics).find((x) => x.field === WASTE_DISTANCE_FIELD);
+  assert.equal(iotFaultWhere(fill), `${WASTE_DISTANCE_FIELD} BETWEEN 30 AND ${WASTE_BIN_DEPTH_MM * 1.5}`, 'түүхий зайн муж (хөрвүүлсэн % биш)');
+  assert.equal(iotFaultWhere({ field: 'x' }), '');
+  const w = DATASET_BY_ID['ds:iot_soil']?.warn ?? '';
+  assert.ok(w.includes(iotFaultWhere(moist)) && w.includes(iotFaultWhere(temp)), w);
+  assert.ok((DATASET_BY_ID['ds:iot_waste']?.warn ?? '').includes(iotFaultWhere(fill)));
 });
 ok('andWhere: суурь шүүлт ∧ (загварын where) — OR нь шүүлтийг тойрохгүй', () => {
   assert.equal(andWhere(undefined, " a = 1 "), 'a = 1');

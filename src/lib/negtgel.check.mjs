@@ -784,3 +784,22 @@ console.log('negtgelAuto: ok — Excel мод · нөөц мод · багцын
   assert.ok(BS.includes('AND ${sc.f.oid} < ${opts.beforeOid}'), 'loadRows — beforeOid шүүлт');
   console.log('negtgel 2026-11-27: ok — хойш огноотой жааз нэгтгэлийн өмнөх агшинд орохгүй');
 }
+
+/* ── 2026-11-30 (аудит): нөөц горимын Төслийн нийт = сүүлд толилсон ТТБ-ийн үндэс мөр (187-ийн «0» мөр) ── */
+{
+  const { mirroredRoot } = await import('./negtgel.ts');
+  const { readFileSync: rf } = await import('node:fs');
+  const z = { act: 0.4321, planG: 0.5, planGch: null, planGu: 0.45, planNw: 0.47, planPw: 0.44, perfG: 0.86, perfGch: null, perfGu: 0.96, perfWk: 0.98 };
+  const r = mirroredRoot([z]);
+  assert.ok(Math.abs(r.act - 43.21) < 1e-9 && r.planG === 50 && r.planGch === null && r.actPw === null, '0–1 → 0–100; өмнөх 7 хоног толилогддоггүй');
+  assert.equal(mirroredRoot([]), undefined, 'нийт мөргүй → мөрүүдийн нийлбэрээр (урьдын адил)');
+  assert.equal(mirroredRoot([z, z]), undefined, 'хоёр нийт мөр — аль нь болох тодорхойгүй');
+  assert.equal(mirroredRoot([{ ...z, act: null }]), undefined, 'гүйцэтгэлгүй нийт мөр — хэрэглэхгүй');
+  assert.equal(mirroredRoot(undefined), undefined);
+  const src = rf(new URL('./negtgel.ts', import.meta.url), 'utf8');
+  assert.match(src, /negTreeSource\(\) === 'code' \? mirroredRoot\(A\.negRootOf\(stored\)\)/, 'нөөц горим толилсон үндэс мөрийг буцаана');
+  const ui = rf(new URL('../modules/TusulNegtgel.tsx', import.meta.url), 'utf8');
+  assert.match(ui, /case 'budget': return c\?\.budget != null \? money2\(c\.budget\) : ''/, '0 ₮ төсөв хоосон биш «0.00»');
+  assert.match(ui, /live\.tree === 'code' && r\.n > 0/, 'толь хүснэгтэд хадгалахад «солигдоно» гэж анхааруулна');
+  console.log('negtgel 2026-11-30: ok — нөөц горимын нийт мөр · 0 төсөв · толь хүснэгтийн засварын анхааруулга');
+}

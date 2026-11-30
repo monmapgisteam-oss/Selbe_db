@@ -7,14 +7,23 @@
  *   3. 187-ийн бүх мөрийг устгаж «0» нийт мөр ба ТТБ-ийн мөрүүдийг нэмнэ (`negtgelMirror.rebuildNegtgel`).
  * Түүнээс хойш `projectPlanSync` → `negtgelMirror.mirrorNegtgel` нь мөр нэмэх/устгахыг өөрөө хийнэ.
  *
- *     node --experimental-transform-types --import ./tools/ts-alias.mjs tools/negtgel-rebuild.mjs --dry
- *     node --experimental-transform-types --import ./tools/ts-alias.mjs tools/negtgel-rebuild.mjs
+ *     node --experimental-transform-types --import ./tools/ts-alias.mjs tools/negtgel-rebuild.mjs            # зөвхөн тоолно (бичихгүй)
+ *     node --experimental-transform-types --import ./tools/ts-alias.mjs tools/negtgel-rebuild.mjs --write --i-know-this-is-production
+ *
+ * 2026-11-30 (аудит): урьд нь туг мартахад (`--dry`-гүй) production 187-г шууд устгаад дахин бичдэг байв. Одоо анхдагч нь
+ * ХУУРАЙ горим; бичихэд бусад бичих хэрэгсэлтэй (`cashflow-import`, `negtgel-seed`) ижил хоёр туг ЗААВАЛ.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { installTokenInjection, loadAdminTokens } from './liveFetch.mjs';
 
 installTokenInjection(loadAdminTokens());
-const DRY = process.argv.includes('--dry');
+const PROD_FLAG = '--i-know-this-is-production';
+const WRITE = process.argv.includes('--write') && !process.argv.includes('--dry');
+if (WRITE && !process.argv.includes(PROD_FLAG)) {
+  console.error(`⛔ Энэ нь production 187-ийн БҮХ мөрийг устгаж дахин бичнэ — \`--write ${PROD_FLAG}\` хоёуланг нь өг.`);
+  process.exit(1);
+}
+const DRY = !WRITE;
 const { TUSUL_NEGTGEL } = await import('../src/lib/services/fields.ts');
 const { loadProjectPlan } = await import('../src/lib/projectPlanInputs.ts');
 const { negRowsFromPlan } = await import('../src/lib/negtgel.ts');
@@ -35,7 +44,7 @@ for (let off = 0; ;) {
   off = old.length;
 }
 console.log(`ТТБ ${rows.length} мөр · 187 ${old.length} мөр`);
-if (DRY) { console.log('--dry: юу ч бичсэнгүй'); process.exit(0); }
+if (DRY) { console.log(`хуурай горим: юу ч бичсэнгүй (бичих бол --write ${PROD_FLAG})`); process.exit(0); }
 
 mkdirSync('../Selbe_db-tezu-backups', { recursive: true });
 const file = `../Selbe_db-tezu-backups/187-negtgel-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
