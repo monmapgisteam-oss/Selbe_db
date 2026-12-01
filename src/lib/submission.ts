@@ -1105,7 +1105,7 @@ export async function findNonce(pkgKey: string, nonce: string, since: number): P
 export async function readSubmissionByOid(oid: number): Promise<SubRead> {
   if (!Number.isInteger(oid) || oid <= 0) return { ok: true, sub: null };
   try {
-    const u = await readUrl();
+    const u = await readUrl(true);
     if (!u.ok) return u;
     if (!u.url) return { ok: true, sub: null };
     const fl = await layer(u.url);

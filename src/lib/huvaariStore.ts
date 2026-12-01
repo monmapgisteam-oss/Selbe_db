@@ -26,7 +26,11 @@ export type HDStore = {
   readAt(key: string): Promise<number | null | undefined>;
   /** `ctx` — одоогийн жааз (блокийг НЭРЭЭР, ажлыг КОДООР тааруулна — `planFromRows` · `alignToFrame`) */
   read(key: string, opt?: { full?: boolean; ctx?: StoreCtx }): Promise<HDStoreRead>;
-  save(key: string, d: HDDraft, opt: { expectAt: number | null; quick?: boolean; ctx: StoreCtx }): Promise<HDStoreSave>;
+  /**
+   * `verAt` (2026-12-01) — дуудагч ЭНЭ хадгалалтын дотор `readAt`-аар дөнгөж уншсан хувилбар (`at`) ба уншилт эхэлсэн локал
+   * цаг (`ms`): 1 секундээс залуу бол мөрийн горим (`rows`) зөрчлийн шалгалтад ижил асуулгыг давтахгүй. JSON горим үл тооно.
+   */
+  save(key: string, d: HDDraft, opt: { expectAt: number | null; quick?: boolean; ctx: StoreCtx; verAt?: { at: number | null; ms: number } }): Promise<HDStoreSave>;
   /** Илгээх агшны хуулбар (`rows`, `n:hsub:<Huvaari_Batlah OBJECTID>`) */
   submitted?(key: string, d: HDDraft, ctx: StoreCtx, oid: number): Promise<boolean>;
 };
@@ -215,7 +219,9 @@ export const rowStore: HDStore = {
     return r.ok && r.draft ? { ...r, draft: alignToFrame(r.draft, opt?.ctx ?? null) } : r;
   },
   /* Hook «алсын хувилбаргүй»-г 0-ээр хадгалдаг, `planReadAt` мөргүй түлхүүрт `null` буцаана — хоёр нь нэг утга (JSON замын `?? 0`-тэй адил) */
-  save: (key, d, opt) => planSave(key, collapseCells(d, opt.ctx), { ctx: opt.ctx, expectAt: opt.expectAt === 0 ? null : opt.expectAt }),
+  save: (key, d, opt) => planSave(key, collapseCells(d, opt.ctx), {
+    ctx: opt.ctx, expectAt: opt.expectAt === 0 ? null : opt.expectAt, ...(opt.verAt ? { verAt: opt.verAt } : {}),
+  }),
   submitted: (key, d, ctx, oid) => planWriteSubmitted(key, collapseCells(d, ctx), ctx, oid),
 };
 

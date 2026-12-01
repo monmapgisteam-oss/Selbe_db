@@ -104,7 +104,15 @@ const blkNorm = (s: string): string => fixCyr(String(s ?? '')).trim().toUpperCas
  * хуудасны ИЖИЛ НЭРТЭЙ блокийн төлөвлөлтийг тусад нь (`sourceUnitPlans(…, only)`) хуулна; эх хуудсанд тийм нэртэй блок
  * алга бол урьдын адил нэгдсэн мужаар. Эх бүлэг тэр блокт огноогүй бол тэр блокийг хөндөхгүй. `miss` — эх хуудсанд
  * ижил нэртэй, огноотой бүлэг огт олдоогүй зорилтот бүлгийн тоо.
+ * 2026-12-01 (U8): хуулахаас ӨМНӨ цонхонд үзүүлэхийн тулд `missNames` (таараагүй бүлгийн нэрс, `miss`-тэй ижил дараалал),
+ * `noDate` (нэрээр таарсан ч сонгосон блокт эх бүлэг огноогүй — хөндөгдөхгүй бүлгийн нэрс), `groups` (хуулагдах бүлгийн
+ * тоо), `works` (тэдгээр бүлгийн доторх ажлын тоо — одоогийн төлөвлөлт нь дарагдана) нэмэгдэв.
  */
+export type CopyPlan = { items: CopyItem[]; miss: number; missNames: string[]; noDate: string[]; groups: number; works: number };
+
+/** Бүлгийн харагдах нэр — «№ нэр» (жагсаалтад) */
+const unitName = (r: PlanRow): string => `${r.no ?? ''} ${fixCyr(r.work ?? '')}`.trim();
+
 export function copyUnitItems(
   plan: readonly PlanRow[],
   blocks: readonly string[],
@@ -113,7 +121,7 @@ export function copyUnitItems(
   srcBlocks: readonly string[],
   moneyOf: (k: number) => number | null,
   shiftDays = 0,
-): { items: CopyItem[]; miss: number } {
+): CopyPlan {
   const merged = sourceUnitPlans(src, srcBlocks.length, moneyOf, shiftDays);
   const per = new Map<number, Map<string, UnitPlan>>();
   const perOf = (b2: number): Map<string, UnitPlan> => {
@@ -123,11 +131,15 @@ export function copyUnitItems(
   };
   const srcAt = (b: number): number => srcBlocks.findIndex((x) => blkNorm(x) === blkNorm(blocks[b] ?? ''));
   const items: CopyItem[] = [];
-  let miss = 0;
+  const missNames: string[] = [];
+  const noDate: string[] = [];
+  let groups = 0;
+  let works = 0;
   plan.forEach((r, i) => {
     if (!isPlanUnit(r)) return;
     const key = unitKey(plan, i);
-    if (!merged.has(key)) { miss += 1; return; }
+    if (!merged.has(key)) { missNames.push(unitName(r)); return; }
+    const before = items.length;
     const rest: number[] = [];
     for (const b of blks) {
       const b2 = srcAt(b);
@@ -137,6 +149,12 @@ export function copyUnitItems(
     }
     const u = merged.get(key)!;
     if (rest.length) items.push({ oid: r.oid, sp: u.span, pct: u.pct, blks: rest });
+    if (items.length === before) { noDate.push(unitName(r)); return; }
+    groups += 1;
+    works += unitWorks(plan, i).length;
   });
-  return { items, miss };
+  return { items, miss: missNames.length, missNames, noDate, groups, works };
 }
+
+/** «Шилжүүлэх хоног»-ийн талбар зөв үү — −9999…9999 бүхэл тоо (цонх ба хуудас нэг дүрмээр) */
+export const shiftOk = (s: string): boolean => /^-?\d{1,4}$/.test(s.trim());

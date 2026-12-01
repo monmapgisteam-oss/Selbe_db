@@ -122,7 +122,8 @@ export function TaskRow({
         )}
 
         {added ? (
-          <span className={h.rowMain} title={tr('Батлагдаагүй шинэ ажил — батлагдсаны дараа хуваарь тавина')}>
+          /* 2026-12-01 (V9): бүтэн нэр tooltip-д — нэмэлт мөрд ч (доорх товчтой ижил) */
+          <span className={h.rowMain} title={`${fixCyr(r.work)}\n${tr('Батлагдаагүй шинэ ажил — батлагдсаны дараа хуваарь тавина')}`.trim()}>
             <span className={h.rowNo}>{r.no}</span>
             <span className={h.rowWork}>{workName(r)}</span>
           </span>
@@ -197,23 +198,23 @@ export function TaskRow({
         onNext={edKind === 'plan' ? next?.('days') : undefined} onOther={onOtherP} otherTip={otherTip} />
       {/* БОДИТ ЭХЭЛСЭН · ДУУССАН (2026-09-23) — идэвхтэй блок; «—» = бүртгэлгүй */}
       {hasActual && (
-        <span className={`${h.rowDate} ${h.cAs}`} title={aStart != null ? tr('Бодит эхэлсэн огноо') : undefined}>
+        <span className={`${h.rowDate} ${h.cAs}${aStart == null ? ` ${h.rowNil}` : ''}`} title={aStart != null ? tr('Бодит эхэлсэн огноо') : undefined}>
           {aStart != null ? msToDay(aStart) : '—'}
         </span>
       )}
       {hasActual && (
-        <span className={`${h.rowDate} ${h.cAe}`} title={aEnd != null ? tr('Бодит дууссан огноо') : undefined}>
+        <span className={`${h.rowDate} ${h.cAe}${aEnd == null ? ` ${h.rowNil}` : ''}`} title={aEnd != null ? tr('Бодит дууссан огноо') : undefined}>
           {aEnd != null ? msToDay(aEnd) : '—'}
         </span>
       )}
       {/* ХҮН ХҮЧ · МАШИН МЕХАНИЗМ (2026-09-23) — бүлэгт нийлбэр; `null` → «—», 0 БИШ */}
       {hasRes && (
-        <span className={`${h.rowRes} ${h.cRh}`} title={hun != null ? tr('Хүн хүч') : undefined}>
+        <span className={`${h.rowRes} ${h.cRh}${hun == null ? ` ${h.rowNil}` : ''}`} title={hun != null ? tr('Хүн хүч') : undefined}>
           {hun != null ? num(hun) : '—'}
         </span>
       )}
       {hasRes && (
-        <span className={`${h.rowRes} ${h.cRm}`} title={mashin != null ? tr('Машин механизм') : undefined}>
+        <span className={`${h.rowRes} ${h.cRm}${mashin == null ? ` ${h.rowNil}` : ''}`} title={mashin != null ? tr('Машин механизм') : undefined}>
           {mashin != null ? num(mashin) : '—'}
         </span>
       )}
@@ -242,7 +243,7 @@ export function BlockRow({
   onPick: () => void;
 }) {
   const cell = (cls: string, v: string | number | null, tip: string) => (
-    <span className={cls} title={v != null ? tip : undefined}>{v ?? '—'}</span>
+    <span className={`${cls}${v == null ? ` ${h.rowNil}` : ''}`} title={v != null ? tip : undefined}>{v ?? '—'}</span>
   );
   return (
     <div className={`${h.row} ${h.rowSub} ${on ? h.rowOn : ''}`} style={{ height: PL_ROW }}>
@@ -339,22 +340,24 @@ function DateCell({ c, v, tip, onSet, onEditing, col, onNext, onOther, otherTip 
   const doneRef = useRef(false);
   const [why, setWhy] = useState<string | null>(null);
   const shown = v != null ? msToDay(v) : '—';
+  /* 2026-12-01 (V14): хоосон нүдний «—» бодит утгаас бүдэг (`.rowNil`) — зөвхөн өнгө; утга · байрлал ХЭВЭЭР */
+  const nil = v == null ? ` ${h.rowNil}` : '';
 
   if (!onSet) {
     if (onOther) {
       return (
-        <button type="button" className={`${h.rowDate} ${c} ${h.rowDateOther}`} title={`${tip}\n${otherTip ?? ''}`.trim()}
+        <button type="button" className={`${h.rowDate} ${c} ${h.rowDateOther}${nil}`} title={`${tip}\n${otherTip ?? ''}`.trim()}
           onClick={onOther}>
           {shown}
         </button>
       );
     }
-    return <span className={`${h.rowDate} ${c}`} title={v != null ? tip : undefined}>{shown}</span>;
+    return <span className={`${h.rowDate} ${c}${nil}`} title={v != null ? tip : undefined}>{shown}</span>;
   }
 
   if (!edit) {
     return (
-      <button type="button" className={`${h.rowDate} ${c} ${h.rowDateEd}`} data-col={col}
+      <button type="button" className={`${h.rowDate} ${c} ${h.rowDateEd}${nil}`} data-col={col}
         title={`${tip}\n${tr('Дарж огноо бичнэ: 2026-10-04 · 20261004')}`}
         onClick={() => { setTxt(v != null ? msToDay(v) : ''); setEdit(true); onEditing?.(true); }}
         onKeyDown={(e) => { const d = navDir(e.key); if (d && onNext) { e.preventDefault(); onNext(d); } }}>
@@ -452,7 +455,7 @@ function DaysCell({ c, v, tip, onSet, onEditing, onNext, onOther, otherTip }: {
         </button>
       );
     }
-    return <span className={`${h.rowDays} ${c}`} title={v ? tip : undefined}>{shown}</span>;
+    return <span className={`${h.rowDays} ${c}${v ? '' : ` ${h.rowNil}`}`} title={v ? tip : undefined}>{shown}</span>;
   }
 
   if (!edit) {

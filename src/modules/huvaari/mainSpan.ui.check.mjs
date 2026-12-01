@@ -92,6 +92,13 @@ ok('2026-11-09: хүрээнээс гарсан сарын засвар «Хад
   assert.ok(SRC.includes("if (pctDirty || Object.keys(upd).length) setMsg(tr('Хадгалагдав'));"), 'бичсэн үед л «Хадгалагдав»');
 });
 
+ok('2026-12-01 (S15): юу ч хадгалаагүй хаахад жагсаалт дахин татагдахгүй; хадгалсан бол мөр газар дээрээ шинэчлэгдэнэ', () => {
+  assert.ok(!SRC.includes('onClose={() => { setSel(null); setTick((n) => n + 1); }}'), 'хаах бүрд дахин ачаалсаар байна');
+  assert.ok(SRC.includes("if (saved === 'reload') setTick((n) => n + 1);"), 'хагас бичилтэд л серверээс дахин уншина');
+  assert.ok(/else if \(saved\) setRows\(\(rs\) => rs\?\.map\(/.test(SRC), 'хадгалсан утгаар мөрийг газар дээр нь шинэчилнэ');
+  assert.ok(SRC.includes("onClose0(wrote === 'part' ? 'reload' : wrote === 'ok' ? { start: base.start, end: base.end, pct: base.pct } : null)"), 'цонх хадгалсан эсэхээ дамжуулна');
+});
+
 ok('monthsOutside — огнооноос гадуурх сар; хил тодорхойгүй бол тэр талаас шалгахгүй', () => {
   assert.deepEqual(M.monthsOutside(['2026-09', '2026-10', '2026-12', '2027-01'], '2026-10', '2026-12'), ['2026-09', '2027-01']);
   assert.deepEqual(M.monthsOutside(['2026-09', '2027-01'], null, '2026-12'), ['2027-01']);

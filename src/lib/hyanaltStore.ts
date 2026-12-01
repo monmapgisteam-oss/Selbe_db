@@ -1391,12 +1391,16 @@ async function archiveSubmission(
 
   /* ── САРЫН ЗАДАРГАА — дэлгэцтэй ИЖИЛ томъёо ────────────────────────
    */
-  const { loadPkgPlan, planPctFromMonths } = await import('@/lib/huvaariObyem');
-  let obPlan: Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null = null;
+  const { planPctFromMonths } = await import('@/lib/huvaariObyem');
+  /* 2026-12-01 (C27, хэрэглэгчийн шийдвэр): задаргаа уншигдаагүй бол урьд нь ЧИМЭЭГҮЙ огнооны шугаман дүрмээр бодсон
+     төлөвлөгөөт хувь жаазанд бичигддэг байв. Одоо нэг дахин оролдоод, болохгүй бол ЮУ Ч БИЧИХГҮЙ зогсоно
+     (`obPlanStrict.loadPlanStrict`; хүснэгт хоосон нь мэдэгдсэн үед л задаргаагүйгээр үргэлжилнэ). Энэ цэг хүртэл
+     архивт бичилт хийгдээгүй. */
+  let obPlan: import('@/lib/huvaariObyem').PkgPlan | null = null;
   try {
-    obPlan = (await loadPkgPlan(pkg.key)).plan;
-  } catch {
-    obPlan = null;
+    obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
   }
   const { saneDate } = await import('@/lib/projectPlan');
   const frame = buildFrame(ov.rows, sc, nBld, frameAsOf, hasObyem, fillMs, {}, {},
@@ -1407,7 +1411,8 @@ async function archiveSubmission(
       /* 2026-11-27 (аудит №6): 2000–2100-гийн гаднах огноо → бүтэн сараар (`planProgress`/`projectPlanInputs.monthlyOf`-тэй нэг дүрэм) */
       const s = row.start[b] ?? null;
       const e = row.end[b] ?? null;
-      return m ? planPctFromMonths(m, frameAsOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null) : null;
+      /* 2026-12-01 (C26): 4-р аргумент = ажлын ОДООГИЙН обьём — хуваагч нь саруудын нийлбэр биш */
+      return m ? planPctFromMonths(m, frameAsOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol) : null;
     });
   /* Бөглөсөн өдрөөр (хожуу жаазны өмнө) бичих жааз: хадгалах хувь нь ӨМНӨХ жаазны утга + нэмэлт (`frameRepair.rebaseBackdated`)
      — эс бөгөөс хожуу өдрүүдийн ажил тэр өдрийн хувьд шингэнэ. 2026-11-27: суурь жаазыг шийдвэрийн үед (дээр) уншсан —

@@ -51,8 +51,9 @@ const body = (src, name) => {
 /* 2. Локал хуулбар */
 {
   const fl = body(U, 'hdFlush');
-  assert.ok(fl.indexOf('hdWriteLocal(key, hdLocal())') >= 0
-    && fl.indexOf('hdWriteLocal(key, hdLocal())') < fl.indexOf('store.readAt(key)'), 'локал хуулбар алсын уншилтаас ӨМНӨ биш');
+  /* 2026-12-01: `hdLocal()`-ын үр дүн нэг хувьсагчид (`first`) — бичилт алсын уншилтаас ӨМНӨ хэвээр */
+  assert.ok(/const first = hdLocal\(\);\s*hdWriteLocal\(key, first\);/.test(fl)
+    && fl.indexOf('hdWriteLocal(key, first)') < fl.indexOf('store.readAt(key)'), 'локал хуулбар алсын уншилтаас ӨМНӨ биш');
   const fn = U.slice(U.indexOf('const flushNow = () => {'), U.indexOf('hdFlushNowRef.current = flushNow;'));
   assert.ok(!/^\s*if \(!hdTimer\.current\) return;/m.test(fn), 'flushNow товлолтгүй үед локалд бичихгүй хэвээр');
   assert.ok(fn.includes('hdWriteLocal(key, local)') && fn.includes('hdBusy.current = true') && fn.includes('hdClearSeq.current'),
@@ -138,5 +139,39 @@ const body = (src, name) => {
   const wd = H.slice(H.indexOf('const r = await withdrawPlan({ oid, me:'));
   assert.ok(wd.indexOf('await planSyncSubmitted(pkg.key, { force: true })') > 0
     && wd.indexOf('await planSyncSubmitted(pkg.key, { force: true })') < wd.indexOf('applyPayloadToDraft('), 'татахад хуулбар ноорогт буулгахаас ӨМНӨ цэвэрлэгдэхгүй');
+}
+/* 9. 2026-12-01 (хурд): илүүдэл хөрвүүлэлт · локал бичилт · хувилбарын давхар асуулга */
+{
+  const S = fs.readFileSync('src/lib/huvaariStore.ts', 'utf8');
+  const RR = fs.readFileSync('src/lib/draftRowsRemote.ts', 'utf8');
+  /* Хөрвүүлэлт санамжаар: `mapsToCells` шууд дуудлага зөвхөн санамж · `hdApply` (шинэ Map) · сэргээлтэд */
+  const mc = body(U, 'hdCells');
+  assert.ok(mc.includes('c.ctx === ctx') && ['draft', 'ham', 'aDraft', 'resDraft', 'obDraft', 'obRes'].every((k) => mc.includes(`c.m.${k} === m.${k}`)),
+    'санамж 6 Map + суурийг БҮГДИЙГ харьцуулахгүй — хуучирсан нүд буцаана');
+  assert.ok(body(U, 'hdDiff').includes('const cur = hdCells(hdMapsRef.current, hdCtxRef.current);')
+    && !body(U, 'hdDiff').includes('mapsToCells('), 'hdDiff санамжгүй хөрвүүлсээр');
+  assert.ok(/const cur = hdCells\([\s\S]{0,80}\);\s*const prev = hdPrev\.current;[\s\S]{0,120}if \(cur === prev\) return false;/.test(body(U, 'hdDiff')),
+    'hdDiff ижил объектыг дахин тулгасаар');
+  assert.equal((U.match(/mapsToCells\(/g) ?? []).length, 3, '`mapsToCells` шууд дуудлага нэмэгдсэн (санамж · hdApply · сэргээлтээс өөр)');
+  /* Дифф эффект: ердийн (бичих эрхтэй) замд хөрвүүлэлт ганц (`hdDiff`) */
+  const ef = U.slice(U.indexOf('ДИФФ — 5 Map өөрчлөгдөх бүрд'), U.indexOf('МӨЧЛӨГ — 3 с тутам'));
+  assert.ok(ef.includes('const curOf = () => hdCells(') && !/^\s*const cur = (mapsToCells|hdCells)\(/m.test(ef), 'эффект засвар бүрд урьдчилан хөрвүүлсээр');
+  assert.ok(ef.indexOf('if (!hdDiff()) return;') > ef.lastIndexOf('curOf()'), 'ердийн замд `curOf()` дуудагдсаар');
+  /* hdFlush: хоёр дахь локал бичилт зөвхөн агуулга хөдөлсөн үед; хүлээлтийн дараах `hdLocal()` (засвар барих) ХЭВЭЭР */
+  const fl = body(U, 'hdFlush');
+  assert.ok(fl.includes('if (mergedIn || hdPrev.current !== prev0 || hdCtxRef.current !== ctx0) hdWriteLocal(key, local);'),
+    'hdFlush локал хуулбарыг болзолгүй 2 удаа бичсээр');
+  assert.ok(!/^\s*hdWriteLocal\(key, local\);/m.test(fl), 'болзолгүй хоёр дахь локал бичилт үлдсэн');
+  assert.ok(fl.indexOf('const local = hdLocal();') > fl.indexOf('await store.readAt(key)'), 'хүлээлтийн дараах засварыг барихгүй (hdLocal алга)');
+  assert.ok(/hdApply\(merged\);\s*hdLastSeenAt\.current = at0 \?\? 0;\s*mergedIn = true;/.test(fl), 'нийлүүлэлтийн дараа локал бичилт алгасагдана');
+  /* Хувилбар: уншилт ЭХЛЭХЭЭС өмнөх цаг + дөнгөж уншсан утга; зөрчлийн шалгалт хэвээр */
+  assert.ok(/const verMs = Date\.now\(\);\s*const at0 = await store\.readAt\(key\);/.test(fl), '`verAt`-ын цаг уншилт эхлэхээс өмнө авагдаагүй');
+  assert.ok(fl.includes('{ expectAt: hdLastSeenAt.current, ctx: hdCtxRef.current, verAt: { at: at0, ms: verMs } }'), 'hdFlush дөнгөж уншсан хувилбарыг дамжуулахгүй');
+  assert.equal((U.match(/verAt:/g) ?? []).length, 1, '`verAt` зөвхөн hdFlush-д (flushNow · цэвэрлэлт өөрөө шалгана)');
+  assert.ok(S.includes('...(opt.verAt ? { verAt: opt.verAt } : {})'), 'rowStore `verAt`-ыг planSave-д дамжуулахгүй');
+  const ps = RR.slice(RR.indexOf('export async function planSave('), RR.indexOf('const migratedKeys'));
+  assert.ok(/const VER_FRESH = 1_000;/.test(RR) && ps.includes('age >= 0 && age < VER_FRESH ? opt.verAt.at : await planReadAt(key)'),
+    'planSave: 1 секундээс хуучин/ирээдүйн `verAt`-д дахин уншихгүй');
+  assert.ok(ps.includes('if (cur !== opt.expectAt) return { ok: false, conflict: true'), 'зөрчлийн шалгалт (`expectAt`) алга болсон');
 }
 console.log('✅ sharedDraft: автомат хадгалалтын эх кодын шалгуур давлаа');

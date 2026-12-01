@@ -518,10 +518,22 @@ export async function planRead(key: string, opt: { full?: boolean; bld?: readonl
 }
 
 /**
+ * Дуудагчийн ДӨНГӨЖ уншсан хувилбарыг (`planReadAt`) зөрчлийн шалгалтад дахин асуулгүй хэрэглэх дээд нас (мс, 2026-12-01).
+ * Үүнээс хуучин (эсвэл цаг нь ирээдүйд) бол `planSave` хувилбарыг ӨӨРӨӨ дахин уншина — зөрчлийн шалгалт хэвээр.
+ */
+const VER_FRESH = 1_000;
+
+/**
  * ХУВААРИЙН НООРОГИЙГ БИЧНЭ — дифф (зөвхөн өөрчлөгдсөн бүлэг), толгой СҮҮЛД.
+ * `opt.verAt` (2026-12-01) — дуудагч ЭНЭ хадгалалтын дотор `planReadAt`-аар уншсан хувилбар (`at`) ба уншилт ЭХЭЛСЭН локал
+ * цаг (`ms`). `VER_FRESH`-ээс залуу бол ижил статистик асуулгыг хэдхэн мс-ийн зайтай давтахгүй; `expectAt`-тай харьцуулах
+ * шалгалт өөрөө ХЭВЭЭР (хувилбар зөрвөл `conflict`).
  */
 export async function planSave(
-  key: string, d: HDDraft, opt: { ctx: PlanCtx; extra?: ReadonlyMap<number, HDRowKey>; expectAt?: number | null; cur?: ReadonlySet<number> },
+  key: string, d: HDDraft, opt: {
+    ctx: PlanCtx; extra?: ReadonlyMap<number, HDRowKey>; expectAt?: number | null; cur?: ReadonlySet<number>;
+    verAt?: { at: number | null; ms: number };
+  },
 ): Promise<RemoteSaveResult & { at?: number }> {
   if (draftWriteLocked()) return { ok: false, error: LOCKED() };
   const denied = await planWriteDenied(key);
@@ -533,7 +545,8 @@ export async function planSave(
     const url = await layerUrl();
     if (!url) return { ok: false, error: tr('ноорогийн хүснэгт олдсонгүй') };
     if (opt.expectAt !== undefined) {
-      const cur = await planReadAt(key);
+      const age = opt.verAt ? Date.now() - opt.verAt.ms : -1;
+      const cur = opt.verAt && age >= 0 && age < VER_FRESH ? opt.verAt.at : await planReadAt(key);
       if (cur === undefined) return { ok: false, error: tr('алсын ноорогийг шалгаж чадсангүй') };
       if (cur !== opt.expectAt) return { ok: false, conflict: true, error: tr('хооронд нь өөр хүн ноорог бичсэн — дахин уншиж нийлүүлнэ') };
     }

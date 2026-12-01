@@ -32,7 +32,7 @@ import {
 import { PKGS, SYNTHETIC_BLOCK, loadSchema } from '@/modules/sheet/bagts.pkg';
 import { loadRows, planAt, planCurve, type SheetRow } from '@/modules/sheet/bagtsSheet';
 import { planFields } from './planProgress';
-import { countPlanRows, countWeekRows, loadPkgPlan, loadPkgWeek, planPctFromMonths, weekPct, type PkgPlan, type PkgWeek } from './huvaariObyem';
+import { countPlanRows, countWeekRows, loadPkgPlanCached, loadPkgWeek, planPctFromMonths, weekPct, type PkgPlan, type PkgWeek } from './huvaariObyem';
 import { queryFeatures } from './query';
 import { t as tr } from './i18nCore';
 import { loadLandStatus } from './land';
@@ -400,8 +400,10 @@ export type PlanSheet = {
   /**
    * Сарын обьёмын задаргаанаас гарах хувь (0–1) — `planProgress.loadPlanCurve`-ийн `planPct`-тэй ижил үүрэг.
    * `null` → огнооны шугаман (`planAt`).
+   * `total` (2026-12-01) — ажлын ОДООГИЙН обьём: хуваагч (`planPctFromMonths`-ийн 4 дэх аргумент), долоо хоногийн
+   * нэмэгдэлтэй (`weekPct`, ÷ обьём) НЭГ хуваагч.
    */
-  monthly?: (des: number | null, blok: string, start: number | null, end: number | null, asOf: number) => number | null;
+  monthly?: (des: number | null, blok: string, start: number | null, end: number | null, asOf: number, total?: number | null) => number | null;
   /** Ирэх 7 хоногийн обьём (2026-11-11, `huvaariObyem.weekPct`) — сарын обьём · огнооны суурин дээр нэмэгдэнэ */
   weekly?: PkgWeek | null;
 };
@@ -469,7 +471,7 @@ export function makeSchedules(sheets: readonly PlanSheet[]): BlockSchedules {
     /* Суурь: сарын обьём › огнооны шугаман. Долоо хоногийн обьёмтой ажил — суурин дээр нэмнэ (2026-11-11) */
     const baseOf = (row: SheetRow, asOf: number): number | null => {
       const [s, e] = raw.get(row) ?? [row.start[0], row.end[0]];
-      return sh.monthly?.(row.des, label, s, e, asOf) ?? planAt(asOf, row.start[0] ?? null, row.end[0] ?? null);
+      return sh.monthly?.(row.des, label, s, e, asOf, row.vol) ?? planAt(asOf, row.start[0] ?? null, row.end[0] ?? null);
     };
     const pp = sh.monthly || sh.weekly?.size
       ? (row: SheetRow, _b: number, asOf: number) => {
@@ -477,7 +479,7 @@ export function makeSchedules(sheets: readonly PlanSheet[]): BlockSchedules {
         if (wk) { const v = weekPct(wk, row.vol, asOf, (t) => baseOf(row, t), ubToday()); if (v !== undefined) return v; }
         if (!sh.monthly) return null;
         const [s, e] = raw.get(row) ?? [row.start[0], row.end[0]];
-        return sh.monthly(row.des, label, s, e, asOf);
+        return sh.monthly(row.des, label, s, e, asOf, row.vol);
       }
       : undefined;
     const cur = planCurve(rowsOf(en), 1, asOfs, pp);
@@ -578,13 +580,15 @@ export function pkgSpanOf(sched: BlockSchedules | null): NonNullable<PlanInputs[
 /**
  * Сарын задаргааны callback (цэвэр — тестлэгдэнэ) — `planProgress.loadPlanCurve`-ийн `planPct`-тэй ЯГ нэг дүрэм:
  * хоёр огноо `sane` (2000–2100) бол ЭХ хосоороо (урвуу → `planPctFromMonths` null), эс бөгөөс бүтэн сараар.
+ * 2026-12-01: `total` (ажлын одоогийн обьём) хуваагч болж дамжина; обьёмтой сар нь мужаас гадуур задаргаа → null
+ * (дуудагч огнооны шугаман дүрэм рүү шилжинэ).
  */
 export function monthlyOf(ob: PkgPlan | null | undefined): PlanSheet['monthly'] {
   if (!ob || !ob.size) return undefined;
-  return (des, blok, s, e, asOf) => {
+  return (des, blok, s, e, asOf, total) => {
     if (des == null) return null;
     const m = ob.get(des)?.get(blok);
-    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null) : null;
+    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, total) : null;
   };
 }
 
@@ -692,7 +696,8 @@ async function fetchSchedules(): Promise<{ sched: BlockSchedules; spans: DateSpa
       if (!sc.bld.length) return null; // огнооны баганагүй хуудас — хуваарьгүй
       /* Сарын задаргаа уншигдаагүй бол багц шугаман руу ЧИМЭЭГҮЙ унахгүй — хуудас уншигдаагүйтэй адил (`failed`) */
       const obP: Promise<PkgPlan | null> = emptyP
-        .then((empty) => (empty ? null : loadPkgPlan(pkg.key).then((x) => x.plan)))
+        /* 2026-12-01: хүснэгтийн НЭГ уншилтыг бүх хуудас хуваалцана (`loadPkgPlanCached`) — урьд нь хуудас бүрд 1 хүсэлт */
+        .then((empty) => (empty ? null : loadPkgPlanCached(pkg.key).then((x) => x.plan)))
         .catch((e) => {
           failed.push(pkg.key);
           console.warn(`[selbe] төслийн төлөвлөгөө: ${pkg.key} сарын задаргаа уншигдсангүй`, e);

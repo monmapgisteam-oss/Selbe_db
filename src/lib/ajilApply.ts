@@ -502,9 +502,15 @@ async function writeFrameLive(pkgKey: string, adds: readonly NewRow[]): Promise<
   const fillMs = fillMsFor(serverNow(), loaded.snapshot);
 
   /* A.7 — жааз; сарын задаргаанаас төлөвлөгөөт хувь (`hyanaltStore`-той ижил closure) */
-  const { loadPkgPlan, planPctFromMonths } = await import('@/lib/huvaariObyem');
-  let obPlan: Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null = null;
-  try { obPlan = (await loadPkgPlan(pkg.key)).plan; } catch { obPlan = null; }
+  const { planPctFromMonths } = await import('@/lib/huvaariObyem');
+  /* 2026-12-01 (C27, хэрэглэгчийн шийдвэр): задаргаа уншигдаагүй бол чимээгүй шугаман дүрмээр жааз БИЧИХГҮЙ — нэг дахин
+     оролдоод зогсоно (`obPlanStrict.loadPlanStrict`). Энэ цэг хүртэл хуудсанд бичилт хийгдээгүй. */
+  let obPlan: import('@/lib/huvaariObyem').PkgPlan | null = null;
+  try {
+    obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
   const asOf = loaded.asOf;
   let frame: Record<string, unknown>[];
   try {
@@ -515,7 +521,8 @@ async function writeFrameLive(pkgKey: string, adds: readonly NewRow[]): Promise<
       /* 2026-11-27 (аудит №21): 2000–2100-гийн гаднах огноо → бүтэн сараар (`hyanaltStore.archiveSubmission`-той нэг дүрэм) */
       const s = row.start[b] ?? null;
       const e = row.end[b] ?? null;
-      return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null) : null;
+      /* 2026-12-01 (C26): 4-р аргумент = ажлын ОДООГИЙН обьём */
+      return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol) : null;
     });
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };

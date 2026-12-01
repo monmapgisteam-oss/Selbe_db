@@ -6,7 +6,8 @@ import { useAsync } from '@/lib/useAsync';
 import { loadNoots, nootsSummary, inPkgStock } from '@/lib/materialNoots';
 import { serverNow, syncServerClock } from '@/lib/serverClock';
 import { dayTagOf, needsRegistration, submitForReview } from '@/lib/hyanaltSubmit';
-import { loadPkgPlan, planPctFromMonths, type PkgPlan } from '@/lib/huvaariObyem';
+import { countPlanRows, loadPkgPlanCached, monthsOutsideSpan, planPctFromMonths, type PkgPlan } from '@/lib/huvaariObyem';
+import { loadPlanSoft } from '@/lib/obPlanStrict';
 import { saneDate } from '@/lib/projectPlan';
 import {
   computeAll,
@@ -907,15 +908,20 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
 
   /* ── ХУВААРИЙН САРЫН ЗАДАРГАА (`huvaari_obyem`) ──────────────────────
    */
-  const [obPlanSt, setObPlanSt] = useState<{ pkgKey: string; plan: PkgPlan }>({ pkgKey: '', plan: NO_PLAN });
+  /* 2026-12-01 (C27 · S9): уншилт чимээгүй унахгүй. Зөвхөн УНШДАГ тул кэштэй `loadPkgPlanCached` (хүснэгтийн нэг
+     уншилтыг бусад дэлгэцтэй хуваалцана); `loadPlanSoft` нэг дахин оролдоод, хүснэгт хоосон гэдэг нь мэдэгдээгүй
+     бол `failed` буцаана — хуудас ажилласаар, төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдож, толгойд ил бичигдэнэ. */
+  const [obPlanSt, setObPlanSt] = useState<{ pkgKey: string; plan: PkgPlan; failed: boolean }>({ pkgKey: '', plan: NO_PLAN, failed: false });
+  const [obPlanTick, setObPlanTick] = useState(0);
   useEffect(() => {
     let alive = true;
-    loadPkgPlan(pkg.key)
-      .then((r) => { if (alive) setObPlanSt({ pkgKey: pkg.key, plan: r.plan }); })
-      .catch(() => {});
+    void loadPlanSoft(pkg.key, { load: loadPkgPlanCached, count: countPlanRows })
+      .then((r) => { if (alive) setObPlanSt({ pkgKey: pkg.key, plan: r.plan ?? NO_PLAN, failed: r.failed }); });
     return () => { alive = false; };
-  }, [pkg.key]);
+  }, [pkg.key, obPlanTick]);
   const obPlan = obPlanSt.pkgKey === pkg.key ? obPlanSt.plan : NO_PLAN;
+  const obPlanFail = obPlanSt.pkgKey === pkg.key && obPlanSt.failed;
+  const retryObPlan = useCallback(() => setObPlanTick((n) => n + 1), []);
 
   /** `computeAll`-д өгөх задаргааны хувь — ажлын код + блокийн шошгоор */
   const planPct = useCallback(
@@ -928,7 +934,8 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
       const start = ps != null ? dayToMs(ps) : (row.start[b] ?? null);
       const end = pe != null ? dayToMs(pe) : (row.end[b] ?? null);
       /* 2026-11-27 (аудит №6): 2000–2100-гийн гаднах огноо → бүтэн сараар (`planProgress`/`projectPlanInputs.monthlyOf`-тэй нэг дүрэм) */
-      return m ? planPctFromMonths(m, asOf, saneDate(start) != null && saneDate(end) != null ? { start, end } : null) : null;
+      /* 2026-12-01 (C26): 4-р аргумент = ажлын ОДООГИЙН обьём (сарын нийлбэр 80, обьём 100 → дээд тал нь 80%) */
+      return m ? planPctFromMonths(m, asOf, saneDate(start) != null && saneDate(end) != null ? { start, end } : null, row.vol) : null;
     },
     [obPlan, sc, asOf, pendDate],
   );
@@ -1161,6 +1168,9 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
     dt(k === "s" ? r.start[b] : r.end[b]);
 
   const justDateRef = useRef<Map<string, string>>(new Map());
+  /* 2026-12-01 (C25): огнооны засварын дараах «сарын задаргаа таарахгүй» шалгалтын хүлээгдэж буй ажил (мөр:блок бүрд нэг) */
+  const offChkRef = useRef<Map<string, { months: ReadonlyMap<string, number>; sDay: string; eDay: string; moved: boolean; note: string; who: string }>>(new Map());
+  const offTimerRef = useRef(false);
   const commitDate = (r: SheetRow, b: number, k: "s" | "e", raw: string) => {
     const key = `${r.oid}:${b}:${k}`;
     setEdit(null);
@@ -1175,7 +1185,33 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
       if (sDay && eDay && eDay < sDay) notes.push(tr('«Дуусах» ({0}) нь «Эхлэх»-ээс ({1}) ӨМНӨ байна — төлөвлөгөөт хувь бодогдохгүй', eDay, sDay));
       const yr = Number(raw.slice(0, 4));
       if (Number.isFinite(yr) && Math.abs(yr - new Date().getFullYear()) > 5) notes.push(tr('он ({0}) өнөөдрөөс 5-аас их жилээр зөрж байна', String(yr)));
-      if (notes.length) warn(tr('{0} · {1}: {2}. Огноогоо шалгана уу.', sc?.bld[b] ?? "", fixCyr(r.work), notes.join('; ')));
+      /* 2026-12-01 (C25, хэрэглэгч: «шугаман дүрэм рүү шилжих»): шинэ огноогоор хадгалагдсан сарын задаргааны обьёмтой
+         сар ажлын хугацаанаас гадуур үлдвэл задаргаа үл тоогдоно — саад болохгүй, зөвхөн анхааруулна. */
+      const noteTxt = notes.length ? tr('{0} · {1}: {2}. Огноогоо шалгана уу.', sc?.bld[b] ?? "", fixCyr(r.work), notes.join('; ')) : '';
+      if (noteTxt) warn(noteTxt);
+      /* Огноо сонгогч «Эхлэх» · «Дуусах»-ыг дараалан нэг агшинд тавьдаг — завсрын (нэг тал нь хуучин) хослолоор
+         худал анхааруулахгүйн тулд шалгалтыг агшны төгсгөлд, СҮҮЛИЙН хослолоор нэг удаа хийнэ. */
+      const blok = sc?.bld[b];
+      const months = r.des != null && blok ? obPlan.get(r.des)?.get(blok) : undefined;
+      if (months) {
+        const moved = sDay !== origDay(r, b, "s") || eDay !== origDay(r, b, "e");
+        offChkRef.current.set(`${r.oid}:${b}`, { months, sDay, eDay, moved, note: noteTxt, who: `${blok ?? ""} · ${fixCyr(r.work)}` });
+        if (!offTimerRef.current) {
+          offTimerRef.current = true;
+          setTimeout(() => {
+            offTimerRef.current = false;
+            const jobs = [...offChkRef.current.values()];
+            offChkRef.current.clear();
+            for (const j of jobs) {
+              const sMs = j.sDay ? dayToMs(j.sDay) : null;
+              const eMs = j.eDay ? dayToMs(j.eDay) : null;
+              if (!j.moved || saneDate(sMs) == null || saneDate(eMs) == null || !monthsOutsideSpan(j.months, { start: sMs, end: eMs })) continue;
+              const offTxt = tr('Сарын задаргаа шинэ огноотой таарахгүй боллоо — «Хуваарь»-т задаргааг шинэчилнэ үү; тэр хүртэл төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно.');
+              warn(j.note ? `${j.note} ${offTxt}` : `${j.who}: ${offTxt}`);
+            }
+          }, 0);
+        }
+      }
     }
     // Анхны утгадаа буцсан бол «нийтлээгүй» тэмдэглэгээг арилгана.
     const sameDate = raw === origDay(r, b, k);
@@ -2389,7 +2425,7 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
             onMouseLeave={hideColHl}
             data-rep-total={vis.length}
           >
-            <SheetHead sc={sc} nBld={nBld} bands={bands} grip={grip} extra={extra} compact={compact} />
+            <SheetHead sc={sc} nBld={nBld} bands={bands} grip={grip} extra={extra} compact={compact} planFail={obPlanFail} onPlanRetry={retryObPlan} />
             <tbody ref={tbodyRef}>
               {vis.length === 0 && byPlan && (
                 <tr>

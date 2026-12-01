@@ -11,13 +11,14 @@ import { fixCyr } from '@/lib/format';
 import { spanDays, type PlanRow, type Span } from '@/lib/plan';
 import { effSpan } from '@/lib/deps';
 import { baselineDelays, criticalFloat, hasCriticalLinks, planIssues, sumResByMonth } from '@/lib/planAnalysis';
-import type { MonthRes } from '@/lib/huvaariObyem';
-import { buildXlsx, downloadXlsx, type XlsxCell } from '@/lib/xlsx';
+import { monthsOf, type MonthRes } from '@/lib/huvaariObyem';
+import { buildXlsx, downloadXlsx } from '@/lib/xlsx';
 import { fileDate } from '@/lib/csvFile';
 import type { Schema } from '@/modules/sheet/bagts.pkg';
 import { msToDay } from '@/modules/sheet/bagtsSheet';
 import type { AnaTab } from './AnalysisPanel';
 import type { PlanKind } from './types';
+import { obyemExportRows, type ExportItem } from './obyemExport';
 
 export function useAnalysis({
   ana, plan, base, blk, unbalRows, kind, refSpanOf, sc, obResOf, obOf, pkgKey, rowsAt, exportNote,
@@ -67,11 +68,16 @@ export function useAnalysis({
     }
     return sumResByMonth(parts);
   }, [ana, sc, plan, obResOf]);
-  /** EXCEL — ажил × блок бүрийн огноо · хоног · обьём · сарын обьём (ноорог орсон, одоогийн таб) */
+  /**
+   * EXCEL — ажил × блок бүрийн огноо · хоног · обьём · сарын обьём (ноорог орсон, одоогийн таб).
+   * 2026-12-01 (F20): төлөвлөгөөний хуваарьт сар бүрийн «Хүн хүч», «Машин механизм» багана нэмэгдэв; ажлын хугацааны
+   * БҮХ сар баганад гарна (бөглөөгүй сар ч).
+   */
   const exportPlan = useCallback(() => {
     if (!sc) return;
-    const items: { r: PlanRow; b: number; sp: Span; months: Map<string, number> }[] = [];
+    const items: ExportItem[] = [];
     const mset = new Set<string>();
+    const isPlan = kind === 'plan';
     /* PDF-тэй ижил: шүүлтэд таарсан мөр л (блок бүрээр), урвуу (дуусах < эхлэх) муж — хуваарьгүй гэж тооцно */
     const allow = rowsAt ? sc.bld.map((_, b) => new Set(rowsAt(b).map((x) => x.oid))) : null;
     for (const r of plan) {
@@ -80,25 +86,22 @@ export function useAnalysis({
         if (!sp || sp.end < sp.start) return;
         if (allow && !allow[b]?.has(r.oid)) return;
         const blok = sc.bld[b] ?? '';
-        const months = kind === 'plan' && r.des != null && blok ? obOf(r.des, blok) : new Map<string, number>();
+        const des = isPlan && blok ? r.des : null;
+        const months = des != null ? obOf(des, blok) : new Map<string, number>();
+        const res = des != null ? obResOf(des, blok) : new Map<string, MonthRes>();
         for (const k of months.keys()) mset.add(k);
-        items.push({ r, b, sp, months });
+        for (const k of res.keys()) mset.add(k);
+        if (des != null) for (const k of monthsOf(sp)) mset.add(k);
+        items.push({
+          no: r.no, des: r.des, work: fixCyr(r.work), blok, start: msToDay(sp.start), end: msToDay(sp.end), days: spanDays(sp),
+          vol: r.vol, months, res,
+        });
       });
     }
-    const mk = [...mset].sort();
-    const bold = { bold: true, fill: 'E8EEF7', border: true };
-    const head: XlsxCell[] = [tr('№'), tr('Код'), tr('Ажил'), tr('Блок'), tr('Эхлэх'), tr('Дуусах'), tr('Хоног'), tr('Обьём'), ...mk]
-      .map((v) => ({ v, s: bold }));
-    const rowsX: XlsxCell[][] = exportNote ? [[{ v: exportNote, s: { bold: true } }], head] : [head];
-    for (const it of items) {
-      rowsX.push([
-        it.r.no, it.r.des, fixCyr(it.r.work), sc.bld[it.b] ?? '', msToDay(it.sp.start), msToDay(it.sp.end), spanDays(it.sp),
-        it.r.vol, ...mk.map((k) => it.months.get(k) ?? null),
-      ]);
-    }
-    const bytes = buildXlsx([{ name: kind === 'plan' ? tr('Төлөвлөгөө') : tr('Гэрээ'), rows: rowsX, frozen: { rows: exportNote ? 2 : 1, cols: 3 }, cols: [6, 6, 48, 8, 11, 11, 7, 10] }]);
+    const { rows: rowsX, headRows } = obyemExportRows(items, [...mset].sort(), isPlan, exportNote);
+    const bytes = buildXlsx([{ name: isPlan ? tr('Төлөвлөгөө') : tr('Гэрээ'), rows: rowsX, frozen: { rows: headRows, cols: 3 }, cols: [6, 6, 48, 8, 11, 11, 7, 10] }]);
     downloadXlsx(`${tr('Хуваарь')}_${pkgKey}_${fileDate()}.xlsx`, bytes);
-  }, [sc, plan, kind, obOf, pkgKey, rowsAt, exportNote]);
+  }, [sc, plan, kind, obOf, obResOf, pkgKey, rowsAt, exportNote]);
 
   return { anaIssues, anaCrit, critOids, anaDelays, anaRes, exportPlan };
 }

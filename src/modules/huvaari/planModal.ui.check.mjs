@@ -238,6 +238,116 @@ console.log('✓ PlanModal: төлөвлөгдсөн бүлгийн хоосон
 }
 console.log('✓ LinkModal: дарагдах уялдаа ил, устгах товч');
 
+/* ── 2026-12-01: сарын обьёмын цонхны засварууд (U1–U7 · F17–F24 · C29) ── */
+{
+  const { stepSplits, pctVols, pasteNum, pasteCells } = await import('@/modules/huvaari/util');
+  const { balanced, sumMonths, monthsOf } = await import('@/lib/huvaariObyem');
+  const near = (a, b, eps = 0.011) => Math.abs(a - b) <= eps;
+
+  /* C29: алхмаар хуулахад сар БАЙРЛАЛААР биш ӨДРИЙН ХУВИАР — 01-16…02-15 (50/50), алхам 15 → 01-31…03-02 */
+  const from = span('2026-01-16', '2026-02-15');
+  let st = stepSplits(from, 15, 0, [0, 1, 2], M({ '2026-01': 50, '2026-02': 50 }), M({ '2026-01': { hun: 4, mashin: 1 }, '2026-02': { hun: 6, mashin: null } }));
+  assert.deepEqual([...st.byBlk.keys()], [1, 2], 'идэвхтэй блок өөрөө жагсаалтад орохгүй');
+  assert.deepEqual(st.spans.get(1), span('2026-01-31', '2026-03-02'), 'B2 муж 15 хоногоор шилжсэн, урт хэвээр');
+  const b1 = st.byBlk.get(1);
+  assert.deepEqual([...b1.keys()].sort(), ['2026-01', '2026-02', '2026-03'], `шинэ мужийн САР БҮР утгатай (хоосон сар алга): ${[...b1]}`);
+  assert.ok(near(sumMonths(b1), 100, 1e-9) && balanced(b1, 100), 'нийлбэр хадгалагдана');
+  assert.ok(b1.get('2026-01') < 10 && b1.get('2026-02') > 85 && b1.get('2026-03') > 0, `өдрийн хувиар (≈3.1 / 90.2 / 6.7): ${[...b1]}`);
+  for (const [b, sp] of st.spans) assert.deepEqual([...st.byBlk.get(b).keys()].sort(), monthsOf(sp), `блок ${b}: задаргаа өөрийн мужийн саруудтай таарна`);
+  /* F18: хүн хүч / машин механизм блок бүрд шилжиж хамт явна, нийлбэр хадгалагдана */
+  const r2 = st.resByBlk.get(2); // +30 хоног → 02-15…03-17
+  assert.ok(r2 && [...r2.values()].reduce((a, v) => a + (v.hun ?? 0), 0) === 10, `хүн хүчний нийлбэр 10 хэвээр: ${JSON.stringify([...(r2 ?? [])])}`);
+  assert.ok([...r2.keys()].every((k) => monthsOf(st.spans.get(2)).includes(k)), 'нөөц шинэ мужийн саруудад');
+  st = stepSplits(from, 15, 0, [1], M({ '2026-01': 50, '2026-02': 50 }), null);
+  assert.equal(st.resByBlk.size, 0, 'нөөц null → resByBlk хоосон (хөндөхгүй)');
+
+  /* F21: хувиас обьём — 1,234.56-г 20/30/30/15/5 → нийлбэр ЯГ тэнцэнэ */
+  let v = pctVols(1234.56, M({ a: 20, b: 30, c: 30, d: 15, e: 5 }), new Map());
+  assert.ok(balanced(v, 1234.56) && near(v.get('a'), 246.91) && near(v.get('e'), 61.73), `20/30/30/15/5: ${[...v]}`);
+  v = pctVols(900, M({ a: 20 }), new Map());
+  assert.equal(v.get('a'), 180, 'ганц хувь → нийтийн тэр хувь (бусад сар руу тараахгүй)');
+  assert.equal(v.size, 1, 'хувь бичээгүй сар хөндөгдөхгүй');
+  v = pctVols(900, M({ b: 33.33, c: 33.34 }), M({ a: 300 }));
+  assert.ok(near(v.get('b') + v.get('c'), 600, 1e-9), `шууд бичсэн 300 + хувьтай сарууд = 900: ${[...v]}`);
+  v = pctVols(1000, M({ a: 33.33, b: 33.33, c: 33.34 }), new Map());
+  assert.ok(near([...v.values()].reduce((x, y) => x + y, 0), 1000, 1e-9), '100% хүрэхэд нийлбэр яг нийт обьём');
+
+  /* U1: буулгах — мөр/таб, мянгатын таслал, мужаас илүү ба тоо биш утга */
+  assert.equal(pasteNum('1,234.56'), 1234.56);
+  assert.equal(pasteNum('1 234,5'), 1234.5);
+  assert.equal(pasteNum('12,345'), 12345, 'мянгатын таслал');
+  assert.equal(pasteNum(' '), undefined, 'хоосон нүд');
+  assert.equal(pasteNum('abc'), null);
+  assert.equal(pasteNum('-5'), null, 'сөрөг → буруу');
+  const keys = ['2026-10', '2026-11', '2026-12'];
+  let p = pasteCells('100\t5\t2\r\n200\t6\t\r\n300\r\n400\r\n', keys, 0, ['v', 'h', 'm']);
+  assert.deepEqual(p.set.filter((x) => x.col === 'v').map((x) => [x.k, x.v]), [['2026-10', 100], ['2026-11', 200], ['2026-12', 300]], 'обьёмын багана доош');
+  assert.deepEqual(p.set.filter((x) => x.col !== 'v').map((x) => [x.k, x.col, x.v]), [['2026-10', 'h', 5], ['2026-10', 'm', 2], ['2026-11', 'h', 6]], 'таб → хүн хүч → машин механизм');
+  assert.equal(p.dropped, 1, '4 дэх мөр мужид багтсангүй');
+  p = pasteCells('1\n2\nx', keys, 1, ['h', 'm']);
+  assert.deepEqual(p.set.map((x) => [x.k, x.col, x.v]), [['2026-11', 'h', 1], ['2026-12', 'h', 2]], 'фокустай сараас эхэлнэ');
+  assert.equal(p.dropped, 1, 'мужаас гарсан 3 дахь утга');
+  p = pasteCells('1\tz\t3', keys, 0, ['v', null, 'm']);
+  assert.deepEqual([p.set.length, p.dropped, p.bad], [2, 1, 0], 'түгжээтэй баганын утга хаягдана');
+  p = pasteCells('abc\n5', keys, 0, ['v']);
+  assert.deepEqual([p.set.length, p.bad], [1, 1], 'тоо биш утга алгасагдана');
+  console.log('✓ util: stepSplits (өдрийн хувиар + нөөц) · pctVols · pasteCells');
+
+  const sp = span('2026-10-01', '2026-12-31');
+  const ok3 = M({ '2026-10': 300, '2026-11': 300, '2026-12': 300 });
+  const two = (spans, vol = 900) => ({ ...row(spans, vol), act: [null, null], aStart: [null, null], aEnd: [null, null] });
+  /* F21 · U1 · U2: сар бүрд хувийн нүд; нүд бүр data-mc/data-mk-тэй (фокус шилжүүлэх, буулгах) */
+  let o2 = render(row([sp]), ok3);
+  assert.equal((o2.html.match(/data-mc="p"/g) ?? []).length, 3, 'сар бүрд хувийн нүд');
+  assert.equal((o2.html.match(/data-mc="v"/g) ?? []).length, 3, 'обьёмын нүд тэмдэглэгдсэн');
+  assert.ok(/data-mc="p" data-mk="2026-10"/.test(o2.html) && /value="33.33"/.test(o2.html), 'хувь обьёмоос бодогдож харагдана');
+  /* F19 · F22 · F24: проп өгөөгүй бол юу ч нэмэгдэхгүй */
+  assert.ok(!o2.html.includes('гүйцэтгэсэн') && !o2.html.includes('Мөнгөн дүн') && !o2.html.includes('Обьём ('), 'сонголтот проп-гүй → гүйцэтгэл/мөнгө/нэгж алга');
+  o2 = render(row([sp]), ok3, { negj: 'м³', unitCost: 1000, actPct: 0.25 });
+  assert.ok(o2.html.includes('Обьём (м³)') && / м³/.test(o2.html), 'F24: нэгж баганын нэр ба нийт дүнд');
+  assert.ok(o2.html.includes('Мөнгөн дүн') && o2.html.includes('900,000.00') && o2.html.includes('300,000.00'), `F22: сарын ба нийт мөнгөн дүн: ${/мөнгөн дүн[^<]*/.exec(o2.html)?.[0]}`);
+  assert.ok(o2.html.includes('гүйцэтгэсэн') && o2.html.includes('өнөөдрийг хүртэл төлөвлөсөн') && o2.html.replaceAll('<!-- -->', '').includes('(25.00%)') && o2.html.includes('225.00 м³'), `F19: гүйцэтгэсэн ба төлөвлөсөн: ${o2.html.slice(o2.html.indexOf('гүйцэтгэсэн'), o2.html.indexOf('гүйцэтгэсэн') + 300)}`);
+  o2 = render(row([sp]), ok3, { actPct: null });
+  assert.ok(o2.html.includes('гүйцэтгэсэн') && o2.html.replaceAll('<!-- -->', '').includes('(0.00%)'), 'F19: хэмжигдээгүй гүйцэтгэл = 0%');
+  /* U7: нийлбэр тэнцсэн + хоосон сар → «0 тавих» товч; тэнцээгүй үед алга */
+  o2 = render(row([span('2026-10-01', '2027-01-05')]), ok3);
+  assert.ok(o2.html.includes('Хоосон 1 сард 0 тавих'), 'U7: товч гарна');
+  o2 = render(row([sp]), M({ '2026-10': 300, '2026-11': 300 }));
+  assert.ok(!o2.html.includes('сард 0 тавих'), 'U7: нийлбэр тэнцээгүй үед товч алга');
+  /* U5: идэвхтэй блок солих тусдаа жагсаалт; «Цэвэрлэх» → «Зөвхөн идэвхтэй блок» */
+  o2 = render(two([sp, sp]), ok3, { blocks: ['B1', 'B2'], badBlks: new Set([1]) });
+  assert.ok(/<select[^>]*class="select mdBlkSel"/.test(o2.html) && o2.html.includes('⚠ B2</option>'), 'U5: «Идэвхтэй блок» жагсаалт, ⚠ тэмдэгтэй');
+  assert.ok(o2.html.includes('Зөвхөн идэвхтэй блок') && !o2.html.includes('>Цэвэрлэх<'), 'U5: товчны нэр');
+  assert.ok(o2.html.includes('Дарвал сонголтод нэмнэ (нээхгүй)'), 'U5: чипийн title даралтын үр дүнг хэлнэ');
+  /* U4: алхамтай үед «Тавих» юуг хэдэн блокт тавихыг яг хэлнэ */
+  o2 = render(two([sp, sp]), ok3, { blocks: ['B1', 'B2'], initSel: new Set([0, 1]), takt: 30 });
+  assert.ok(o2.html.includes('огноо, сарын обьём, хүн хүч, машин механизм 2 блокт алхмаар шилжиж тавигдана'), 'U4: алхамтай — бүгд шилжиж тавигдана');
+  o2 = render(two([sp, sp], null), new Map(), { blocks: ['B1', 'B2'], initSel: new Set([0, 1]), takt: 30 });
+  assert.ok(o2.html.includes('огноо 2 блокт алхмаар шилжиж тавигдана'), 'U4: обьёмгүй ажил — зөвхөн огноо');
+  o2 = render(two([sp, sp]), ok3, { blocks: ['B1', 'B2'], initSel: new Set([0, 1]), takt: 0 });
+  assert.ok(o2.html.includes('2 блокт тавина'), 'алхам 0 — урьдын бичвэр');
+  /* F17: эх муж одоогийн огнооноос өөр → товч гарна (автомат биш); ижил бол алга */
+  o2 = render(row([span('2026-11-01', '2027-01-31')]), M({ '2026-11': 300, '2026-12': 300 }), { shiftFrom: { span: sp, months: ok3 } });
+  assert.ok(o2.html.includes('Задаргааг огноотой хамт шилжүүлэх'), 'F17: товч гарна');
+  assert.equal(o2.disabled, true, 'F17: товч дараагүй бол задаргаа өөрөө шилжихгүй («Тавих» хаалттай хэвээр)');
+  o2 = render(row([sp]), ok3);
+  assert.ok(!o2.html.includes('Задаргааг огноотой хамт шилжүүлэх'), 'F17: огноо хөдлөөгүй бол товч алга');
+
+  const fs = await import('node:fs');
+  const PM = fs.readFileSync('src/modules/huvaari/PlanModal.tsx', 'utf8');
+  const ai = PM.indexOf('const apply = () => {');
+  const ap = PM.slice(ai, PM.indexOf('const copyTargets'));
+  assert.ok(/stepAll \? stepSplits\(/.test(ap) && /byBlk: st\.byBlk/.test(ap) && /resByBlk: st\.resByBlk/.test(ap), 'U4 · F18: «Тавих» алхамтай үед блок бүрийн шилжсэн задаргаа, нөөцийг нэг onApply-д явуулна');
+  const ci = PM.indexOf('const copyShifted');
+  const cp = PM.slice(ci, PM.indexOf('const gpSum'));
+  assert.ok(/stepSplits\(/.test(cp) && !/keys\[Math\.min\(i, keys\.length - 1\)\]/.test(PM), 'C29: байрлалаар хуулах код алга');
+  assert.ok(/onWheel: \(e: \{ currentTarget: HTMLInputElement \}\) => e\.currentTarget\.blur\(\)/.test(PM), 'U2: дугуй утгыг өөрчлөхгүй');
+  assert.ok(/e\.key === 'ArrowDown' \|\| e\.key === 'ArrowUp'\) \{ e\.preventDefault\(\); moveCell/.test(PM), 'U2: ↑/↓ фокус шилжүүлнэ');
+  assert.ok(!/num\(mFocus != null \? mvSum - /.test(PM) && !/\(mFocus == null \|\| mRest == null\) && \(/.test(PM), 'U3: нийлбэр ба төлөвийн мөр фокустай үед ч бүтэн');
+  assert.ok(/onPaste: onCellPaste\(col, k\)/.test(PM), 'U1: нүд бүр буулгалттай');
+}
+console.log('✓ PlanModal: буулгах · хувь · алхамтай «Тавих» · идэвхтэй блок · нэгж/мөнгө/гүйцэтгэл');
+
 /* 2026-11-09: «Бүлгийг шилжүүлэх» дараа модал хаагдахад (`undoDragOnClose`) чирэлт ба шилжүүлэлт буцаагдахгүй —
    хуулах, «Доторх ажилд тараах»-тай адил `forgetDrag()` дуудна */
 {

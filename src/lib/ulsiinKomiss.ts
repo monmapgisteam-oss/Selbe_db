@@ -140,9 +140,15 @@ async function ensureInner(pkgKey: string): Promise<EnsureResult> {
 
   await syncServerClock();
   const fillMs = fillMsFor(serverNow(), loaded.snapshot);
-  const [{ loadPkgPlan, planPctFromMonths }, { saneDate }] = await Promise.all([import('@/lib/huvaariObyem'), import('@/lib/projectPlan')]);
-  let obPlan: Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null = null;
-  try { obPlan = (await loadPkgPlan(pkg.key)).plan; } catch { obPlan = null; }
+  const [{ planPctFromMonths }, { saneDate }] = await Promise.all([import('@/lib/huvaariObyem'), import('@/lib/projectPlan')]);
+  /* 2026-12-01 (C27, хэрэглэгчийн шийдвэр): задаргаа уншигдаагүй бол чимээгүй шугаман дүрмээр жааз БИЧИХГҮЙ — нэг дахин
+     оролдоод зогсоно (`obPlanStrict.loadPlanStrict`). Энэ цэг хүртэл хуудсанд бичилт хийгдээгүй. */
+  let obPlan: import('@/lib/huvaariObyem').PkgPlan | null = null;
+  try {
+    obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
   const asOf = loaded.asOf;
   const frame = buildFrame(rows, sc, nBld, asOf, hasObyem, fillMs, {}, {}, (row, b) => {
     if (!obPlan || row.des == null || asOf == null) return null;
@@ -151,7 +157,8 @@ async function ensureInner(pkgKey: string): Promise<EnsureResult> {
     /* 2026-11-27 (аудит №21): 2000–2100-гийн гаднах огноо → бүтэн сараар (`hyanaltStore.archiveSubmission`-той нэг дүрэм) */
     const s = row.start[b] ?? null;
     const e = row.end[b] ?? null;
-    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null) : null;
+    /* 2026-12-01 (C26): 4-р аргумент = ажлын ОДООГИЙН обьём */
+    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol) : null;
   });
 
   /* Уралдаа — materializeAdds A.8/A.8а */

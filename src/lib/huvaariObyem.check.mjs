@@ -325,8 +325,38 @@ console.log('huvaariObyem.check: ok — сарын нөөц ✓');
   for (const at of ['2026-01-31', '2026-02-28', '2026-03-31']) {
     assert.equal(planPctFromMonths(m3, d(at), sp3), planPctFromMonths(m3, d(at)), `сарын эцэс ${at} зөрөв`);
   }
-  /* Мужтай огт давхцахгүй сар (хуучирсан задаргаа) — бүтэн сараар, унахгүй */
-  assert.equal(planPctFromMonths(new Map([['2026-05', 10]]), d('2026-05-16'), sp3), planPctFromMonths(new Map([['2026-05', 10]]), d('2026-05-16')));
+  /* Мужтай огт давхцахгүй сар (хуучирсан задаргаа) — хэрэглэгч 2026-12-01: шугаман дүрэм рүү шилжих. Задаргааг үл тооно
+     (null → дуудагч огнооны шугаман дүрмээр). Урьдын «бүтэн сараар» дүрмийг ОРЛОСОН: эхлээгүй ажил 100% гардаг байв. */
+  assert.equal(planPctFromMonths(new Map([['2026-05', 10]]), d('2026-05-16'), sp3), null, 'мужаас гадуур сар → null');
+  {
+    const H = await import('./huvaariObyem.ts');
+    /* Жишээ: 03: 400 / 04: 600, огноо 06-01..07-31 болж солигдсон — 05-31-нд 100% БИШ, null (шугаман дүрэм 0% өгнө) */
+    const old = new Map([['2026-03', 400], ['2026-04', 600]]);
+    const moved = span('2026-06-01', '2026-07-31');
+    assert.equal(H.monthsOutsideSpan(old, moved), true);
+    assert.equal(planPctFromMonths(old, d('2026-05-31'), moved), null, 'огноо шилжсэн ажил эхлэхийн өмнө 100% болохгүй');
+    assert.equal(H.monthsOutsideSpan(old, span('2026-03-10', '2026-04-20')), false, 'хоёр сар мужтай давхцана');
+    assert.equal(H.monthsOutsideSpan(old, span('2026-03-10', '2026-03-31')), true, '4-р сар мужаас гадуур');
+    assert.equal(H.monthsOutsideSpan(new Map([['2026-03', 400], ['2026-04', 0]]), span('2026-03-10', '2026-03-31')), false, 'обьёмгүй (0) сар тоогдохгүй');
+    assert.equal(H.monthsOutsideSpan(old, null), false, 'мужгүй → шалгах зүйлгүй');
+    assert.equal(H.monthsOutsideSpan(old, { start: null, end: d('2026-07-31') }), false, 'хагас муж → false');
+    assert.equal(H.monthsOutsideSpan(old, span('2026-07-31', '2026-06-01')), false, 'урвуу муж → false (planPctFromMonths өөрөө null өгнө)');
+    /* Обьёмгүй сар мужаас гадуур байсан ч задаргаа хэвээр хэрэглэгдэнэ */
+    assert.equal(planPctFromMonths(new Map([['2026-03', 100], ['2026-05', 0]]), d('2026-03-29'), sp), 1);
+  }
+  /* ── 2026-12-01 (хэрэглэгчийн шийдвэр): хуваагч = ажлын ОДООГИЙН обьём (4 дэх аргумент) ── */
+  {
+    const m2 = new Map([['2026-03', 400], ['2026-04', 600]]);
+    assert.equal(planPctFromMonths(m2, d('2026-03-31'), null, 1200), 400 / 1200, 'обьём 1,200 болсон → 3-р сарын эцэс 33.3%');
+    assert.equal(planPctFromMonths(m2, d('2026-04-30'), null, 1200), 1000 / 1200, 'төлөвлөгдөөгүй 200 үлдэнэ — 100% болохгүй');
+    assert.equal(planPctFromMonths(new Map([['2026-03', 80]]), d('2026-03-31'), null, 100), 0.8, 'нийлбэр 80, обьём 100 → дээд тал нь 80%');
+    assert.equal(planPctFromMonths(m2, d('2026-04-30'), null, 900), 1, 'нийлбэр обьёмоос их → 1-ээр хязгаарлана');
+    assert.equal(planPctFromMonths(m2, d('2026-03-31'), null, 900), 400 / 900);
+    for (const t of [null, undefined, 0, -5, NaN]) {
+      assert.equal(planPctFromMonths(m2, d('2026-03-31'), null, t), 0.4, `обьём мэдэгдэхгүй/0 (${t}) → сарын нийлбэрээр`);
+    }
+    assert.equal(planPctFromMonths(m2, d('2026-03-31'), null, 1000), planPctFromMonths(m2, d('2026-03-31')), 'нийлбэр = обьём бол өөрчлөлтгүй');
+  }
   /* Хагас span (null) → хуучин зам; 2026-10-08: УРВУУ span → null (хуваарьгүй, `planAt`-тай нэг) */
   assert.equal(planPctFromMonths(m, d('2026-03-10'), { start: null, end: d('2026-03-29') }), planPctFromMonths(m, d('2026-03-10')));
   assert.equal(planPctFromMonths(m, d('2026-03-10'), { start: d('2026-03-29'), end: d('2026-03-20') }), null, 'урвуу муж → null');
@@ -542,6 +572,77 @@ console.log('huvaariObyem.check: ok — scheduleByMoney · orderByDeps · remapM
   assert.equal((L.match(/const dups = dupsByPkg\.get\(pkg\) \?\? \[\];/g) ?? []).length, 2, 'patchPkgPct ба savePkgPct хоёулаа багцаар');
   assert.ok(!/const \{ pct, oids, dups \} = await loadPkgPct\(\)/.test(L), 'бүх багцын давхар жагсаалт ашиглагдахгүй');
   console.log('huvaariObyem.check: давхар мөр багцаар ✓');
+  /* 2026-12-01: нэг гэрээг хадгалахад ЗӨВХӨН тэр түлхүүрийн мөрийг уншина (бүх гэрээнийхийг биш) */
+  assert.equal((L.match(/await loadPkgPct\(pkg\);/g) ?? []).length, 2, 'patchPkgPct ба savePkgPct багцын шүүлттэй уншина');
+  assert.ok(L.includes("const only = pkg == null ? '' : ` AND bagts = '${pkg.replace(/'/g, \"''\")}'`;"), 'шүүлт: bagts = түлхүүр (хашилт давхарлана)');
+}
+
+/* ══════════════ 2026-12-01: бүх багцын төлөвлөгөө НЭГ уншилтаар (`loadAllPkgPlans` · `loadPkgPlanCached`) ══════════════ */
+{
+  const H = await import('./huvaariObyem.ts');
+  const bus = await import('./dataBus.ts');
+  const row = (oid, bagts, des, blok, sar, obyem, extra = {}) => ({ attributes: {
+    objectid: oid, dkey: H.dkeyOf(bagts, des, blok, sar), bagts, des_dugaar: des, blok, sar: `${sar}-01`, sar_txt: sar, obyem, ...extra } });
+  const feats = [
+    row(1, 'b1_9f', 7, '5/1', '2026-03', 400), row(2, 'b1_9f', 7, '5/1', '2026-04', 600, { hun_huch: 12 }),
+    row(3, 'b2_12f', 7, '6/1', '2026-03', 5), row(4, 'b2_12f', 7, '6/1', '2026-03', 9),   // давхар dkey
+    { attributes: { objectid: 5, bagts: '', des_dugaar: 1, blok: 'x', sar_txt: '2026-03', obyem: 1 } },   // багцгүй — алгасна
+  ];
+  /* Цэвэр бүлэглэлт — багц бүр `loadPkgPlan`-тай ижил хэлбэр */
+  const g = H.groupPkgPlans(feats);
+  assert.deepEqual([...g.keys()], ['b1_9f', 'b2_12f']);
+  assert.deepEqual([...g.get('b1_9f').plan.get(7).get('5/1')], [['2026-03', 400], ['2026-04', 600]]);
+  assert.equal(g.get('b1_9f').res.get(7).get('5/1').get('2026-04').hun, 12);
+  assert.equal(g.get('b1_9f').oids.get(H.dkeyOf('b1_9f', 7, '5/1', '2026-03')), 1);
+  assert.deepEqual(g.get('b2_12f').dups, [3], 'давхар мөр ТЭР багцдаа');
+  assert.equal(g.get('b2_12f').plan.get(7).get('6/1').get('2026-03'), 9, 'сүүлийн OID давамгайлна');
+
+  /* Сүлжээ: 3 багц асуухад хүснэгтийн мөр НЭГ л удаа татагдана; бичилтийн дохиогоор кэш унана; уналт кэшлэгдэхгүй */
+  const realFetch = globalThis.fetch;
+  let queries = 0;
+  let fail = false;
+  const wheres = [];
+  globalThis.fetch = async (u, init) => {
+    const url = String(u);
+    const body = `${url} ${init?.body == null ? '' : String(init.body)}`;
+    if (!/\/query/.test(url)) return new Response(JSON.stringify({ fields: [{ name: 'hun_huch' }, { name: 'mashin_mehanizm' }] }));
+    queries += 1;
+    wheres.push(decodeURIComponent(body.replace(/\+/g, ' ')));
+    if (fail) return new Response(JSON.stringify({ error: { code: 500, message: 'x' } }));
+    return new Response(JSON.stringify({ features: feats }));
+  };
+  try {
+    bus.invalidate('HUVAARI_OBYEM');
+    const [a, b, c] = await Promise.all([H.loadPkgPlanCached('b1_9f'), H.loadPkgPlanCached('b2_12f'), H.loadPkgPlanCached('b9_none')]);
+    assert.equal(queries, 1, `3 багц → 1 асуулга (${queries})`);
+    assert.ok(/turul = 'tolovlolt'/.test(wheres[0]) && !/bagts = /.test(wheres[0]), 'хүснэгтийг бүхэлд нь, багцын шүүлтгүй');
+    assert.equal(a.plan.get(7).get('5/1').get('2026-03'), 400);
+    assert.equal(b.plan.get(7).get('6/1').get('2026-03'), 9);
+    assert.equal(c.plan.size, 0, 'мөргүй багц → хоосон (унахгүй)');
+    assert.deepEqual([c.res.size, c.oids.size, c.dups.length], [0, 0, 0]);
+    await H.loadPkgPlanCached('b1_9f');
+    assert.equal(queries, 1, 'дахин асуухад кэшээс');
+    bus.invalidate('HUVAARI_OBYEM');
+    await H.loadPkgPlanCached('b1_9f');
+    assert.equal(queries, 2, 'HUVAARI_OBYEM бичилтийн дараа дахин татна');
+    /* Уналт: шидэгдэнэ (хоосон гэж худал хэлэхгүй), кэшлэгдэхгүй */
+    bus.invalidate('HUVAARI_OBYEM');
+    fail = true;
+    await assert.rejects(H.loadPkgPlanCached('b1_9f'));
+    fail = false;
+    const again = await H.loadPkgPlanCached('b1_9f');
+    assert.equal(again.plan.get(7).get('5/1').get('2026-04'), 600, 'уналтын дараа шинээр татна');
+    /* `loadPkgPlan` (хадгалах зам) кэшгүй, багцаар шүүж уншсаар */
+    const q0 = queries;
+    await H.loadPkgPlan('b1_9f');
+    await H.loadPkgPlan('b1_9f');
+    assert.equal(queries, q0 + 2, 'loadPkgPlan кэшлэгдэхгүй');
+    assert.ok(/bagts = 'b1_9f'/.test(wheres[wheres.length - 1]));
+  } finally {
+    globalThis.fetch = realFetch;
+    bus.invalidate('HUVAARI_OBYEM');
+  }
+  console.log('huvaariObyem.check: ok — бүх багцын төлөвлөгөө нэг уншилтаар (кэш · уналт · бичилтийн дохио) ✓');
 }
 
 /* ══════════════ 2026-11-24: долоо хоногийн обьём батлалтаар — хүлээгдэж буй нь хувьд нөлөөлөхгүй ══════════════ */

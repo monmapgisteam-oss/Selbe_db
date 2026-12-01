@@ -21,8 +21,9 @@ import { t as tr } from './i18nCore';
 import { pct } from './format';
 import { bagtsKey, blockKey, isConstructionNo } from './services';
 import { loadBlockWeights, uniqueBlockCounts, weightOf } from './blockProgress';
-import { countPlanRows, loadPkgPlan, planPctFromMonths } from './huvaariObyem';
+import { countPlanRows, loadPkgPlanCached, planPctFromMonths, type PkgPlan } from './huvaariObyem';
 import { register } from './dataBus';
+import { negjOf } from '@/modules/sheet/negj';
 
 /** Нэг сарын цэг */
 export type PlanPoint = {
@@ -32,9 +33,56 @@ export type PlanPoint = {
   pct: number;
   /**
    * ТУХАЙН САРД төлөвлөсөн обьём (хуваарийн сарын задаргаанаас).
+   * 2026-12-01: ЗӨВХӨН тэр сарын бүх ажил НЭГ хэмжих нэгжтэй үед (`monthVolOf`) — өөр нэгжүүд (м³ + т + ш) холилдсон
+   * сард `null` (нэмж болохгүй тоо харуулахгүй); багц/төслийн нийлбэрт давхардсан блок нэг л удаа.
    */
   vol: number | null;
 };
+
+/** Нэг ажил × блок × сарын төлөвлөсөн обьём, нэгжтэйгээ (`volCells`) */
+export type VolCell = { blok: string; sar: string; unit: string; v: number };
+
+/**
+ * ХУУДАСНЫ сарын обьёмын нүднүүд (цэвэр — тестлэгдэнэ, 2026-12-01). Хуудсанд ОДОО байгаа навч ажил (`des`) ба блок
+ * (`bld`)-ынх л — устсан ажил / блокийн үлдэгдэл мөр орохгүй. Нэгж: ажлын нэрнээс (`negjOf`); тодорхойгүй бол ажил
+ * бүр өөрийн нэгжтэй гэж үзнэ (`des:<код>`) — хоёр тодорхойгүй ажил «нэг нэгж» болж нийлэхгүй.
+ */
+export function volCells(
+  rows: readonly { des: number | null; work?: string | null; group?: boolean }[],
+  plan: PkgPlan,
+  bld: readonly string[],
+): VolCell[] {
+  const unitOf = new Map<number, string>();
+  for (const r of rows) if (!r.group && r.des != null) unitOf.set(r.des, negjOf(r.work) ?? `des:${r.des}`);
+  const has = new Set(bld);
+  const out: VolCell[] = [];
+  for (const [des, byBlok] of plan) {
+    const unit = unitOf.get(des);
+    if (unit == null) continue;
+    for (const [blok, m] of byBlok) {
+      if (!has.has(blok)) continue;
+      for (const [sar, v] of m) if (v != null && Number.isFinite(v)) out.push({ blok, sar, unit, v });
+    }
+  }
+  return out;
+}
+
+/**
+ * Сар → обьёмын нийлбэр; сард ХОЁР БА ТҮҮНЭЭС ДЭЭШ нэгж байвал `null` (цэвэр, 2026-12-01). `skipBlok` — аль хэдийн
+ * тоологдсон блок (багцын өмнөх хуудсанд байсан) — `monthlyMoney.loadSheetMoney`-тэй ижил дүрэм.
+ */
+export function monthVolOf(cells: readonly VolCell[], skipBlok: (blok: string) => boolean = () => false): Map<string, number | null> {
+  const acc = new Map<string, { s: number; units: Set<string> }>();
+  for (const c of cells) {
+    if (skipBlok(c.blok)) continue;
+    const a = acc.get(c.sar) ?? acc.set(c.sar, { s: 0, units: new Set() }).get(c.sar)!;
+    a.s += c.v;
+    a.units.add(c.unit);
+  }
+  const out = new Map<string, number | null>();
+  for (const [sar, a] of acc) out.set(sar, a.units.size > 1 ? null : a.s);
+  return out;
+}
 
 export type PlanCurve = {
   months: PlanPoint[];
@@ -97,9 +145,11 @@ type Sheet = {
   /** «Б. БАРИЛГА УГСРАЛТЫН АЖИЛ» мөрийн индекс; олдоогүй бол `-1` */
   bi: number;
   /** Сарын задаргааны хувь бодогч (задаргаагүй бол `undefined`) */
-  planPct?: (row: { des: number | null; start: (number | null)[]; end: (number | null)[] }, b: number, asOf: number) => number | null;
-  /** Сар → тухайн сард төлөвлөсөн обьёмын нийлбэр */
-  volByMonth: Map<string, number>;
+  planPct?: (row: { des: number | null; vol?: number | null; start: (number | null)[]; end: (number | null)[] }, b: number, asOf: number) => number | null;
+  /** Сар → тухайн сард төлөвлөсөн обьёмын нийлбэр (нэгж холилдсон сар `null` — `monthVolOf`) */
+  volByMonth: Map<string, number | null>;
+  /** Сарын обьёмын нүднүүд — багц/төслийн нийлбэрт (давхардсан блокийг алгасаж, нэгжийг шалгаж) */
+  cells: VolCell[];
   from: number;
   to: number;
 };
@@ -151,7 +201,7 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
     let sc: Awaited<ReturnType<typeof loadSchema>>;
     let r: Awaited<ReturnType<typeof loadRows>>;
     /** Сарын обьёмын задаргаа — мөрийн уншилттай ЗЭРЭГ (доорх 2026-10-04) */
-    let obP: Promise<Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null> = Promise.resolve(null);
+    let obP: Promise<PkgPlan | null> = Promise.resolve(null);
     let obFailed = false;
     try {
       /* 2026-11-20 (аудит): блокгүй багц (суурийн холболт, зам сүвлэх, Багц-11 …) — СИНТЕТИК нэг блокоор (`projectPlanInputs`-тэй
@@ -161,8 +211,10 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
       const s = sc;
       /* 2026-11-30 (аудит): сарын задаргаа уншигдаагүй бол урьд нь ЧИМЭЭГҮЙ огнооны шугаман муруй руу унаж, тэр нь эцсийн
          утга мэт 5 минут кэшлэгддэг байв — нэг дахин оролдоод, болохгүй бол хуудас уншигдаагүйтэй адил `failed`
-         (`projectPlanInputs`-тэй ижил дүрэм). */
-      obP = emptyP.then((empty) => (empty ? null : retry(() => loadPkgPlan(pkg.key)).then((x) => x.plan))).catch((e: unknown) => {
+         (`projectPlanInputs`-тэй ижил дүрэм).
+         2026-12-01: `loadPkgPlanCached` — хүснэгтийн НЭГ уншилтыг бүх хуудас хуваалцана (урьд нь хуудас бүрд 1 хүсэлт);
+         уналт кэшлэгдэхгүй тул дахин оролдлого шинээр татна. */
+      obP = emptyP.then((empty) => (empty ? null : retry(() => loadPkgPlanCached(pkg.key)).then((x) => x.plan))).catch((e: unknown) => {
         obFailed = true;
         console.warn(`[selbe] төлөвлөгөөт муруй: ${pkg.key} сарын задаргаа уншигдсангүй — багц/төслийн муруй гаргахгүй`, e);
         return null;
@@ -200,29 +252,24 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
       return;
     }
     const planPct = obPlan && obPlan.size
-      ? (row: { des: number | null; start: (number | null)[]; end: (number | null)[] }, b: number, asOf: number): number | null => {
+      ? (row: { des: number | null; vol?: number | null; start: (number | null)[]; end: (number | null)[] }, b: number, asOf: number): number | null => {
         if (row.des == null) return null;
         const blok = sc.bld[b];
         const m = blok ? obPlan.get(row.des)?.get(blok) : undefined;
         const s = row.start[b];
         const e = row.end[b];
-        return m ? planPctFromMonths(m, asOf, sane(s) && sane(e) ? { start: s, end: e } : null) : null;
+        /* 2026-12-01: 4 дэх аргумент — ажлын ОДООГИЙН обьём (хуваагч) */
+        return m ? planPctFromMonths(m, asOf, sane(s) && sane(e) ? { start: s, end: e } : null, row.vol) : null;
       }
       : undefined;
 
     /*
      * САРЫН ОБЬЁМЫН НИЙЛБЭР — зөвхөн ХАРУУЛАХ зорилгоор.
+     * 2026-12-01: нэгж бүрээр (`volCells` → `monthVolOf`) — урьд нь м³ + т + ш-ийг нэг тоо болгон нэмж, хуудсанд байхгүй
+     * болсон ажлын мөрийг ч оруулдаг байв.
      */
-    const volByMonth = new Map<string, number>();
-    if (obPlan) {
-      for (const byBlok of obPlan.values()) {
-        for (const m of byBlok.values()) {
-          for (const [sar, v] of m) {
-            if (v != null && Number.isFinite(v)) volByMonth.set(sar, (volByMonth.get(sar) ?? 0) + v);
-          }
-        }
-      }
-    }
+    const cells = obPlan ? volCells(rows, obPlan, sc.bld) : [];
+    const volByMonth = monthVolOf(cells);
 
     const bi = rows.findIndex((x) => isConstructionNo(x.no));
     if (bi < 0) {
@@ -234,6 +281,7 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
     sheets.push({
       key: pkg.key,
       volByMonth,
+      cells,
       group: bagtsKey(pkg.group),
       rows,
       nBld: sc.bld.length,
@@ -298,6 +346,37 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
     }
   }
 
+  /*
+   * ЯГ ӨДРИЙН төлөвлөгөөт хувь (2026-12-01) — `planPctAt` сарын эцсийн хоёр цэгийн хооронд календарийн өдрөөр шугаман
+   * таамагладаг байсан нь «ажлын жинхэнэ өдрүүдээр» дүрэмтэй (`planPctFromMonths` · `spanFrac`) зөрдөг байв: сарын 20-нд
+   * эхлэх ганц ажилтай блок 14-нд 50% гэж гарна (зөв нь 0%). Одоо муруйн цэгүүдтэй ИЖИЛ томъёогоор (`planCurve` + ижил
+   * жин) хүссэн өдрөөр нь бодож, цуваа бүрд хавсаргана (`setExactDay`); өдөр бүр нэг л удаа бодогдоно.
+   */
+  const dayMemo = new Map<string, Map<number, number | null>>();
+  const sheetAt = (sh: Sheet, asOf: number): number | null => {
+    const memo = dayMemo.get(sh.key) ?? dayMemo.set(sh.key, new Map()).get(sh.key)!;
+    const d = Math.floor(asOf / 86_400_000);
+    if (!memo.has(d)) {
+      const v = planCurve(sh.rows, sh.nBld, [asOf], sh.planPct)[0]?.[sh.bi];
+      memo.set(d, v == null || !Number.isFinite(v) ? null : v);
+    }
+    return memo.get(d) ?? null;
+  };
+  /** Хуудсуудын жигнэсэн дундаж (0–100) — доорх тэнхлэгийн давталттай ижил жин, ижил `nUniq` шүүлт */
+  const aggAt = (list: readonly Sheet[], w: ReadonlyMap<string, number>, asOf: number): number | null => {
+    let s = 0;
+    let n = 0;
+    for (const sh of list) {
+      if (!sh.nUniq) continue;
+      const p = sheetAt(sh, asOf);
+      if (p == null) continue;
+      const x = w.get(sh.key) ?? sh.nBld;
+      s += p * x;
+      n += x;
+    }
+    return n > 0 ? (s / n) * 100 : null;
+  };
+
   for (const sh of sheets) {
     const wg = gW.get(sh.key) ?? sh.nBld;
     const wt = tW.get(sh.key) ?? sh.nBld;
@@ -325,26 +404,35 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
       gArr[i].n += wg;
       if (!sh.synthetic) { tAcc[i].s += plan * wt; tAcc[i].n += wt; }
     });
-    if (pts.length) bySheet.set(sh.key, pts);
+    if (pts.length) {
+      bySheet.set(sh.key, pts);
+      setExactDay(pts, (t) => { const p = sheetAt(sh, t); return p == null ? null : p * 100; });
+    }
     gAcc.set(sh.group, gArr);
   }
 
   /**
    * Багц бүрийн ХУВААРИЙН МУЖ — доторх хуудсуудынхаа нэгдэл.
    */
-  /** багц → сар → обьёмын нийлбэр */
-  const gVol = new Map<string, Map<string, number>>();
-  /** төсөл → сар → обьёмын нийлбэр */
-  const tVol = new Map<string, number>();
-  for (const sh of sheets) {
-    if (!sh.nUniq) continue;
-    const g = gVol.get(sh.group) ?? new Map<string, number>();
-    for (const [sar, v] of sh.volByMonth) {
-      g.set(sar, (g.get(sar) ?? 0) + v);
-      if (!sh.synthetic) tVol.set(sar, (tVol.get(sar) ?? 0) + v);
+  /** багц → сар → обьёмын нийлбэр (нэгж холилдсон сар `null`) */
+  const gVol = new Map<string, Map<string, number | null>>();
+  /* 2026-12-01: блокоор — багцын өмнөх хуудсанд аль хэдийн тоологдсон блокийг АЛГАСНА (`monthlyMoney.loadSheetMoney`-тэй
+     ижил). Урьд нь блокуудынхаа ЗАРИМЫГ л хуваалцсан хуудас бүтнээрээ дахин нэмэгддэг байв. */
+  const tCells: VolCell[] = [];
+  for (const [g, list] of byGroup) {
+    const seen = new Set<string>();
+    const gCells: VolCell[] = [];
+    for (const sh of list) {
+      const before = new Set(seen);
+      const fresh = sh.cells.filter((c) => { const k = blockKey(c.blok); return !k || !before.has(k); });
+      for (const b of sh.bld) { const k = blockKey(b); if (k) seen.add(k); }
+      gCells.push(...fresh);
+      if (!sh.synthetic) tCells.push(...fresh);
     }
-    gVol.set(sh.group, g);
+    gVol.set(g, monthVolOf(gCells));
   }
+  /** төсөл → сар → обьёмын нийлбэр */
+  const tVol = monthVolOf(tCells);
 
   const gRange = new Map<string, { a: string; z: string }>();
   for (const sh of sheets) {
@@ -372,7 +460,11 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
         });
       }
     });
-    if (pts.length) byBagts.set(g, pts);
+    if (pts.length) {
+      byBagts.set(g, pts);
+      const list = byGroup.get(g) ?? [];
+      setExactDay(pts, (t) => aggAt(list, gW, t));
+    }
   }
 
   const months: PlanPoint[] = [];
@@ -386,12 +478,29 @@ export async function loadPlanCurve(): Promise<PlanCurve> {
       });
     }
   });
+  if (months.length) {
+    const real = sheets.filter((sh) => !sh.synthetic);
+    setExactDay(months, (t) => aggAt(real, tW, t));
+  }
 
   return { months, bySheet, byBagts, from, to, failed: failedKeys };
 }
 
 /**
+ * ЦУВААНЫ ЯГ ӨДРИЙН бодогч (2026-12-01) — `loadPlanCurve` цуваа (массив) бүрдээ хавсаргана; `planPctAt` тэр массивыг
+ * шууд авбал сар доторх өдрийг таамаглахын оронд үүгээр бодно. Хуулсан / шүүсэн массивт бодогч байхгүй — урьдын
+ * шугаман таамаглал хэвээр. `asOf` — UTC шөнө дунд (мс); буцаах нь 0–100 эсвэл `null` (бодох боломжгүй → таамаглал).
+ */
+const exactDay = new WeakMap<object, (asOf: number) => number | null>();
+export function setExactDay<T extends ReadonlyArray<{ label: string; pct: number }>>(series: T, at: (asOf: number) => number | null): T {
+  exactDay.set(series, at);
+  return series;
+}
+
+/**
  * ТӨЛӨВЛӨГӨӨТ ХУВЬ — ТОДОРХОЙ ӨДРИЙН байдлаар (цэвэр функц).
+ * Сарын эцэс = тэр сарын цэг. Сар дотор: цуваанд яг өдрийн бодогч (`setExactDay`) байвал түүгээр, эс бөгөөс өмнөх сарын
+ * эцэс → энэ сарын эцэс шугаман (урьдын зан төлөв).
  */
 export function planPctAt(
   series: ReadonlyArray<{ label: string; pct: number }>,
@@ -413,7 +522,14 @@ export function planPctAt(
     else if (pt.label === prev) p0 = pt.pct;
     if (pt.label < cur && (!past || pt.label > past.label)) past = pt;
   }
-  if (p1 != null) return (p0 ?? 0) + (p1 - (p0 ?? 0)) * frac;
+  if (p1 != null) {
+    const exact = exactDay.get(series);
+    if (exact && Number.isFinite(day) && day >= 1 && day < days) {
+      const v = exact(Date.UTC(y, mo - 1, day));
+      if (v != null && Number.isFinite(v)) return v;
+    }
+    return (p0 ?? 0) + (p1 - (p0 ?? 0)) * frac;
+  }
   return past ? past.pct : null;
 }
 

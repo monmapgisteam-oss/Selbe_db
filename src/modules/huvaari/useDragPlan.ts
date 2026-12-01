@@ -90,6 +90,11 @@ export function useDragPlan({
   const dragTouched = useRef(new Set<number>());
   const [dragOpen, setDragOpen] = useState<number | null>(null);
   /**
+   * ЧИРЭХИЙН ӨМНӨХ муж · сарын задаргаа · сарын нөөц (2026-12-01, F17) — чирээд нээсэн цонхны «Задаргааг огноотой хамт
+   * шилжүүлэх» товчны эх. `dragOpen`-той хамт л хүчинтэй (дуудагч `dragOpen === oid`-г шалгана).
+   */
+  const [dragFrom, setDragFrom] = useState<{ oid: number; blk: number; span: Span; months: Map<string, number>; res: Map<string, MonthRes> | null } | null>(null);
+  /**
    * БҮЛГИЙГ ЧИРЭХ (2026-10-29, хэрэглэгч: «бүлгийг чирж төлөвлөж болохгүй байна»; голоос — бүгдийг зөөнө, ирмэгээс — доторх
    * ажлууд пропорционалиар сунана/агшина). Чирэлт эхлэх агшны бүлгийн муж (`g`), идэвхтэй блок дахь мужтай навч ажлууд
    * (`kids` — муж · сарын задаргаа), сүүлийн тавьсан муж (`last`). Сарын обьём тавихад нэг удаа `remapMonths`-оор.
@@ -376,6 +381,9 @@ export function useDragPlan({
           snapAll: snapAll.current,
         };
         setDragOpen(r.oid);
+        const sp0 = ownOf(drag);
+        setDragFrom(sp0 && drag.origMonths?.size
+          ? { oid: r.oid, blk, span: sp0, months: drag.origMonths, res: drag.origRes ?? null } : null);
       }
     }
     setDrag(null);
@@ -518,5 +526,5 @@ export function useDragPlan({
     }
   }
 
-  return { undoRef, onDown, onMove, onUp, onCancel, undoDragOnClose, dragOpen, keepDrag, forgetDrag };
+  return { undoRef, onDown, onMove, onUp, onCancel, undoDragOnClose, dragOpen, dragFrom, keepDrag, forgetDrag };
 }

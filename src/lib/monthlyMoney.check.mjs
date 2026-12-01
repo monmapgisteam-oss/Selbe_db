@@ -52,6 +52,53 @@ assert.deepEqual([...pm.byMonth], [['2026-10', 15000], ['2026-11', 500]]);
 assert.deepEqual(pm.sheets, ['b1_9f', 'b1_12f']);
 console.log('✅ хуудасны сарын мөнгө (обьём × нэгж өртөг, null ≠ 0)');
 
+/* ── 2а. 2026-12-01: нэгж өртөггүй ч «мөнгөн дүн» + обьёмтой ажил — мөнгөн дүн ÷ обьём (төлөвлөгөөт муруйн жинтэй нэг дүрэм) ── */
+{
+  const p = new Map([
+    [1, new Map([['5/1', new Map([['2026-03', 40], ['2026-04', 60]])]])],   // обьём 100, нэгж өртөггүй, мөнгөн дүн 50 сая
+    [2, new Map([['5/1', new Map([['2026-03', 5]])]])],                      // нэгж өртөг ч, мөнгө ч алга
+    [3, new Map([['5/1', new Map([['2026-03', 5]])]])],                      // мөнгөтэй ч обьём 0
+    [4, new Map([['5/1', new Map([['2026-03', 2]])]])],                      // нэгж өртөг байвал ТҮҮГЭЭР (мөнгөн дүнгээр биш)
+  ]);
+  const r = [
+    { des: 1, unit: null, money: 50_000_000, vol: 100 },
+    { des: 2, unit: null, money: null, vol: 10 },
+    { des: 3, unit: null, money: 9_000, vol: 0 },
+    { des: 4, unit: 10, money: 999_999, vol: 4 },
+  ];
+  const m = MM.sheetMonthMoney(r, p);
+  assert.deepEqual([...m.byMonth].sort(), [['2026-03', 20_000_020], ['2026-04', 30_000_000]], '40 / 60 → 20 сая / 30 сая (0 ₮ биш)');
+  assert.equal(m.noUnit, 2, 'нэгж өртөг ч, мөнгөн дүн ÷ обьём ч алга үед л noUnit');
+}
+/* ── 2б. 2026-12-01 (хэрэглэгч: шугаман дүрэм рүү шилжих): задаргаа нь огнооноос гадуур ажил — мөнгө огноогоор шугаман ── */
+{
+  const D = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  const p = new Map([
+    [1, new Map([['5/1', new Map([['2026-03', 400], ['2026-04', 600]])], ['5/2', new Map([['2026-06', 400], ['2026-07', 600]])]])],
+  ]);
+  /* 5/1: огноо 06-01..07-31 болж солигдсон (задаргаа 3–4-р сард үлдсэн); 5/2: задаргаа огноотойгоо таарна */
+  const r = [{ des: 1, unit: 2, vol: 1000, start: [D('2026-06-01'), D('2026-06-01')], end: [D('2026-07-31'), D('2026-07-31')] }];
+  const m = MM.sheetMonthMoney(r, p, () => false, ['5/1', '5/2']);
+  assert.equal(m.byMonth.get('2026-03'), undefined, 'хуучин сард мөнгө үлдэхгүй');
+  assert.equal(m.byMonth.get('2026-04'), undefined);
+  const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} ≠ ${b}`);
+  near(m.byMonth.get('2026-06'), 2000 * 30 / 61 + 800, '6-р сар: 5/1 шугаман (30/61) + 5/2 задаргаагаар');
+  near(m.byMonth.get('2026-07'), 2000 * 31 / 61 + 1200, '7-р сар');
+  near([...m.byMonth.values()].reduce((a, b) => a + b, 0), 4000, 'нийт мөнгө хадгалагдана');
+  assert.equal(m.outSpan, 1, 'үл тоогдсон задаргаа тоологдоно');
+  /* `bld` өгөөгүй (хуучин дуудлага) — урьдын зан */
+  const old = MM.sheetMonthMoney(r, p);
+  assert.deepEqual([...old.byMonth].sort(), [['2026-03', 800], ['2026-04', 1200], ['2026-06', 800], ['2026-07', 1200]]);
+  assert.equal(old.outSpan, 0);
+  assert.deepEqual([...MM.linearMoney(61, D('2026-06-01'), D('2026-07-31'))], [['2026-06', 30], ['2026-07', 31]]);
+  assert.equal(MM.linearMoney(5, D('2026-07-31'), D('2026-06-01')).size, 0, 'урвуу муж → хоосон');
+  const pk = MM.mergeSheetMoney('БАГЦ1', [{ sheet: 'a', money: m }]);
+  assert.equal(pk.outSpan, 1);
+  const bm = MM.buildMonthlyMoney([{ id: 2, pkg: 'БАГЦ1', cost: 4000, source: 'huvaari' }], [], new Map([['БАГЦ1', pk]]), new Set(['БАГЦ1']));
+  assert.ok(bm.issues.some((s) => /огнооноос гадуур/.test(s)), 'анхааруулгад нэрлэгдэнэ');
+}
+console.log('✅ 2026-12-01 — мөнгөн дүн ÷ обьём · огнооноос гадуур задаргаа шугаман');
+
 /* ── 3. нэгдсэн цуваа ── */
 const keys = new Set(['БАГЦ1', 'БАГЦ2', 'БАГЦ71']);
 const mk = (id, pkg, cost, source) => ({ id, pkg, cost, source });

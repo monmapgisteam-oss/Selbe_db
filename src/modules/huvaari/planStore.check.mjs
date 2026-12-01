@@ -284,4 +284,45 @@ function listed(a) { return new Set(String(a[COL.empty] ?? '').split(',').filter
   console.log('✅ 7. oid дахин ашиглагдсан жааз — хоосон/устгалын мөр өөр ажлыг зөөхгүй');
 }
 
+/* ══════════ 8. `verAt` — дөнгөж уншсан хувилбарыг дахин асуухгүй, зөрчлийн шалгалт ХЭВЭЭР (2026-12-01) ══════════ */
+{
+  const f = fresh();
+  const key = hdKey('plan', 'b71');
+  const fr = ctxOf([[100, 5], [101, 6]]);
+  ok((await rowStore.read(key, { full: true, ctx: fr })).ok, 'уншина');
+  ok((await rowStore.save(key, hd([[kS(100, 0), e(sp(1, 2), NOW + 1)]]), { expectAt: null, ctx: fr })).ok, 'анхны бичилт');
+  const d2 = (v, t) => hd([[kS(100, 0), e(sp(1, v), t)]]);
+  /* (а) verAt-гүй — хуучин зан: бичихийн өмнө хувилбарыг асууна */
+  let at = await rowStore.readAt(key);
+  let q0 = f.queries.length;
+  ok((await rowStore.save(key, d2(3, NOW + 2), { expectAt: at, ctx: fr })).ok, 'verAt-гүй бичилт');
+  const plain = f.queries.length - q0;
+  /* (б) шинэхэн verAt — ижил бичилт ЯГ нэг асуулгаар цөөн */
+  at = await rowStore.readAt(key);
+  q0 = f.queries.length;
+  ok((await rowStore.save(key, d2(4, NOW + 3), { expectAt: at, ctx: fr, verAt: { at, ms: Date.now() } })).ok, 'шинэхэн verAt-тай бичилт');
+  eq(f.queries.length - q0, plain - 1, 'шинэхэн verAt — хувилбарын асуулга давтагдахгүй (1-ээр цөөн)');
+  ok(f.all().find((a) => a.mur_key === 'w:d5:0')?.[COL.pe] === 4 * D, 'бичилт очсон');
+  /* (в) шинэхэн verAt ч гэсэн `expectAt`-аас ӨӨР бол зөрчил — юу ч бичихгүй */
+  at = await rowStore.readAt(key);
+  const e0 = f.edits.length;
+  const c1 = await rowStore.save(key, d2(5, NOW + 4), { expectAt: at - 1, ctx: fr, verAt: { at, ms: Date.now() } });
+  ok(!c1.ok && c1.conflict && f.edits.length === e0, 'verAt ≠ expectAt → зөрчил, бичилтгүй');
+  /* (г) ХУУЧИРСАН verAt (1 с-ээс өмнө) — өөр клиент хооронд нь бичсэн: дахин уншиж зөрчлийг барина */
+  at = await rowStore.readAt(key);
+  const mine = new Map();
+  asClient(new Map(), 'other');
+  const ro = await rowStore.read(key, { full: true, ctx: fr });
+  ok((await rowStore.save(key, { ...ro.draft, entries: new Map([...ro.draft.entries, [kS(101, 0), e(sp(7, 8), NOW + 5, 'other')]]), t: NOW + 5 },
+    { expectAt: ro.at, ctx: fr })).ok, 'хамтрагч бичнэ');
+  asClient(mine, 'bat');
+  const e1 = f.edits.length;
+  const c2 = await rowStore.save(key, d2(6, NOW + 6), { expectAt: at, ctx: fr, verAt: { at, ms: Date.now() - 1500 } });
+  ok(!c2.ok && c2.conflict && f.edits.length === e1, 'хуучирсан verAt → дахин уншина → хамтрагчийн бичилт зөрчил болно');
+  /* (д) ирээдүйн цагтай verAt (цаг ухарсан) — итгэхгүй, дахин уншина */
+  const c3 = await rowStore.save(key, d2(6, NOW + 6), { expectAt: at, ctx: fr, verAt: { at, ms: Date.now() + 60_000 } });
+  ok(!c3.ok && c3.conflict && f.edits.length === e1, 'ирээдүйн цагтай verAt → дахин уншина');
+  console.log('✅ 8. verAt — давхар асуулгагүй, зөрчлийн шалгалт хэвээр');
+}
+
 console.log(`planStore.check.mjs — БҮГД ТЭНЦЛЭЭ (${checks} шалгалт)`);

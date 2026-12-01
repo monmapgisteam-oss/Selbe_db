@@ -113,9 +113,18 @@ console.log('✅ hyanaltDetail · useFlow — батлалттай ижил with
     assert.ok(!G.includes('data.asOfChanged &&'), 'Guitsetgel: огнооны анхааруулга хасагдсан');
     /* 2026-11-27 (аудит №6): сарын задаргааны хувь — 2000–2100-гийн гаднах огноо → бүтэн сараар (planProgress/monthlyOf-тэй нэг) */
     const fillNew = readFileSync(new URL('../modules/sheet/FillNew.tsx', import.meta.url), 'utf8');
-    assert.ok(det.includes('planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null)'), 'hyanaltDetail: saneDate');
-    assert.ok(store.includes('planPctFromMonths(m, frameAsOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null)'), 'hyanaltStore: saneDate');
-    assert.ok(fillNew.includes('planPctFromMonths(m, asOf, saneDate(start) != null && saneDate(end) != null ? { start, end } : null)'), 'FillNew: saneDate');
+    /* 2026-12-01 (C26): дуудлага 4-р аргументтай (ажлын одоогийн обьём) болсон тул хаалтын хаалтгүйгээр тулгана */
+    assert.ok(det.includes('planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol)'), 'hyanaltDetail: saneDate + обьём');
+    assert.ok(store.includes('planPctFromMonths(m, frameAsOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol)'), 'hyanaltStore: saneDate + обьём');
+    assert.ok(fillNew.includes('planPctFromMonths(m, asOf, saneDate(start) != null && saneDate(end) != null ? { start, end } : null'), 'FillNew: saneDate');
+    /* 2026-12-01 (C27): задаргаа уншигдаагүй бол бичигч зам зогсоно, харах зам ил анхааруулна — чимээгүй `catch { obPlan = null }` үлдээгүй */
+    for (const [name, src] of [['hyanaltDetail', det], ['hyanaltStore', store]]) {
+      assert.ok(!/catch\s*\{\s*obPlan = null;?\s*\}/.test(src), `${name}: задаргааны алдааг чимээгүй залгисан хэвээр`);
+      assert.ok(!src.includes('loadPkgPlan(pkg.key)'), `${name}: шууд loadPkgPlan — obPlanStrict-ээр дамжина`);
+    }
+    assert.ok(store.includes("obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);"), 'hyanaltStore: loadPlanStrict');
+    assert.ok(det.includes('const { plan: obPlan, failed: planFail } = await loadPlanSoft(pkg.key);') && det.includes('planFail: true as const'), 'hyanaltDetail: planFail');
+    assert.ok(G.includes('data.planFail &&'), 'Guitsetgel: задаргаа уншигдаагүйн анхааруулга');
     console.log('✅ аудит 2026-10-22 — дахин илгээх шалгалттай · ЯГ бичих утга · огноо ухрахгүй (эх код)');
   }
 }

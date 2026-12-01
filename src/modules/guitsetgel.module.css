@@ -918,3 +918,5 @@
 .waitTable th, .waitTable td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .waitTable th { color: var(--ink-3); font-weight: 600; }
 .waitLate td { color: var(--bad-ink); }
+.histTitle { margin: 22px 0 8px; font-size: 13px; font-weight: 600; }
+.waitTable th.waitNum, .waitTable td.waitNum { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

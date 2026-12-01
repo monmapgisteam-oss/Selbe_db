@@ -124,7 +124,8 @@ const row = (bagts, block, date, pct, no = TASK_SHEET.constructionNo) => ({
     sh(row('Багц 4-2', '6/1', '2026-10-01', null), 'b42_12f'),  /* шинэ огноо — цэг болохгүй */
   ];
   const h = history(rows, today);
-  assert.deepEqual(h.get(k), [{ date: '2026-09-01', pct: 40 }], '12F-ийн хоосон нүд 9F-ийн 40%-ийг дарахгүй');
+  /* 2026-12-01: цэг ялагч нүдний хуудсыг (`sheet`) дагуулна — `histGain` */
+  assert.deepEqual(h.get(k), [{ date: '2026-09-01', pct: 40, sheet: 'b42_9f' }], '12F-ийн хоосон нүд 9F-ийн 40%-ийг дарахгүй');
   assert.equal(compute(rows, today).get(k)?.overall, 40, 'зурагтай (compute) нэг тоо');
 
   /* 12F УТГАТАЙ болбол хоёулаа цэг; 9F-ийн дараагийн null (өөр хуудас утгатай) мөн хаягдана */
@@ -193,7 +194,7 @@ const row = (bagts, block, date, pct, no = TASK_SHEET.constructionNo) => ({
     sh(row('Багц 4-2', '6/1', '2026-09-01', 0.50), 'b42_12f'),
   ];
   assert.equal(compute(same, today).get(k)?.overall, 50);
-  assert.deepEqual(history(same, today).get(k), [{ date: '2026-09-01', pct: 50 }]);
+  assert.deepEqual(history(same, today).get(k), [{ date: '2026-09-01', pct: 50, sheet: 'b42_12f' }]);
 }
 
 /* ── 3. CEO картын кэшийн `keep` — эх унасан картыг кэшлэхгүй ── */

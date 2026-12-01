@@ -254,7 +254,7 @@ export function computePrep(rows: Record<string, unknown>[], today: string = pro
 /* ─────────────────────── Цаг хугацааны цуваа ─────────────────────── */
 
 /** Нэг блокийн «Б.» мөрийн бүртгэл — огноо ӨСӨХ дарааллаар */
-export type HistoryPoint = { date: string; pct: number | null };
+export type HistoryPoint = { date: string; pct: number | null; /** Ялагч нүдний хуудас (`Pkg.key`; `''` = мэдэгдэхгүй) — `histGain` */ sheet?: string };
 /** `${БАГЦ}|блок` → бүртгэлийн түүх */
 export type BlockHistory = Map<string, HistoryPoint[]>;
 
@@ -286,7 +286,7 @@ export function history(rows: Record<string, unknown>[], today: string = progres
       const w = winnerOf(st);
       if (!w || w === prev) return;
       prev = w;
-      pts.push({ date: c.date, pct: w.pct });
+      pts.push({ date: c.date, pct: w.pct, sheet: w.sheet });
     });
     out.set(k, pts);
   }

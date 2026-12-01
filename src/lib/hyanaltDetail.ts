@@ -159,6 +159,8 @@ export type Submission = {
   goneBlock?: number;
   /** Хаагдсан блокийн алгасах нүд (`Overlay.skippedHidden`) — батлахад саадгүй, анхааруулга л */
   skippedHidden?: number;
+  /** 2026-12-01 (C27): сарын задаргаа уншигдаагүй — `plan` (төлөвлөгөөт хувь) зөвхөн огноогоор бодогдсон; дэлгэц анхааруулна */
+  planFail?: true;
   negative?: number;
   negCells?: string[];
 };
@@ -198,6 +200,46 @@ export async function loadSubmission(bagts: string, sheetOid: number): Promise<S
 }
 
 /**
+ * ИЛГЭЭЛТИЙН ӨСӨЛТИЙН ОРОЛТ — ХӨНГӨН зам (2026-12-01, хэрэглэгч: «хувь бодолт маш удаан» → «хөнгөн тооцоо, бүгд зэрэг»).
+ * «Хяналтын хугацаа»-ны хүснэгтэд зөвхөн «Б.» · «А.» мөрийн өсөлт хэрэгтэй тул хянагчийн дэлгэцийн бүтэн угсралтыг
+ * (`loadStaged`: сарын задаргаа, мөр бүрийн өөрчлөлт, огнооны засвар) алгасна. Тооцоо нь `loadStaged`-ийн өсөлттэй ЯГ НЭГ:
+ * ижил хуудас · ижил overlay · ижил `computeAll` (төлөвлөгөөт хувийн дуудлага гүйцэтгэлийн хувьд нөлөөгүй).
+ * Батлагдсан/архивлагдсан илгээлтэд бүтэн зам (`loadSubmission`).
+ */
+export async function loadSubmissionGain(bagts: string, sheetOid: number): Promise<FillGainIn | null> {
+  const read = await readSubmissionByOid(sheetOid);
+  if (!read.ok) throw new Error(read.error);
+  const staged = read.sub;
+  if (!staged || staged.done || staged.payload.archiveOid != null) return (await loadSubmission(bagts, sheetOid))?.gain ?? null;
+  let pl = staged.payload;
+  const pkg = PKGS.find((p) => p.key === pl.pkgKey);
+  if (!pkg) throw new Error(tr('Илгээлтийн багц олдсонгүй: {0}', pl.pkgKey));
+  if (bagtsKey(pkg.group) !== bagtsKey(bagts))
+    throw new Error(tr('Илгээлт «{0}» багцынх — хяналтын бүртгэл «{1}»', pkg.group, bagts));
+  const sc = await fillSchema(pkg);
+  const nBld = sc.bld.length;
+  const hasObyem = sc.obyem.map((f) => !!f);
+  const loaded = await loadRows(pkg, sc);
+  if (pl.base != null && needsFrameOcc(pl, loaded.rows)) {
+    try { pl = withFrameOcc(pl, (await loadRows(pkg, sc, msToDay(pl.base))).rows); } catch { /* хэвээр — `loadStaged`-тай ижил */ }
+  }
+  const ov = overlaySubmission(loaded.rows, pl, sc, nBld);
+  const asOf = laterAsOf(ov.asOf, loaded.asOf);
+  const c1 = computeAll(ov.rows, nBld, asOf, {}, {}, hasObyem, undefined, "abs", sc.synthetic);
+  const c0 = computeAll(loaded.rows, nBld, loaded.asOf ?? asOf, {}, {}, hasObyem, undefined, "abs", sc.synthetic);
+  const at = (rows: { no: string }[], pred: (no: string) => boolean) => rows.findIndex((r) => pred(r.no));
+  const dOf = (pred: (no: string) => boolean) => {
+    const i1 = at(ov.rows, pred), i0 = at(loaded.rows, pred);
+    return sc.bld.map((_, b) => {
+      const a1 = i1 >= 0 ? c1[i1].act[b] : null;
+      const a0 = i0 >= 0 ? c0[i0].act[b] : null;
+      return a1 == null && a0 == null ? null : (a1 ?? 0) - (a0 ?? 0);
+    });
+  };
+  return { group: pkg.group, labels: sc.bld, dB: dOf(isConstructionNo), dA: dOf(isPrepNo), synthetic: sc.synthetic };
+}
+
+/**
  * ХАРААХАН АРХИВЛАГДААГҮЙ ИЛГЭЭЛТИЙГ хянагчид харуулна.
  *
  * Архивын СҮҮЛИЙН жааз дээр илгээлтийн diff-ийг давхарлаж (`overlaySubmission`),
@@ -228,13 +270,10 @@ async function loadStaged(
   const sids = rowSids(ov.rows);
   /* ── САРЫН ЗАДАРГАА — бөглөх/архивлахтай ИЖИЛ томъёо ────────────────
    */
-  const [{ loadPkgPlan, planPctFromMonths }, { saneDate }] = await Promise.all([import('@/lib/huvaariObyem'), import('@/lib/projectPlan')]);
-  let obPlan: Awaited<ReturnType<typeof loadPkgPlan>>['plan'] | null = null;
-  try {
-    obPlan = (await loadPkgPlan(pkg.key)).plan;
-  } catch {
-    obPlan = null;
-  }
+  const [{ planPctFromMonths }, { saneDate }, { loadPlanSoft }] = await Promise.all([import('@/lib/huvaariObyem'), import('@/lib/projectPlan'), import('@/lib/obPlanStrict')]);
+  /* 2026-12-01 (C27): ХАРАХ зам — уншигдаагүй бол хянах ажлыг зогсоохгүй (шидэхгүй), харин `planFail`-аар ИЛ хэлнэ:
+     доорх төлөвлөгөөт хувь зөвхөн огноогоор бодогдсон. Батлах (бичих) зам өөрөө дахин уншиж, уншигдахгүй бол зогсоно. */
+  const { plan: obPlan, failed: planFail } = await loadPlanSoft(pkg.key);
   const c = computeAll(ov.rows, nBld, asOf, {}, {}, hasObyem, (row, b) => {
     if (!obPlan || row.des == null || asOf == null) return null;
     const blok = sc.bld[b];
@@ -242,7 +281,8 @@ async function loadStaged(
     /* 2026-11-27 (аудит №6): 2000–2100-гийн гаднах огноо → бүтэн сараар (`planProgress`/`projectPlanInputs.monthlyOf`-тэй нэг дүрэм) */
     const s = row.start[b] ?? null;
     const e = row.end[b] ?? null;
-    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null) : null;
+    /* 2026-12-01 (C26): 4-р аргумент = ажлын ОДООГИЙН обьём */
+    return m ? planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol) : null;
   }, "abs", sc.synthetic);
   /* ── ӨСӨЛТ (2026-11-11): илгээлтээс ӨМНӨХ хуудсыг ижил томьёогоор бодож «Б.» · «А.» мөрийн хувийг жишнэ ── */
   let gain: FillGainIn | null = null;
@@ -419,6 +459,7 @@ async function loadStaged(
     unmoved: ov.unmoved,
     goneBlock: ov.goneBlock,
     skippedHidden: ov.skippedHidden,
+    ...(planFail ? { planFail: true as const } : {}),
     negative: ov.negative,
     negCells: ov.negative > 0 ? describeNegCells(ov.negKeys, ov.rows, sc.bld, ov.negInc) : [],
   };

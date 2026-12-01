@@ -123,8 +123,12 @@ console.log('✅ эцэггүй нэмэлт мөр таньна (missingParents
 {
   const { readFileSync } = await import('node:fs');
   const L = readFileSync(new URL('./ajilApply.ts', import.meta.url), 'utf8');
-  const want = 'planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null)';
+  /* 2026-12-01 (C26): 4-р аргумент = ажлын одоогийн обьём */
+  const want = 'planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol)';
   assert.ok(L.includes(want), 'ajilApply: saneDate шүүлт алга');
+  /* 2026-12-01 (C27): задаргаа уншигдаагүй бол чимээгүй шугаман дүрмээр бичихгүй */
+  assert.ok(!/catch\s*\{\s*obPlan = null;?\s*\}/.test(L) && !L.includes('loadPkgPlan(pkg.key)'), 'ajilApply: задаргааны алдааг залгисан хэвээр');
+  assert.ok(L.includes("obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);"), 'ajilApply: loadPlanStrict');
   assert.ok(!L.includes('planPctFromMonths(m, asOf, { start: row.start[b] ?? null, end: row.end[b] ?? null })'), 'ajilApply: шүүлтгүй дуудлага үлдсэн');
   const { planPctFromMonths } = await import('./huvaariObyem.ts');
   const { saneDate } = await import('./projectPlan.ts');

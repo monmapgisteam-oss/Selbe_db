@@ -38,7 +38,7 @@ import {
   type Dep,
 } from '@/lib/deps';
 import {
-  loadPkgPlan, applyPlanEdits, keepMonths, keepRes, monthsOf, shiftMonths, shiftRes, shiftAnchored,
+  loadPkgPlan, applyPlanEdits, monthsOutsideSpan, keepMonths, keepRes, monthsOf, shiftMonths, shiftRes, shiftAnchored,
   obyemResFields, loadPkgWeek, saveWeek, approveWeek, clearWeekPend, weekPendSplit, TURUL_WEEK_PEND, nextWeekStart, weekStart,
   type MonthRes, type PkgPlan, type PkgRes, type PkgWeek, type ShiftAnchor,
 } from '@/lib/huvaariObyem';
@@ -58,7 +58,7 @@ import { askConfirm } from '@/lib/confirm';
 import { hdKey, kA, kH, kM, kN, kR, kS, parseKey } from '@/lib/huvaariDraft';
 import h from './huvaari.module.css';
 import {
-  MAX_DAYS, PL_ROW, type ADraft, type Draft, type Drag, type HuvaariReview, type PlanKind, type ResDraft, type Zoom,
+  BAR_LAB_IN, BAR_MIN, MAX_DAYS, PL_ROW, type ADraft, type Draft, type Drag, type HuvaariReview, type PlanKind, type ResDraft, type Zoom,
 } from './huvaari/types';
 import { directWorks, hasSubGroup, isPlanUnit, planLocks, unitWorks, PLAN_DEPTH,
   aggExtra, dayToMs, groupSplits, hasDatedLeaf, inScope, obKey, obyemOutsideSpan, remapOids, rowSpan, sameMonths, sameRes, sameSpan, short, stText, toPlanRows,
@@ -92,7 +92,7 @@ import { useAnalysis } from './huvaari/useAnalysis';
 import { useGroupPlan } from './huvaari/useGroupPlan';
 import { sameShapeGroups } from '@/lib/planAnalysis';
 import { LinkModal, linksReplaced } from './huvaari/LinkModal';
-import { CopyFromPkg } from './huvaari/CopyFromPkg';
+import { CopyFromPkg, type CopyPreview } from './huvaari/CopyFromPkg';
 import { copyUnitItems } from './huvaari/copyPkg';
 import { Segmented } from '@/components/Switch';
 
@@ -205,7 +205,7 @@ function undoStkReduce(s: UndoStk, a: null | ((s: UndoStk) => UndoStk)): UndoStk
   return a(s);
 }
 /** Шүүлтийн чип (2026-10-08) — `dirtyOids` · уялдааны зөрчил · хоцорсон; байгаа шүүлттэй БА-аар хослоно */
-type Chip = 'dirty' | 'viol' | 'late' | 'unbal';
+type Chip = 'dirty' | 'viol' | 'late' | 'unbal' | 'outspan';
 /** Өөрчлөлтийн жагсаалтын мөр (2026-10-08) — хяналтын самбар · илгээхийн өмнөх хураангуй · «хадгалаагүй N» */
 type Chg = {
   oid: number; no: string; work: string; group: boolean;
@@ -497,10 +497,13 @@ export function Huvaari({
   });
   /** Зүүн хүснэгтийн өргөн — харагдаж буй баганын нийлбэр (нуусан багана зай эзлэхгүй) */
   const sideBasis = (() => {
-    const w: string[] = ['320px', 'var(--side-extra, 0px)'];
+    /* 2026-12-01 (V9): «Ажил» баганын суурь өргөн тогтмол 320px байсныг өргөн дэлгэцэд 420px хүртэл тэлдэг болгов —
+       урт нэртэй ажлууд хоёр мөрөндөө илүү тэмдэгт багтааж хоорондоо ялгарна. Нарийн дэлгэцэд (≤1454px) хэвээр 320px. */
+    const w: string[] = ['clamp(320px, 22vw, 420px)', 'var(--side-extra, 0px)'];
     if (!hideCols.has('des')) w.push('var(--des-w, 60px)');
-    if (!hideCols.has('g')) w.push('var(--w-gs, 80px)', 'var(--w-ge, 80px)', 'var(--w-gd, 40px)');
-    if (!hideCols.has('p')) w.push('var(--w-ps, 80px)', 'var(--w-pe, 80px)', 'var(--w-pd, 40px)');
+    /* 2026-12-01 (V11): хоногийн хоёр баганын анхдагч өргөн гарчигтаа таарч өргөссөн (62 · 80px) — CSS · `useColWidths`-тэй ИЖИЛ */
+    if (!hideCols.has('g')) w.push('var(--w-gs, 80px)', 'var(--w-ge, 80px)', 'var(--w-gd, 62px)');
+    if (!hideCols.has('p')) w.push('var(--w-ps, 80px)', 'var(--w-pe, 80px)', 'var(--w-pd, 80px)');
     if (colAct && !hideCols.has('a')) w.push('var(--w-as, 72px)', 'var(--w-ae, 72px)');
     if (colRes && !hideCols.has('r')) w.push('var(--w-rh, 44px)', 'var(--w-rm, 44px)');
     if (!hideCols.has('h')) w.push('var(--ham-w, 100px)');
@@ -807,7 +810,7 @@ export function Huvaari({
     /* 2026-11-20 (аудит): багц солиход жилийн шүүлт, хөлдөөсөн мөр (ObjectID багц хооронд давхцдаг), «тэнцээгүй» чип тэглэнэ —
        урьд нь шинэ багцад жил байхгүй бол шүүлт ажилласаар «Жил: бүгд» гэж харагддаг, өөр багцын мөр хөлдөж харагддаг байв */
     setFYear('all');
-    setChips((s) => (s.has('unbal') ? new Set([...s].filter((c) => c !== 'unbal')) : s));
+    setChips((s) => (s.has('unbal') || s.has('outspan') ? new Set([...s].filter((c) => c !== 'unbal' && c !== 'outspan')) : s));
     setADraft(new Map()); setResDraft(new Map());
     setLvl(0);
     setObPlan(new Map()); setObOids(new Map()); setObDraft(new Map()); setObDups([]);
@@ -878,7 +881,7 @@ export function Huvaari({
     setOkRows(new Set()); setBackMarks(null);
     setViewSavedAt(null);
     setErrList([]); setUndoSnap(null); setChgOpen(false); setChainN(0);
-    setChips((s) => (s.has('unbal') ? new Set([...s].filter((c) => c !== 'unbal')) : s));
+    setChips((s) => (s.has('unbal') || s.has('outspan') ? new Set([...s].filter((c) => c !== 'unbal' && c !== 'outspan')) : s));
     /* Таб солиход жилийн шүүлт тэглэнэ — нөгөө табд тэр жил байхгүй бол хоосон ч «Жил: бүгд» харагддаг байв (2026-11-20) */
     setFYear('all');
     const pr = pendRef.current;
@@ -946,7 +949,9 @@ export function Huvaari({
   /** Ажлын код → мөрийн индекс — уялдааны бодолт, сум, зөрчилд нэг эх сурвалж */
   const byCode = useMemo(() => codeIndex(plan), [plan]);
   /** Гараар төлөвлөгдөхгүй мөр → шалтгаан (зөвхөн 3-р давхрын бүлгээр төлөвлөнө, 2026-11-13) */
-  const locks = useMemo(() => planLocks(plan), [plan]);
+  /* 2026-12-01 (S13): `base`-ээс — түгжээ зөвхөн бүтцээс (гүн · бүлэг · № · нэр) хамаарна, `plan` нь `base`-ийн ижил
+     дараалалтай хуулбар (огноо / уялдаа л өөр). Урьд нь чирэлтийн өдөр бүрд бүх мөрөөр дахин бодогддог байв. */
+  const locks = useMemo(() => planLocks(base), [base]);
 
   /**
    * Нийт ноорог — огноо · уялдаа · сарын обьёмын аль нэгийг нь хөндсөн.
@@ -1042,6 +1047,39 @@ export function Huvaari({
   }, [kind, sc, obDraft, obPlan, byCode, plan, savedView]);
   /** `applyChanges`-ийн гинжийн тэмдэглэлд (deps-гүй уншина) */
   const unbalRef = useLatest(unbalRows);
+  /**
+   * ХАДГАЛАГДСАН ЗАДАРГААНЫ ТЭМДЭГ (2026-12-01, хэрэглэгчийн шийдвэр) — БҮХ мөрөөр (зөвхөн ноорогтой мөр биш), мөр → блокууд:
+   *   · `out` — обьёмтой сар ажлын одоогийн эхлэх–дуусах мужтай давхцахгүй (`monthsOutsideSpan`; огноо «Гүйцэтгэл бөглөх»-д
+   *     солигдсон ч сарууд хуучин сардаа үлдсэн). Тэр ажлын төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно.
+   *   · `sum` — хадгалагдсан саруудын нийлбэр ажлын одоогийн обьёмтой тэнцэхгүй (батлагдсаны дараа обьём өөрчлөгдсөн).
+   * ЗӨВХӨН ТЭМДЭГ ба шүүлтийн тоо: илгээх / батлах хаалтад (`unbalRows`, `obOut`) ОРОХГҮЙ — батлагч өөрчлөгдөөгүй мөрийн
+   * хуучин өгөгдлөөр гацахгүй (`obyemGate.check.mjs`). Ноорогтой (ажил · блок)-ийг алгасна — түүнийг ноорогийн шалгалт хариуцна.
+   */
+  const savedBad = useMemo(() => {
+    const out = new Map<number, number[]>();
+    const sum = new Map<number, number[]>();
+    if (kind !== 'plan' || !sc || !obPlan.size) return { out, sum };
+    const none = new Map<string, Map<string, number>>();
+    for (const r of base) {
+      if (r.group || r.des == null) continue;
+      const by = obPlan.get(r.des);
+      if (!by) continue;
+      const des = r.des;
+      const drafted = (b: number) => !savedView && obDraft.has(obKey(des, sc.bld[b] ?? ''));
+      const o: number[] = [];
+      for (let b = 0; b < sc.bld.length; b += 1) {
+        const m = by.get(sc.bld[b] ?? '');
+        if (!m || !m.size || drafted(b)) continue;
+        if (monthsOutsideSpan(m, r.spans[b])) o.push(b);
+      }
+      if (o.length) out.set(r.oid, o);
+      const s = unbalancedBlocks(r, sc.bld, none, obPlan).filter((b) => !drafted(b));
+      if (s.length) sum.set(r.oid, s);
+    }
+    return { out, sum };
+  }, [kind, sc, obPlan, obDraft, base, savedView]);
+  /** «Тэнцээгүй» шүүлтийн тоо — ноорогийн тэнцээгүй + хадгалагдсан нийлбэр ≠ обьём (давхардалгүй) */
+  const unbalAllN = useMemo(() => new Set([...unbalRows.keys(), ...savedBad.sum.keys()]).size, [unbalRows, savedBad]);
 
   const cov = useMemo(() => {
     let tasks = 0, planned = 0, reversed = 0, partial = 0;
@@ -1124,7 +1162,8 @@ export function Huvaari({
     if (savedView && r.oid < 0) return false;
     if (!chips.size || r.group) return true;
     if (chips.has('dirty') && (savedView || !dirtyOids.has(r.oid))) return false;
-    if (chips.has('unbal') && !unbalRows.has(r.oid)) return false;
+    if (chips.has('unbal') && !unbalRows.has(r.oid) && !savedBad.sum.has(r.oid)) return false;
+    if (chips.has('outspan') && !savedBad.out.has(r.oid)) return false;
     if (chips.has('late')) {
       const sp = r.spans[b] ?? null;
       if (!sp || statusOf(sp, r.act?.[b], today) !== 'late') return false;
@@ -1135,7 +1174,7 @@ export function Huvaari({
       if (!(sp && need != null && sp.start < need)) return false;
     }
     return true;
-  }, [chips, dirtyOids, unbalRows, today, kind, plan, byCode, savedView]);
+  }, [chips, dirtyOids, unbalRows, savedBad, today, kind, plan, byCode, savedView]);
   /** Шүүлт (таб · жил · чип) — чипүүд блок `b`-ээр (`chipOkAt`) */
   const matchAt = useCallback((r: PlanRow, b: number) => {
     if (r.group) return true;
@@ -1734,7 +1773,12 @@ export function Huvaari({
     spans: (Span | null)[] | null,
     deps: Dep[] | null,
     /** Сарын обьём + нөөц (2026-09-24) — `null` = хөндөхгүй; дотоод `null` = тэр хэсгийг хөндөхгүй */
-    ob: { months: Map<string, number> | null; res: Map<string, MonthRes> | null; byBlk?: Map<number, Map<string, number>> } | null,
+    ob: {
+      months: Map<string, number> | null; res: Map<string, MonthRes> | null;
+      byBlk?: Map<number, Map<string, number>>;
+      /** 2026-12-01 (F18 · U4): блок тус бүрийн сарын хүн хүч / машин механизм — алхмаар шилжсэн блокууд */
+      resByBlk?: Map<number, Map<string, MonthRes>>;
+    } | null,
     blks: number[] = [blk],
   ) => {
     if (busy || locked) return;
@@ -1793,11 +1837,12 @@ export function Huvaari({
     if (undoKeys?.length) snapUndo({ ob: undoKeys });
     applyChanges(kind === 'plan' ? propagate(rows2, n, overrides, deps2 ? [at] : []) : overrides, oid, undoKeys);
     if (ob && des != null && kind === 'plan') {
-      const { res } = ob;
       for (const bAt of blks) {
         const blok = sc?.bld[bAt];
         if (!blok) continue;
         const months = ob.byBlk?.get(bAt) ?? ob.months;
+        /* 2026-12-01 (F18): блок бүр ӨӨРИЙН шилжсэн нөөцөөр — урьд нь идэвхтэй блокийнх бүгдэд ижил тавигддаг байв */
+        const res = ob.resByBlk?.get(bAt) ?? ob.res;
         const key = obKey(des, blok);
         const bsp = (spans ?? plan[at].spans)[bAt] ?? null;
         const inSpan = bsp ? new Set(monthsOf(bsp)) : null;
@@ -2176,7 +2221,7 @@ export function Huvaari({
 
   /* ── Чирэлтийн хөдөлгүүр (`useDragPlan`) ── */
   const {
-    undoRef, onDown, onMove, onUp, onCancel: onCancel0, undoDragOnClose: undoDragOnClose0, dragOpen, keepDrag, forgetDrag,
+    undoRef, onDown, onMove, onUp, onCancel: onCancel0, undoDragOnClose: undoDragOnClose0, dragOpen, dragFrom, keepDrag, forgetDrag,
   } = useDragPlan({
     plan, blk, n, applyChanges, canEdit, locked, busy, sc, obOf, obResOf, obDraft, obResDraft,
     setObDraft, setObResDraft, obPlan, obRes, drag, setDrag, setSel, setModal, dayAt, msAt, hdMeta, meRef,
@@ -2193,24 +2238,52 @@ export function Huvaari({
    * бүлгүүдэд `shiftDays` хоногоор шилжүүлж тавина (нэг алхам, нэг Ctrl+Z). Алдаа бол мессеж, амжилттай бол `null`.
    */
   const [copyOpen, setCopyOpen] = useState(false);
-  const copyFromPkg = useCallback(async (srcKey: string, shiftDays: number, allBlocks: boolean): Promise<string | null> => {
+  /** Эх багцын уншсан хуудас (2026-12-01, U8) — цонх нээлттэй үед хоног бичих бүрд дахин уншихгүй; цонх хаагдахад хаягдана */
+  const copySrcRef = useRef<{ key: string; sc2: Schema; r2: SheetRow[]; p2: PlanRow[] } | null>(null);
+  /**
+   * Хуулах зүйлсийн ТООЦОО (2026-12-01, U8) — урьдчилсан тоолол (`copyCheck`) ба жинхэнэ хуулалт (`copyFromPkg`) НЭГ эх:
+   * юу ч бичихгүй. Багц олдохгүй / эрхгүй бол мессеж (string).
+   */
+  const copyPlanOf = useCallback(async (srcKey: string, shiftDays: number, allBlocks: boolean) => {
     const src = PKGS.find((p) => p.key === srcKey);
     /* 2026-11-27: зөвхөн хэрэглэгчийн харах эрхтэй багцаас (`groupOpts` — цэсний хүрээ) */
     if (!src || !sc || !groupOpts.includes(src.group)) return tr('Багц олдсонгүй.');
-    try {
+    let c = copySrcRef.current?.key === srcKey ? copySrcRef.current : null;
+    if (!c) {
       const sc2 = await loadSchema(src, { synthetic: true });
       const { rows: r2 } = await loadRows(src, sc2);
-      const p2 = toPlanRows(r2, sc2.bld.length, 'plan');
-      const money2 = (k: number): number | null => {
-        const r = r2[p2[k]?.i ?? -1];
-        /* 2026-11-30 (аудит): муруйн жинтэй ижил дараалал — обьём × нэгж үнэ, эс бөгөөс `мөнгөн_дүн` (`useGroupPlan.moneyOf`) */
-        const m = r?.vol != null && r?.unit != null ? r.vol * r.unit : (r?.money ?? null);
-        return m != null && Number.isFinite(m) ? m : null;
-      };
-      /* 2026-11-27: ижил нэртэй блок бүрд эх блокийн төлөвлөлтийг тусад нь (`copyUnitItems`) — урьд нь бүх блокийн мужийг
-         нэгтгэж блок бүрд ижил тавьдаг байв */
-      const bs = allBlocks ? sc.bld.map((_, b) => b) : [blk];
-      const { items, miss } = copyUnitItems(plan, sc.bld, bs, p2, sc2.bld, money2, shiftDays);
+      c = { key: srcKey, sc2, r2, p2: toPlanRows(r2, sc2.bld.length, 'plan') };
+      copySrcRef.current = c;
+    }
+    const { sc2, r2, p2 } = c;
+    const money2 = (k: number): number | null => {
+      const r = r2[p2[k]?.i ?? -1];
+      /* 2026-11-30 (аудит): муруйн жинтэй ижил дараалал — обьём × нэгж үнэ, эс бөгөөс `мөнгөн_дүн` (`useGroupPlan.moneyOf`) */
+      const m = r?.vol != null && r?.unit != null ? r.vol * r.unit : (r?.money ?? null);
+      return m != null && Number.isFinite(m) ? m : null;
+    };
+    /* 2026-11-27: ижил нэртэй блок бүрд эх блокийн төлөвлөлтийг тусад нь (`copyUnitItems`) — урьд нь бүх блокийн мужийг
+       нэгтгэж блок бүрд ижил тавьдаг байв */
+    const bs = allBlocks ? sc.bld.map((_, b) => b) : [blk];
+    return { src, bs, cp: copyUnitItems(plan, sc.bld, bs, p2, sc2.bld, money2, shiftDays) };
+  }, [sc, plan, blk, groupOpts]);
+  /** ХУУРАЙ АЖИЛЛАГАА — цонхонд «N бүлэг таарна — M ажлын төлөвлөлт дарагдана» ба таараагүй бүлгийн нэрс (юу ч бичихгүй) */
+  const copyCheck = useCallback(async (srcKey: string, shiftDays: number, allBlocks: boolean): Promise<CopyPreview | string> => {
+    try {
+      const r = await copyPlanOf(srcKey, shiftDays, allBlocks);
+      if (typeof r === 'string') return r;
+      const { groups, works, missNames, noDate } = r.cp;
+      return { groups, works, missNames, noDate };
+    } catch (e) {
+      return userError(e);
+    }
+  }, [copyPlanOf]);
+  const copyFromPkg = useCallback(async (srcKey: string, shiftDays: number, allBlocks: boolean): Promise<string | null> => {
+    try {
+      const r = await copyPlanOf(srcKey, shiftDays, allBlocks);
+      if (typeof r === 'string') return r;
+      const { src, bs } = r;
+      const { items, miss, missNames } = r.cp;
       if (!items.length) return tr('«{0}» багцад энэ хуудастай ижил нэртэй, огноотой бүлэг олдсонгүй.', src.label);
       forgetDrag();
       const k = planGroups(items, bs);
@@ -2219,11 +2292,17 @@ export function Huvaari({
       setNote(miss
         ? tr('«{0}»-аас {1} бүлэг хуулагдлаа ({2} ажил) · {3} бүлэг таарсангүй.', src.label, num(nG), num(k), num(miss))
         : tr('«{0}»-аас {1} бүлэг хуулагдлаа ({2} ажил).', src.label, num(nG), num(k)));
+      /* 2026-12-01 (U8): таараагүй бүлгүүд НЭРЭЭРЭЭ (эхний 10) — урьд нь зөвхөн тоо */
+      if (miss) {
+        setErrList([{ msg: tr('Таараагүй бүлэг ({0}):', num(miss)) },
+          ...missNames.slice(0, 10).map((x) => ({ msg: x })),
+          ...(miss > 10 ? [{ msg: `+${num(miss - 10)}` }] : [])]);
+      }
       return null;
     } catch (e) {
       return userError(e);
     }
-  }, [sc, plan, blk, planGroups, forgetDrag, setNote, groupOpts]);
+  }, [copyPlanOf, planGroups, forgetDrag, setNote, setErrList]);
   const onCancel = () => {
     const had = !!drag && undoDragSeenRef.current && !busy && !locked;
     undoSkipRef.current = true;
@@ -2311,6 +2390,8 @@ export function Huvaari({
       }
       const archGate = async (): Promise<boolean> => {
         let arch: { who: string; at: number } | null;
+        /* 2026-12-01 (S10): хоёр шалгалт ЗЭРЭГ эхэлнэ (урьд нь дараалсан) — мессежийн дараалал хэвээр: архивлалт эхэлж */
+        const ajP = ajilApplyBusyFor(pkg.key).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
         try {
           arch = await archivingBusy(pkg.key);
         } catch (e) {
@@ -2322,13 +2403,12 @@ export function Huvaari({
             arch.who || '—', new Date(arch.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })));
           return false;
         }
-        let aj: { who: string } | null;
-        try {
-          aj = await ajilApplyBusyFor(pkg.key);
-        } catch (e) {
-          setErr(tr('Нэмэлт ажлын буулгалтын төлөв шалгагдсангүй ({0}) — юу ч бичсэнгүй, дахин оролдоно уу.', friendlyError(e)));
+        const ajR = await ajP;
+        if (!ajR.ok) {
+          setErr(tr('Нэмэлт ажлын буулгалтын төлөв шалгагдсангүй ({0}) — юу ч бичсэнгүй, дахин оролдоно уу.', friendlyError(ajR.e)));
           return false;
         }
+        const aj: { who: string } | null = ajR.v;
         if (aj) {
           setErr(tr('{0} энэ багцад нэмэлт ажлыг яг одоо хуудсанд буулгаж байна — дуусахыг хүлээнэ үү. Юу ч бичсэнгүй.', aj.who || '—'));
           return false;
@@ -2340,27 +2420,36 @@ export function Huvaari({
         const why = await xLockCheck();
         if (why) { setErr(why); return false; }
       }
-      const fresh = await loadRows(pkg, sc, undefined, undefined, { strict: true });
       let remapped = 0;
       let lost = 0;
       const lostOids = new Set<number>();
-      const freshOids = new Set(fresh.rows.map((r) => r.oid));
-      if (fresh.rows[0]?.oid !== rows[0]?.oid || upd.some((a) => !freshOids.has(a[sc.f.oid] as number))) {
-        const { map } = remapRowsFull(rows, fresh.rows);
-        const moved2: Record<string, unknown>[] = [];
-        for (const a of upd) {
-          const nk = map.get(a[sc.f.oid] as number);
-          if (nk == null) { lost += 1; lostOids.add(a[sc.f.oid] as number); continue; }
-          moved2.push({ ...a, [sc.f.oid]: nk });
-          remapped += 1;
+      /* 2026-12-01 (S10): бичихийн өмнөх хуудасны шинэ агшин ЗӨВХӨН огноо/уялдаа бичих (`upd`) үед хэрэгтэй — мөрийн
+         дахин зураглал ба жаазын танигч (`frame0`). Зөвхөн сарын обьём хадгалахад урьд нь хуудсыг бүтнээр татаад
+         үр дүнг хаана ч хэрэглэдэггүй байв. */
+      let frame0: ReturnType<typeof frameIdOf> | null = null;
+      if (upd.length) {
+        const fresh = await loadRows(pkg, sc, undefined, undefined, { strict: true });
+        frame0 = frameIdOf(fresh);
+        const freshOids = new Set(fresh.rows.map((r) => r.oid));
+        if (fresh.rows[0]?.oid !== rows[0]?.oid || upd.some((a) => !freshOids.has(a[sc.f.oid] as number))) {
+          const { map } = remapRowsFull(rows, fresh.rows);
+          const moved2: Record<string, unknown>[] = [];
+          for (const a of upd) {
+            const nk = map.get(a[sc.f.oid] as number);
+            if (nk == null) { lost += 1; lostOids.add(a[sc.f.oid] as number); continue; }
+            moved2.push({ ...a, [sc.f.oid]: nk });
+            remapped += 1;
+          }
+          if (lost && approvalMode) {
+            setErr(tr('{0} мөр хуудасны шинэ хувилбарт олдсонгүй — хуудас хооронд нь шинэчлэгдсэн байна. Эх хуудсанд юу ч бичигдсэнгүй; буцааж, зохиогч дахин илгээнэ.', num(lost)));
+            return false;
+          }
+          upd.length = 0;
+          upd.push(...moved2);
         }
-        if (lost && approvalMode) {
-          setErr(tr('{0} мөр хуудасны шинэ хувилбарт олдсонгүй — хуудас хооронд нь шинэчлэгдсэн байна. Эх хуудсанд юу ч бичигдсэнгүй; буцааж, зохиогч дахин илгээнэ.', num(lost)));
-          return false;
-        }
-        upd.length = 0;
-        upd.push(...moved2);
       }
+      /** Бичилтийн дараах жаазын шалгалтаар уншсан мөрүүд (жааз солигдоогүй үед) — төгсгөлд дахин татахгүй (S10) */
+      let postRows: SheetRow[] | null = null;
       if (upd.length && !(await archGate())) return false;
       if (approvalMode) {
         const head = await loadSubmissionHead(approving);
@@ -2398,7 +2487,6 @@ export function Huvaari({
         setErr(tr('Батлах түгжээг сунгаж чадсангүй ({0}) — энэ алхамд эх хуудсанд юу ч бичигдсэнгүй; илгээлт «Хүлээгдэж буй» хэвээр. Хуудсаа шинэчлээд «Батлах»-ыг дахин дарна уу.', rn.error ?? '—'));
         return false;
       };
-      const frame0 = frameIdOf(fresh);
       if (upd.length) {
         if (!(await renewClaim('dates'))) return false;
         setProgress(tr('Огноо бичиж байна (1/{0})… {1} мөр', String(steps), num(upd.length)));
@@ -2417,7 +2505,11 @@ export function Huvaari({
         }
         {
           let moved: boolean | null = null;
-          try { moved = frameIdOf(await loadRows(pkg, sc, undefined, undefined, { strict: true })) !== frame0; } catch { moved = null; }
+          try {
+            const after = await loadRows(pkg, sc, undefined, undefined, { strict: true });
+            moved = frameIdOf(after) !== frame0;
+            if (!moved) postRows = after.rows;
+          } catch { moved = null; }
           if (moved !== false && approvalMode) {
             frameMovedRef.current = approving;
             setErr(moved
@@ -2479,10 +2571,18 @@ export function Huvaari({
 
       let reloadFail = false;
       setProgress(tr('Хуудсыг дахин уншиж байна…'));
-      try {
-        const r = await loadRows(pkg, sc);
-        setRows(r.rows);
-      } catch { reloadFail = true; }
+      /* 2026-12-01 (S10): хуудас ба сарын задаргааны дахин уншилт ЗЭРЭГ (өөр хүснэгт, хамааралгүй) — state-д тавих дараалал
+         хэвээр (мөр → ноорог цэвэрлэх → задаргаа). Огноо бичсэн бол бичилтийн дараах жаазын шалгалтын мөрүүдийг дахин
+         ашиглана; зөвхөн сарын обьём хадгалсан үед нэг уншилт үлдэнэ — бусдын хооронд бичсэн мөр дэлгэцэд шинэчлэгдэнэ.
+         Задаргаа КЭШГҮЙ `loadPkgPlan`-аар — шинэ ObjectID хэрэгтэй. */
+      const obP = loadPkgPlan(pkg.key).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const }));
+      if (postRows) setRows(postRows);
+      else {
+        try {
+          const r = await loadRows(pkg, sc);
+          setRows(r.rows);
+        } catch { reloadFail = true; }
+      }
       const clearable = (k: number) => !lostOids.has(k);
       setDraft((m0) => { const m = new Map(m0); for (const k of tookD) if (clearable(k)) m.delete(k); return m; });
       setHam((m0) => { const m = new Map(m0); for (const k of tookH) if (clearable(k)) m.delete(k); return m; });
@@ -2500,14 +2600,15 @@ export function Huvaari({
         for (const [k, v] of m0) if (!tookObR.has(k) || unbalKeys.has(k) || resSkippedKeys.has(k)) m.set(k, v);
         return m;
       });
-      try {
-        const fresh2 = await loadPkgPlan(pkg.key);
+      const obR = await obP;
+      if (obR.ok) {
+        const fresh2 = obR.v;
         setObPlan(fresh2.plan);
         setObRes(fresh2.res);
         setObOids(fresh2.oids);
         setObDups(fresh2.dups);
         setObState('ok'); obLoadedRef.current = true;
-      } catch {
+      } else {
         /* 2026-11-30 (аудит): бичилтийн дараах сарын задаргааны дахин уншилт унавал урьд нь ХУУЧИН обьём · хуучин
            dkey→objectid зураглалыг 'ok' төлөвтэй үлдээдэг байв — дээрх бичилт унасан замтай ижил: 'fail' төлөв + сануулга */
         setObState('fail'); obLoadedRef.current = false; reloadFail = true;
@@ -2936,6 +3037,10 @@ export function Huvaari({
     guard?: () => boolean,
     opts?: { strict?: boolean; needOb?: boolean },
   ): Promise<{ rows: SheetRow[]; plan: PkgPlan; res: PkgRes }> => {
+    /* 2026-12-01 (S16): хуудас ба сарын задаргаа ЗЭРЭГ эхэлнэ (өөр хүснэгт, хамааралгүй) — хүлээх хугацаа = удаан нэг нь.
+       `guard()` · `setObState('loading')` → `setRows` → `setObPlan` дараалал ба `needOb` дүрэм хэвээр. Хуудас унавал
+       задаргааны хүсэлт аль хэдийн явсан байна (үр дүн нь хаягдана). Задаргаа КЭШГҮЙ `loadPkgPlan`-аар. */
+    const obP = loadPkgPlan(pkg.key).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
     const lr = sc ? await loadRows(pkg, sc, undefined, undefined, opts?.strict ? { strict: true } : undefined) : null;
     const freshRows = lr ? lr.rows : rows;
     if (guard && !guard()) throw new Error('STALE_REFETCH');
@@ -2944,7 +3049,9 @@ export function Huvaari({
       if (lr) setFrameOld(lr.truncated ? { day: lr.truncated.day, shownDay: lr.truncated.shownDay } : null);
     }
     try {
-      const fp = await loadPkgPlan(pkg.key);
+      const obR = await obP;
+      if (!obR.ok) throw obR.e;
+      const fp = obR.v;
       if (guard && !guard()) { setObState(obLoadedRef.current ? 'ok' : 'fail'); return { rows: freshRows, plan: obPlan, res: obRes }; }
       setObPlan(fp.plan); setObRes(fp.res); setObOids(fp.oids); setObDups(fp.dups); setObState('ok'); obLoadedRef.current = true;
       return { rows: freshRows, plan: fp.plan, res: fp.res };
@@ -3783,6 +3890,14 @@ export function Huvaari({
       const nn = (v: number | null | undefined) => (v == null ? '—' : num(v));
       const dd = (v: number | null | undefined) => (v == null ? '—' : msToDay(v));
       const multi = (sc?.bld.length ?? 0) > 1;
+      /* 2026-12-01 (F23): сарын обьём / сарын нөөцийг ХЭН, ХЭЗЭЭ зассан — хамтын ноорогийн тэмдэглэгээнээс. Хяналтад (санал
+         ноорог болж буусан) тэмдэглэгээ нь зохиогчийнх биш тул бичихгүй. */
+      const who = (k: string): string => {
+        if (isReview || previewing || approving != null) return '';
+        const m = hdMetaView.get(k);
+        if (!m || !m.user || !Number.isFinite(m.at)) return '';
+        return ` (${m.user} · ${new Date(m.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })})`;
+      };
       const hm = ham.get(oid);
       if (hm !== undefined && formatDeps(parseDeps(hm)) !== formatDeps(b0r?.deps ?? [])) {
         flags.push(cut(`${tr('уялдаа')}: ${formatDeps(b0r?.deps ?? []) || '—'} → ${formatDeps(parseDeps(hm)) || '—'}`));
@@ -3796,7 +3911,7 @@ export function Huvaari({
             const ms = [...new Set([...(srv?.keys() ?? []), ...d.keys()])].sort()
               .filter((m) => (srv?.get(m) ?? null) !== (d.get(m) ?? null))
               .map((m) => `${m} ${nn(srv?.get(m))}→${nn(d.get(m))}`);
-            flags.push(cut(`${tr('сарын обьём')}${multi ? ` ${blok}` : ''}: ${ms.join(', ')}`));
+            flags.push(cut(`${tr('сарын обьём')}${multi ? ` ${blok}` : ''}: ${ms.join(', ')}`) + who(kM(key)));
           }
           const dr = obResDraft.get(key);
           const srvR = obRes.get(r.des)?.get(blok);
@@ -3804,7 +3919,7 @@ export function Huvaari({
             const ms = [...new Set([...(srvR?.keys() ?? []), ...dr.keys()])].sort()
               .filter((m) => (srvR?.get(m)?.hun ?? null) !== (dr.get(m)?.hun ?? null) || (srvR?.get(m)?.mashin ?? null) !== (dr.get(m)?.mashin ?? null))
               .map((m) => `${m} ${nn(srvR?.get(m)?.hun)}/${nn(srvR?.get(m)?.mashin)}→${nn(dr.get(m)?.hun)}/${nn(dr.get(m)?.mashin)}`);
-            flags.push(cut(`${tr('сарын нөөц (хүн/машин)')}${multi ? ` ${blok}` : ''}: ${ms.join(', ')}`));
+            flags.push(cut(`${tr('сарын нөөц (хүн/машин)')}${multi ? ` ${blok}` : ''}: ${ms.join(', ')}`) + who(kN(key)));
           }
         }
       }
@@ -3833,7 +3948,7 @@ export function Huvaari({
       });
     }
     return out;
-  }, [plan, base, blk, ham, sc, obDraft, obPlan, obResDraft, obRes, aDraft, resDraft]);
+  }, [plan, base, blk, ham, sc, obDraft, obPlan, obResDraft, obRes, aDraft, resDraft, hdMetaView, isReview, previewing, approving]);
   /** Хяналтад мөр бүрийн өөрчлөгдсөн блокууд (`TaskRow.changedBlks` чип) */
   const reviewBlks = useMemo(() => {
     const m = new Map<number, number[]>();
@@ -4258,7 +4373,7 @@ export function Huvaari({
         {sp && (
           <div
             className={`${h.plBar} ${sub ? h.plBarSub : ''} ${cls} ${sel === r.oid && (!sub || b === blk) ? h.tlBarOn : ''}`}
-            style={{ left: xOf(sp.start), width: Math.max(10, spanDays(sp) * px - 1) }}
+            style={{ left: xOf(sp.start), width: Math.max(BAR_MIN, spanDays(sp) * px - 1) }}
             aria-label={`${fixCyr(r.work) || r.no} · ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)}`}
             title={`${fixCyr(r.work)}
 ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', spanDays(sp))})${sub && !r.group ? ` · ${stText(st)}` : ''}`}
@@ -4278,9 +4393,12 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
               <span className={h.plBarLab}>
                 {short(sp.start)}→{short(sp.end)} · {spanDays(sp)}{tr('х')}
               </span>
-            ) : w > 40 ? (
+            ) : w > BAR_LAB_IN ? (
               <span className={h.plBarLab}>{spanDays(sp)}{tr('х')}</span>
-            ) : null}
+            ) : (
+              /* 2026-12-01 (V12): нарийн зурвасны хоног — зурвасны баруун талд, гадна */
+              <span className={h.plBarOut} aria-hidden>{spanDays(sp)}{tr('х')}</span>
+            )}
           </div>
         )}
       </div>
@@ -4319,8 +4437,12 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
           </span>
         );
       })}
+      {/* 2026-12-01 (V13): өнөөдрийн тэмдэг толгойд ч — доорх тасархай шугамын (`tlNow`) эхлэл */}
+      {now >= from && now <= to && (
+        <span className={h.plNowMark} style={{ left: xOf(now) }} title={`${tr('Өнөөдөр')} · ${msToDay(now)}`} />
+      )}
     </div>
-  ), [months, ticks, monLab, xOf, scrollRef, zoom]);
+  ), [months, ticks, monLab, xOf, scrollRef, zoom, now, from, to]);
   const calGrid = useMemo(() => (
     <>
       {months.map((m) => (
@@ -4560,6 +4682,23 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                   { value: 'year', label: tr('жил') },
                 ]}
               />
+              {/* 2026-12-01 (V13): хуанлийг ХЭВТЭЭ гүйлгэж өнөөдрийн шугамыг харагдах хэсэгт авчирна. Эхний гүйлгээг
+                  (`useCalendar`) ХӨНДӨХГҮЙ; өнөөдөр зурагдсан хүрээнээс гадуур бол идэвхгүй. */}
+              <button type="button" className={`${h.tlZoomB} ${h.nowBtn}`}
+                disabled={!(now >= from && now <= to)}
+                title={now >= from && now <= to
+                  ? tr('Хуанлийг өнөөдрийн огноо руу гүйлгэнэ ({0})', msToDay(now))
+                  : tr('Өнөөдөр хуанлийн зурагдсан хүрээнд алга')}
+                onClick={() => {
+                  const el = scrollRef.current;
+                  if (!el) return;
+                  /* Зүүн жагсаалт наалдмал тул хуанлийн ХАРАГДАХ өргөн = хайрцаг − жагсаалт; өнөөдрийг түүний зүүн гуравны нэгд тавина */
+                  const view = el.clientWidth - ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
+                  el.scrollLeft = Math.max(0, xOf(now) - Math.max(0, Math.min(120, Math.round(view / 3))));
+                }}>
+                <span className={h.legNow} aria-hidden />
+                {tr('Өнөөдөр')}
+              </button>
               <span className={h.tbSep} aria-hidden />
   
               {/*
@@ -4638,17 +4777,38 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                   ⚠ {tr('{0} ажлын огноо урвуу (дуусах < эхлэх)', num(cov.reversed))}
                 </span>
               )}
+              {/* 2026-12-01 (C25 · C26): хадгалагдсан задаргааны тэмдэгтэй мөрийн тоо — энгийн горимд шүүлтийн чип нуугддаг тул
+                  энд; дарахад тэр мөрүүдийг шүүнэ (дахин дарахад болино). Зөвхөн мэдээлэл — илгээх / батлахыг хаахгүй. */}
+              {SIMPLE && kind === 'plan' && ([
+                ...(savedBad.sum.size > 0 || chips.has('unbal') ? [['unbal', tr('Тэнцээгүй'), unbalAllN,
+                  tr('Сарын обьём нь нийт обьёмтой тэнцээгүй мөр (бүх блок). Үүнээс {0} мөр нь хадгалагдсан задаргаа (обьём дараа нь өөрчлөгдсөн) — илгээхэд саад болохгүй, нээж дахин тэнцүүлнэ. Дарахад тэр мөрүүдийг шүүнэ.', num(savedBad.sum.size))] as [Chip, string, number, string]] : []),
+                ...(savedBad.out.size > 0 || chips.has('outspan') ? [['outspan', tr('Сар огнооноос гадуур'), savedBad.out.size,
+                  tr('Хадгалагдсан сарын обьём нь ажлын эхлэх–дуусах огнооноос гадуур мөр (бүх блок). Тэдгээрийн төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно — нээж сарын обьёмыг шинэ огноонд тааруулна. Дарахад тэр мөрүүдийг шүүнэ.')] as [Chip, string, number, string]] : []),
+              ] as [Chip, string, number, string][]).map(([c, label, cnt, tip]) => (
+                <button key={c} type="button"
+                  className={`${h.chipFilter} ${chips.has(c) ? h.chipFilterOn : ''}`}
+                  aria-pressed={chips.has(c)} title={tip}
+                  onClick={() => setChips((s) => { const m = new Set(s); if (m.has(c)) m.delete(c); else m.add(c); return m; })}>
+                  ⚠ {label} <b>{num(cnt)}</b>
+                </button>
+              ))}
               {!SIMPLE && ([
                 /* 2026-11-20: «Зөвхөн өөрчлөгдсөн» — ноорог/санал дахь өөрчлөгдсөн мөрүүд, бүлгүүдийнхээ хамт */
                 ...((!savedView && dirtyRows > 0) || chips.has('dirty') ? [['dirty', tr('Зөвхөн өөрчлөгдсөн'), dirtyRows] as [Chip, string, number]] : []),
-                ...((kind === 'plan' && unbalRows.size > 0) || chips.has('unbal') ? [['unbal', tr('Тэнцээгүй'), unbalRows.size] as [Chip, string, number]] : []),
+                /* 2026-12-01 (C26): тоонд ХАДГАЛАГДСАН задаргаа нь одоогийн обьёмтой тэнцэхгүй мөр орно (илгээхэд саад болохгүй) */
+                ...((kind === 'plan' && unbalAllN > 0) || chips.has('unbal') ? [['unbal', tr('Тэнцээгүй'), unbalAllN] as [Chip, string, number]] : []),
+                /* 2026-12-01 (C25): хадгалагдсан сарын обьём нь ажлын огнооноос гадуур мөр */
+                ...((kind === 'plan' && savedBad.out.size > 0) || chips.has('outspan') ? [['outspan', tr('Сар огнооноос гадуур'), savedBad.out.size] as [Chip, string, number]] : []),
               ] as [Chip, string, number][]).map(([c, label, cnt]) => (
                 <button key={c} type="button"
                   className={`${h.chipFilter} ${chips.has(c) ? h.chipFilterOn : ''}`}
                   aria-pressed={chips.has(c)}
                   title={c === 'dirty' ? tr('Зөвхөн илгээгээгүй ноорогтой мөр')
                     : c === 'viol' ? tr('Зөвхөн уялдааны зөрчилтэй мөр (идэвхтэй блок)')
-                      : c === 'unbal' ? tr('Зөвхөн сарын обьём нь нийт обьёмтой тэнцээгүй мөр (бүх блок) — илгээхээс өмнө засна')
+                      : c === 'unbal' ? (savedBad.sum.size > 0
+                        ? tr('Зөвхөн сарын обьём нь нийт обьёмтой тэнцээгүй мөр (бүх блок). Үүнээс {0} мөр нь хадгалагдсан задаргаа (обьём дараа нь өөрчлөгдсөн) — илгээхэд саад болохгүй, нээж дахин тэнцүүлнэ.', num(savedBad.sum.size))
+                        : tr('Зөвхөн сарын обьём нь нийт обьёмтой тэнцээгүй мөр (бүх блок) — илгээхээс өмнө засна'))
+                        : c === 'outspan' ? tr('Зөвхөн хадгалагдсан сарын обьём нь ажлын эхлэх–дуусах огнооноос гадуур мөр (бүх блок). Тэдгээрийн төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно — нээж сарын обьёмыг шинэ огноонд тааруулна.')
                         : tr('Зөвхөн хоцорсон мөр (идэвхтэй блок)')}
                   onClick={() => setChips((s) => { const m = new Set(s); if (m.has(c)) m.delete(c); else m.add(c); return m; })}>
                   {label} <b>{num(cnt)}</b>
@@ -4715,6 +4875,15 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
         )}
         {/* 2026-11-05: «Үндсэн хугацаа» — гэрээ бүрийн төсөөллийн хуваарь (огноо + сарын хувь); «Cashflow хуваарилах»-ыг орлосон */}
         {!review && <MainSpanButton canEdit={hasCap(user?.username, 'finEdit')} scope={huvaariViewScope(user?.username)} />}
+        {/* EXCEL (2026-12-01, F20): «Excel татах» урьд нь зөвхөн «Шинжилгээ» самбарт байсан — энгийн горимд тэр самбар нуугддаг
+            тул бөглөх загвар файлаа авах боломжгүй байв. */}
+        {SIMPLE && sc && visible.length > 0 && (
+          <button type="button" className={h.discard}
+            title={tr('Хуваарийг Excel файлаар татна: ажил × блок бүрийн огноо, үргэлжлэх хоног, обьём, сарын обьём (ноорог орсон).')}
+            onClick={exportPlan}>
+            {tr('Excel татах')}
+          </button>
+        )}
         {/* PDF ТАТАХ (2026-09-30) — дэлгэц дээрх хуваарийг ижил загвараар (`savePdf`) */}
         {sc && visible.length > 0 && (
           <span className={h.pdfWrap} ref={pdfRef}>
@@ -5440,6 +5609,44 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                 )}
               </div>
             )}
+            {/*
+              * ЗУРВАСНЫ ӨНГӨНИЙ ТАЙЛБАР (2026-12-01, V8) — ногоон · улаан · ягаан зурвас юу гэсэн үг болох нь дэлгэцэд
+              * хаана ч бичигдээгүй байв. Өнгө нь зурвастай ИЖИЛ классаас (`ST_CLASS` · `plBarG` · …), нэр нь зурвасны
+              * tooltip-той ИЖИЛ `stText`-ээс — тайлбар ба зурвас зөрөхгүй. Зөвхөн кодод БАЙГАА төлөв; тухайн горимд
+              * гардаггүй нь (уялдааны зөрчил — зөвхөн төлөвлөгөө; эгзэгтэй зам — шинжилгээ бодогдсон үед) нуугдана.
+              */}
+            <span className={h.barLeg} role="note" aria-label={tr('Зурвасны өнгөний тайлбар')}>
+              {([
+                ['done', tr('Гүйцэтгэл 100%')],
+                ['run', tr('Гүйцэтгэл эхэлсэн, зурвасны дуусах огноо болоогүй')],
+                ['todo', tr('Гүйцэтгэл 0%, зурвасны дуусах огноо болоогүй')],
+                ['late', tr('Зурвасны дуусах огноо өнгөрсөн, ажил дуусаагүй')],
+                ['none', tr('Гүйцэтгэл хэмжигдээгүй, зурвасны дуусах огноо болоогүй')],
+              ] as [Status, string][]).map(([st, tip]) => (
+                <span key={st} className={h.barLegItem} title={tip}>
+                  <i className={`${h.barLegSw} ${ST_CLASS[st]}`} aria-hidden />{stText(st)}
+                </span>
+              ))}
+              <span className={h.barLegItem} title={tr('Бүлгийн мөр — доторх ажлуудын хамгийн эрт эхлэхээс хамгийн сүүл дуусах хүртэл')}>
+                <i className={`${h.barLegSw} ${h.plBarG}`} aria-hidden />{tr('бүлэг')}
+              </span>
+              {allOn && (
+                <span className={h.barLegItem} title={tr('Ажлын мөр — бүх блокийн нийт муж; блок бүрийнх доорх мөрүүдэд')}>
+                  <i className={`${h.barLegSw} ${h.plBarAll}`} aria-hidden />{tr('бүх блокийн нийт муж')}
+                </span>
+              )}
+              {kind === 'plan' && !allOn && (
+                <span className={h.barLegItem} title={tr('Улаан тасархай хүрээ — урд ажлын хамаарлаар шаардагдах огнооноос өмнө эхэлсэн')}>
+                  <i className={`${h.barLegSw} ${h.barLegOut} ${h.tlTodo} ${h.plBarViol}`} aria-hidden />{tr('уялдааны зөрчил')}
+                </span>
+              )}
+              {!allOn && !!critOids?.size && (
+                <span className={h.barLegItem} title={tr('Улаан цул хүрээ — эгзэгтэй замын ажил')}>
+                  <i className={`${h.barLegSw} ${h.barLegOut} ${h.tlTodo} ${h.plBarCrit}`} aria-hidden />{tr('эгзэгтэй зам')}
+                </span>
+              )}
+              <span className={h.barLegItem}><i className={h.legNow} aria-hidden />{tr('өнөөдөр')}</span>
+            </span>
           </div>
           {review && (
             <p className={h.plHint}>
@@ -5508,10 +5715,11 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                     */}
                   <span className={`${h.gHeadDate} ${h.cGs}`}>{kind === 'geree' && multiTag}{tr('Гэрээ эхлэх')}<ColGrip g={colW.grip('gs')} label={tr('«{0}» баганын өргөн', tr('Гэрээ эхлэх'))} /></span>
                   <span className={`${h.gHeadDate} ${h.cGe}`}>{tr('Гэрээ дуусах')}<ColGrip g={colW.grip('ge')} label={tr('«{0}» баганын өргөн', tr('Гэрээ дуусах'))} /></span>
-                  <span className={`${h.gHeadDays} ${h.cGd}`}>{tr('Хоног')}<ColGrip g={colW.grip('gd')} label={tr('«{0}» баганын өргөн', tr('Гэрээгээр үргэлжлэх хоног'))} /></span>
+                  {/* 2026-12-01 (V11): хоёр багана хоёул «Хоног» гэсэн гарчигтай байв — аль нь гэрээнийх, аль нь төлөвлөгөөнийх нь ялгарна */}
+                  <span className={`${h.gHeadDays} ${h.cGd}`} title={tr('Гэрээгээр үргэлжлэх хоног')}><span className={h.gHeadTxt}>{tr('Гэрээний хоног')}</span><ColGrip g={colW.grip('gd')} label={tr('«{0}» баганын өргөн', tr('Гэрээгээр үргэлжлэх хоног'))} /></span>
                   <span className={`${h.gHeadDate} ${h.cPs}`}>{kind === 'plan' && multiTag}{tr('Төлөвлөгөөт эхлэх')}<ColGrip g={colW.grip('ps')} label={tr('«{0}» баганын өргөн', tr('Төлөвлөгөөт эхлэх'))} /></span>
                   <span className={`${h.gHeadDate} ${h.cPe}`}>{tr('Төлөвлөгөөт дуусах')}<ColGrip g={colW.grip('pe')} label={tr('«{0}» баганын өргөн', tr('Төлөвлөгөөт дуусах'))} /></span>
-                  <span className={`${h.gHeadDays} ${h.cPd}`}>{tr('Хоног')}<ColGrip g={colW.grip('pd')} label={tr('«{0}» баганын өргөн', tr('Төлөвлөгөөгөөр үргэлжлэх хоног'))} /></span>
+                  <span className={`${h.gHeadDays} ${h.cPd}`} title={tr('Төлөвлөгөөгөөр үргэлжлэх хоног')}><span className={h.gHeadTxt}>{tr('Төлөвлөгөөт хоног')}</span><ColGrip g={colW.grip('pd')} label={tr('«{0}» баганын өргөн', tr('Төлөвлөгөөгөөр үргэлжлэх хоног'))} /></span>
                   {/*
                     * БОДИТ ЭХЭЛСЭН / ДУУССАН (2026-09-23) — идэвхтэй блокийн (`blk`)
                     * утга; popup-аас засагдана, энд зөвхөн харуулна (дээрх -тэй
@@ -5523,7 +5731,11 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                   {hasRes && <span className={`${h.gHeadRes} ${h.cRh}`} title={tr('Хүн хүч')}>{tr('Хүн')}<ColGrip g={colW.grip('rh')} label={tr('«{0}» баганын өргөн', tr('Хүн хүч'))} /></span>}
                   {hasRes && <span className={`${h.gHeadRes} ${h.cRm}`} title={tr('Машин механизм')}>{tr('Техник')}<ColGrip g={colW.grip('rm')} label={tr('«{0}» баганын өргөн', tr('Машин механизм'))} /></span>}
                   <span className={h.gHeadHam} title={tr('Жишээ: 11FS14 — 11-р ажил дууссанаас 14 хоногийн дараа. Олныг таслалаар: 11FS,22SS-5. @2 = зөвхөн 2-р блок (@-гүй = бүх блок)')}>
-                    {tr('Хамаарал')} <i className={h.gHeadHint}>11FS14</i>
+                    {/* 2026-12-01 (V15): «11FS14» гарчгийн хажууд өгөгдөл шиг уншигддаг байв — «жишээ:» угтвартай, гарчгийн ДООР жижгээр */}
+                    <span className={h.gHeadStack}>
+                      <span>{tr('Хамаарал')}</span>
+                      <i className={h.gHeadHint}>{tr('жишээ: {0}', '11FS14')}</i>
+                    </span>
                     <ColGrip g={colW.grip('ham')} label={tr('«Хамаарал» баганын өргөн')} />
                   </span>
                 </div>
@@ -5590,7 +5802,19 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                     changedBlks={marking ? reviewBlks.get(r.oid) : undefined}
                     onPickBlk={marking ? (b) => goToRow(r.oid, b) : undefined}
                     blkOn={blk}
-                    editedBy={(() => { const m = hdMetaView.get(kS(r.oid, blk)); return m && m.user !== (user?.username ?? '').trim().toLowerCase() ? m : null; })()}
+                    editedBy={(() => {
+                      /* 2026-12-01 (F23): огнооноос гадна идэвхтэй блокийн САРЫН ОБЬЁМ (`m:`) · САРЫН НӨӨЦ (`n:`)-ийн тэмдэглэгээ —
+                         хамтрагч зөвхөн сарын обьём зассан бол урьд нь тэмдэг гардаггүй байв. Хамгийн сүүлийнх нь харагдана. */
+                      const me = (user?.username ?? '').trim().toLowerCase();
+                      const blok = sc?.bld[blk];
+                      const ok = !r.group && r.des != null && !!blok ? obKey(r.des, blok) : null;
+                      let last: { user: string; at: number } | null = null;
+                      for (const k of [kS(r.oid, blk), ...(ok ? [kM(ok), kN(ok)] : [])]) {
+                        const m = hdMetaView.get(k);
+                        if (m && m.user && m.user !== me && (!last || m.at > last.at)) last = m;
+                      }
+                      return last;
+                    })()}
                     /* НЭМЭЛТ АЖИЛ (2026-09-24): бүлэгт «+», батлагдаагүй мөрд улаан + «×» */
                     added={r.oid < 0}
                     onAdd={r.group && canAddRow && !locked && !allOn
@@ -5617,17 +5841,42 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                     onMark={marking && (markOf(r) || (r.group && grpMark(r.oid)))
                       ? () => { if (r.group) void markGroup(r); else toggleOk(r.oid); } : undefined}
                   >
-                    {!r.group && unbalRows.has(r.oid) && (() => {
-                      const bs = unbalRows.get(r.oid)!;
-                      const names = bs.map((b) => sc?.bld[b] ?? String(b + 1)).join(', ');
+                    {!r.group && (unbalRows.has(r.oid) || savedBad.sum.has(r.oid) || savedBad.out.has(r.oid)) && (() => {
+                      /* 2026-12-01 (C25 · C26): ноорогийн тэнцээгүй (Σ≠, илгээхийг хаадаг) дээр нэмж ХАДГАЛАГДСАН задаргааны
+                         хоёр тэмдэг — нийлбэр ≠ одоогийн обьём (Σ≠) ба сар огнооноос гадуур (↔). Тэмдэг бүр тэр блокийг нээнэ. */
+                      const nm = (bs: readonly number[]) => bs.map((b) => sc?.bld[b] ?? String(b + 1)).join(', ');
+                      const chip: React.CSSProperties = { padding: '0 4px', border: 0, borderRadius: 4, font: 'inherit', fontSize: 10, fontWeight: 700, lineHeight: 1.4, color: 'var(--bad-ink)', background: 'color-mix(in srgb, var(--bad) 14%, transparent)', cursor: 'pointer' };
+                      const open = (bs: readonly number[]) => (e: React.MouseEvent) => { e.stopPropagation(); if (bs[0] !== blk) setBlk(bs[0]); setSel(r.oid); setModal(r.oid); };
+                      const dr = unbalRows.get(r.oid);
+                      const sv = dr ? undefined : savedBad.sum.get(r.oid);
+                      const ou = savedBad.out.get(r.oid);
                       return (
-                        <button type="button"
-                          style={{ position: 'absolute', right: 2, top: '50%', transform: 'translateY(-50%)', padding: '0 4px', border: 0, borderRadius: 4, font: 'inherit', fontSize: 10, fontWeight: 700, lineHeight: 1.4, color: 'var(--bad-ink)', background: 'color-mix(in srgb, var(--bad) 14%, transparent)', cursor: 'pointer' }}
-                          title={tr('Сарын обьём нийт обьёмтой тэнцэхгүй: {0} — дарж засна', names)}
-                          aria-label={tr('Сарын обьём нийт обьёмтой тэнцэхгүй: {0} — дарж засна', names)}
-                          onClick={(e) => { e.stopPropagation(); if (bs[0] !== blk) setBlk(bs[0]); setSel(r.oid); setModal(r.oid); }}>
-                          Σ≠
-                        </button>
+                        <span style={{ position: 'absolute', right: 2, top: '50%', transform: 'translateY(-50%)', display: 'inline-flex', gap: 2 }}>
+                          {ou && (
+                            <button type="button" style={chip}
+                              title={tr('Хадгалагдсан сарын обьём ажлын эхлэх–дуусах огнооноос гадуур: {0} — төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно. Дарж сарын обьёмыг огноонд тааруулна.', nm(ou))}
+                              aria-label={tr('Хадгалагдсан сарын обьём ажлын эхлэх–дуусах огнооноос гадуур: {0} — төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно. Дарж сарын обьёмыг огноонд тааруулна.', nm(ou))}
+                              onClick={open(ou)}>
+                              ↔
+                            </button>
+                          )}
+                          {dr && (
+                            <button type="button" style={chip}
+                              title={tr('Сарын обьём нийт обьёмтой тэнцэхгүй: {0} — дарж засна', nm(dr))}
+                              aria-label={tr('Сарын обьём нийт обьёмтой тэнцэхгүй: {0} — дарж засна', nm(dr))}
+                              onClick={open(dr)}>
+                              Σ≠
+                            </button>
+                          )}
+                          {sv && (
+                            <button type="button" style={chip}
+                              title={tr('Хадгалагдсан сарын обьёмын нийлбэр ажлын одоогийн обьёмтой тэнцэхгүй (обьём дараа нь өөрчлөгдсөн): {0} — дарж дахин тэнцүүлнэ', nm(sv))}
+                              aria-label={tr('Хадгалагдсан сарын обьёмын нийлбэр ажлын одоогийн обьёмтой тэнцэхгүй (обьём дараа нь өөрчлөгдсөн): {0} — дарж дахин тэнцүүлнэ', nm(sv))}
+                              onClick={open(sv)}>
+                              Σ≠
+                            </button>
+                          )}
+                        </span>
                       );
                     })()}
                     {addFor === r.oid && !allOn && (
@@ -5740,7 +5989,7 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                           {sp && (
                             <div
                               className={`${h.plBar} ${half ? (showRef && kind === 'geree' ? h.plBarHalfLow : h.plBarHalf) : ''} ${r.group ? h.plBarG : ST_CLASS[st]} ${sel === r.oid ? h.tlBarOn : ''} ${viol ? h.plBarViol : ''} ${critOids?.has(r.oid) ? h.plBarCrit : ''}`}
-                              style={{ left: xOf(sp.start), width: Math.max(10, spanDays(sp) * px - 1) }}
+                              style={{ left: xOf(sp.start), width: Math.max(BAR_MIN, spanDays(sp) * px - 1) }}
                               onPointerDown={(e) => onDown(e, r, 'move')}
                               role={r.oid < 0 ? undefined : 'button'}
                               tabIndex={r.oid < 0 ? undefined : 0}
@@ -5781,8 +6030,14 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                                 <span className={h.plBarLab}>
                                   {short(sp.start)}→{short(sp.end)} · {spanDays(sp)}{tr('х')}
                                 </span>
-                              ) : spanDays(sp) * px > 40 ? (
+                              ) : spanDays(sp) * px > BAR_LAB_IN ? (
                                 <span className={h.plBarLab}>{spanDays(sp)}{tr('х')}</span>
+                              ) : !showOld && !(drag && drag.oid === r.oid) ? (
+                                /* 2026-12-01 (V12): нарийн зурвасны хоног — зурвасны баруун талд, гадна. Шилжилтийн тэмдэг
+                                   (`plShift`) мөн тэнд гардаг тул `showOld` үед бичихгүй; холбох бариултай бол түүний ард. */
+                                <span className={`${h.plBarOut} ${canEdit && !locked && kind === 'plan' && !locks.has(r.oid) ? h.plBarOutLink : ''}`} aria-hidden>
+                                  {spanDays(sp)}{tr('х')}
+                                </span>
                               ) : null}
                               {(!r.group || kind === 'plan') && (
                                 <span className={`${h.plGrip} ${h.plGripR}`}
@@ -5851,7 +6106,7 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
 
       {copyOpen && sc && (
         <CopyFromPkg pkgs={PKGS.filter((p) => p.key !== pkg.key && groupOpts.includes(p.group))} blocks={sc.bld} blk={blk}
-          onClose={() => setCopyOpen(false)} onCopy={copyFromPkg} />
+          onClose={() => { copySrcRef.current = null; setCopyOpen(false); }} onCopy={copyFromPkg} onCheck={copyCheck} />
       )}
       {linkAsk && linkRows && (
         <LinkModal
@@ -5923,6 +6178,20 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
             };
           })() : null}
           resFields={obResFields}
+          /* 2026-12-01 (F24 · F22 · F19 · F17): хэмжих нэгж · нэгж үнэ (обьём × нэгж үнэ, эс бөгөөс мөнгөн дүн ÷ обьём —
+             `useGroupPlan.moneyOf`-той ижил дараалал) · идэвхтэй блокийн бодит гүйцэтгэл (хэмжигдээгүй = 0%) · чирэхийн
+             өмнөх муж ба задаргаа. Сарын обьём зөвхөн төлөвлөгөөт хуваарьт тул гэрээ табд дамжуулахгүй. */
+          negj={kind === 'plan' && !modalRow.group ? (negjOf(modalRow.work) ?? undefined) : undefined}
+          unitCost={kind === 'plan' && !modalRow.group ? (() => {
+            const sr = rowsAll[modalRow.i];
+            if (!sr) return null;
+            if (sr.vol != null && sr.unit != null) return Number.isFinite(sr.unit) ? sr.unit : null;
+            const c = sr.money != null && sr.vol != null && sr.vol > 0 ? sr.money / sr.vol : null;
+            return c != null && Number.isFinite(c) ? c : null;
+          })() : undefined}
+          actPct={kind === 'plan' && !modalRow.group ? (modalRow.act?.[blk] ?? null) : undefined}
+          shiftFrom={dragOpen === modalRow.oid && dragFrom && dragFrom.oid === modalRow.oid && dragFrom.blk === blk
+            ? { span: dragFrom.span, months: dragFrom.months, ...(dragFrom.res ? { res: dragFrom.res } : {}) } : undefined}
           xLock={modalRow.group ? undefined : xLockWhy(modalRow.oid, modalRow.des)}
           planLock={kind === 'plan' ? locks.get(modalRow.oid) : undefined}
           onClose={undoDragOnClose}

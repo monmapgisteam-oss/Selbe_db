@@ -50,4 +50,39 @@ import { FillNotices } from './fill/notices.tsx';
   console.log('✅ шатны нэр — гүйцэтгэгчид нуугдана');
 }
 
+/* ── 2026-12-01 (C25 · C26 · C27 · S9): сарын задаргаа — уншилт чимээгүй унахгүй, обьём дамжина, огнооны засварт анхааруулна ── */
+{
+  const { readFileSync } = await import('node:fs');
+  const { SheetHead } = await import('./fill/SheetHead.tsx');
+  const { monthsOutsideSpan } = await import('../../lib/huvaariObyem.ts');
+  const sc = { bld: ['5/1', '5/2'], synthetic: false };
+  const head = (o) => renderToStaticMarkup(h('table', null, h(SheetHead, { sc, nBld: 2, bands: [{ label: 'A', count: 2 }], grip: () => ({}), ...o })));
+  assert.ok(!head({}).includes('сарын задаргаа уншигдсангүй'), 'уншигдсан үед тэмдэг алга');
+  for (const compact of [false, true]) {
+    const t = head({ planFail: true, compact });
+    assert.ok(t.includes('сарын задаргаа уншигдсангүй'), `уншигдаагүй бол төлөвлөгөөт хувийн дэргэд ил (compact=${compact})`);
+    const at = t.indexOf('data-plan-fail');
+    assert.ok(t.lastIndexOf('Төлөвлөгөөт гүйцэтгэл', at) > t.lastIndexOf('<th', at), 'тэмдэг «Төлөвлөгөөт гүйцэтгэл» толгой ДОТОР');
+  }
+
+  const F = readFileSync(new URL('./FillNew.tsx', import.meta.url), 'utf8').split('\r\n').join('\n');
+  assert.ok(!/[^\w]loadPkgPlan\(/.test(F), 'FillNew: зөвхөн уншдаг — кэштэй `loadPkgPlanCached`');
+  assert.ok(F.includes('loadPlanSoft(pkg.key, { load: loadPkgPlanCached, count: countPlanRows })'), 'FillNew: нэг дахин оролдоод failed төлөв');
+  assert.ok(!/loadPlanSoft\([\s\S]{0,200}\.catch\(\(\) => \{\}\)/.test(F), 'FillNew: чимээгүй catch үлдээгүй');
+  assert.ok(F.includes('planFail={obPlanFail} onPlanRetry={retryObPlan}'), 'FillNew: толгойд төлөв дамжина');
+  assert.ok(F.includes('? { start, end } : null, row.vol)'), 'FillNew: planPctFromMonths-ийн 4-р аргумент = одоогийн обьём');
+  const cd = F.slice(F.indexOf('const commitDate = ('), F.indexOf('const setAsOfUser'));
+  assert.ok(cd.includes('monthsOutsideSpan(j.months, { start: sMs, end: eMs })'), 'commitDate: задаргаа шинэ хугацаанаас гадуур эсэх');
+  assert.ok(cd.includes('Сарын задаргаа шинэ огноотой таарахгүй боллоо — «Хуваарь»-т задаргааг шинэчилнэ үү; тэр хүртэл төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдоно.'), 'commitDate: анхааруулгын үг');
+  assert.ok(cd.indexOf('monthsOutsideSpan(') < cd.indexOf('setPendDate('), 'анхааруулга саад болохгүй — засвар дараа нь хэвээр бичигдэнэ');
+  assert.ok(/offChkRef\.current\.set\(`\$\{r\.oid\}:\$\{b\}`/.test(cd) && cd.includes('setTimeout('), 'эхлэх+дуусах хамт тавихад СҮҮЛИЙН хослолоор нэг удаа шалгана');
+
+  /* Дүрэм: 03-01..04-30 задаргаатай ажлыг 05-01..06-30 руу шилжүүлбэл таарахгүй; 03-15..04-20 бол таарна */
+  const d = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  const m = new Map([['2026-03', 40], ['2026-04', 60]]);
+  assert.equal(monthsOutsideSpan(m, { start: d('2026-05-01'), end: d('2026-06-30') }), true);
+  assert.equal(monthsOutsideSpan(m, { start: d('2026-03-15'), end: d('2026-04-20') }), false);
+  console.log('✅ сарын задаргаа — уншигдаагүйг ил харуулна · обьём дамжина · огнооны засварт анхааруулна');
+}
+
 console.log('fillNotices.ui.check: ok');

@@ -56,7 +56,11 @@ console.log('✅ appendRootLeaf');
 {
   const { readFileSync } = await import('node:fs');
   const U = readFileSync(new URL('./ulsiinKomiss.ts', import.meta.url), 'utf8');
-  assert.ok(U.includes('planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null)'), 'ulsiinKomiss: saneDate шүүлт алга');
+  /* 2026-12-01 (C26): 4-р аргумент = ажлын одоогийн обьём */
+  assert.ok(U.includes('planPctFromMonths(m, asOf, saneDate(s) != null && saneDate(e) != null ? { start: s, end: e } : null, row.vol)'), 'ulsiinKomiss: saneDate шүүлт алга');
+  /* 2026-12-01 (C27): задаргаа уншигдаагүй бол чимээгүй шугаман дүрмээр бичихгүй */
+  assert.ok(!/catch\s*\{\s*obPlan = null;?\s*\}/.test(U) && !U.includes('loadPkgPlan(pkg.key)'), 'ulsiinKomiss: задаргааны алдааг залгисан хэвээр');
+  assert.ok(U.includes("obPlan = await (await import('./obPlanStrict')).loadPlanStrict(pkg.key);"), 'ulsiinKomiss: loadPlanStrict');
   assert.ok(!U.includes('planPctFromMonths(m, asOf, { start: row.start[b] ?? null, end: row.end[b] ?? null })'), 'ulsiinKomiss: шүүлтгүй дуудлага үлдсэн');
 }
 console.log('✅ төлөвлөгөөт хувь — saneDate');

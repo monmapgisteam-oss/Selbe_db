@@ -346,6 +346,21 @@ export function useSharedDraft({
   useEffect(() => () => { if (hdOverTimer.current) clearTimeout(hdOverTimer.current); }, []);
 
   /**
+   * НҮД РҮҮ ХӨРВҮҮЛЭЛТИЙН САНАМЖ (2026-12-01) — 6 Map ба суурь (`ctx`) нь ЯГ ижил объект бол өмнөх үр дүнг буцаана.
+   * Map-ууд React state (газар дээр нь өөрчлөгддөггүй) тул ижил объект = ижил нүд. Засвар бүрд эффект ба `hdDiff`,
+   * хадгалалт бүрд `hdLocal` 2–3 удаа бүх ноорогийг дахин хөрвүүлдэг байв. Үр дүнг (`Map`) ХЭН Ч газар дээр нь өөрчлөхгүй.
+   */
+  const hdCellsMemo = useRef<{ m: Parameters<typeof mapsToCells>[0]; ctx: HDCtx; cells: Map<string, HDCell> } | null>(null);
+  const hdCells = useCallback((m: Parameters<typeof mapsToCells>[0], ctx: HDCtx): Map<string, HDCell> => {
+    const c = hdCellsMemo.current;
+    if (c && c.ctx === ctx && c.m.draft === m.draft && c.m.ham === m.ham && c.m.aDraft === m.aDraft
+      && c.m.resDraft === m.resDraft && c.m.obDraft === m.obDraft && c.m.obRes === m.obRes) return c.cells;
+    const cells = mapsToCells(m, ctx);
+    hdCellsMemo.current = { m, ctx, cells };
+    return cells;
+  }, []);
+
+  /**
    * ДИФФ — Map-уудыг (`hdMapsRef` — commit-ийн ХАМГИЙН СҮҮЛИЙН утга) `hdPrev`-тэй тулгаж
    * мета · tombstone хөтөлнө; өөрчлөлт байсан эсэхийг буцаана (2026-10-04 аудит).
    */
@@ -353,8 +368,10 @@ export function useSharedDraft({
     if (hdReady.current !== hdKeyRef.current || obStateRef.current === 'loading') return false;
     if (!hdWritableRef.current || !hdPrevW.current || hdExpectEmpty.current) return false;
     if (hdRemapHold.current) return false;
-    const cur = mapsToCells(hdMapsRef.current, hdCtxRef.current);
+    const cur = hdCells(hdMapsRef.current, hdCtxRef.current);
     const prev = hdPrev.current;
+    /* 2026-12-01: суурь нь ЯГ энэ объект (Map-ууд хөдлөөгүй) — тулгах зүйлгүй */
+    if (cur === prev) return false;
     let changed = false;
     let now = 0;
     const stamp = () => (now || (now = hdStamp()));
@@ -386,7 +403,7 @@ export function useSharedDraft({
     if (hdOverAgg.current.n) hdOverFlush();
     if (changed) setHdMetaView(new Map(hdMeta.current));
     return changed;
-  }, [hdStamp, hdKeyRef, obStateRef, hdWritableRef, hdMapsRef, hdCtxRef, meRef, hdOverFlush]);
+  }, [hdStamp, hdKeyRef, obStateRef, hdWritableRef, hdMapsRef, hdCtxRef, meRef, hdOverFlush, hdCells]);
   /** Алдааны дараах дахин оролдлого — backoff-той */
   const hdRetry = useCallback(() => {
     hdSchedule(hdBackoff.current);
@@ -537,7 +554,7 @@ export function useSharedDraft({
    */
   const hdSnapshot = useCallback((): HDClearMark => {
     const local = hdLocal();
-    const cur = mapsToCells(hdMapsRef.current, hdCtxRef.current);
+    const cur = hdCells(hdMapsRef.current, hdCtxRef.current);
     const ts = hdStamp();
     const keys = new Map<string, number>();
     for (const k of cur.keys()) {
@@ -545,7 +562,7 @@ export function useSharedDraft({
       keys.set(k, e ? Math.min(ts, e.at + 1) : ts);
     }
     return { ts, keys };
-  }, [hdLocal, hdMapsRef, hdCtxRef, hdStamp]);
+  }, [hdLocal, hdMapsRef, hdCtxRef, hdStamp, hdCells]);
 
   /** Хүлээгдэж буй цэвэрлэлтийн дахин оролдлого — 5 с → 60 с, 8 удаа; дараа нь сэргээлт (нээх · түгжээ тайлагдах) */
   const hdClearRetry = useCallback((key: string) => {
@@ -696,9 +713,17 @@ export function useSharedDraft({
     hdBusy.current = true;
     const cs = hdClearSeq.current;
     try {
-      hdWriteLocal(key, hdLocal());
+      /* Локал хуулбар алсын уншилтаас ӨМНӨ (сүлжээ унасан ч энэ компьютерт үлдэнэ) */
+      const first = hdLocal();
+      hdWriteLocal(key, first);
+      /* 2026-12-01: хүлээх зуур юу ч хөдлөөгүйг таних тэмдэг — доорх хоёр дахь локал бичилтийг алгасахад */
+      const prev0 = hdPrev.current;
+      const ctx0 = hdCtxRef.current;
+      let mergedIn = false;
       if (hdStoreKey.current !== key && statusRef.current !== 'off') { hdAgain.current = true; return; }
       const store = hdStore.current;
+      /* Уншилт ЭХЭЛСЭН цаг — `store.save`-д «дөнгөж шалгасан» хувилбарын нас (хариу удвал хуучирч, дахин асууна) */
+      const verMs = Date.now();
       const at0 = await store.readAt(key);
       if (!live()) return;
       if (at0 === undefined) {
@@ -715,11 +740,17 @@ export function useSharedDraft({
         const merged = hdMerge(rr.draft, local0) ?? local0;
         hdApply(merged);
         hdLastSeenAt.current = at0 ?? 0;
+        mergedIn = true;
       }
+      /* Хүлээх зуур хийсэн засварыг барина (`hdDiff`) — Map хөдлөөгүй бол хөрвүүлэлт санамжаас (`hdCells`) */
       const local = hdLocal();
       const body = store.mode === 'blob' ? hdSerialize(local, REMOTE_MAX) : '';
       const s = hdSig(local);
-      hdWriteLocal(key, local);
+      /*
+       * 2026-12-01: локал хуулбарыг (localStorage: parse → merge → serialize) хоёр дахь удаа ЗӨВХӨН агуулга хөдөлсөн үед
+       * бичнэ — алсын ноорог нийлсэн, эсвэл хүлээх зуур нүд/суурь өөрчлөгдсөн (`hdPrev` · `ctx` өөр объект болсон).
+       */
+      if (mergedIn || hdPrev.current !== prev0 || hdCtxRef.current !== ctx0) hdWriteLocal(key, local);
       if (s === hdLastSig.current) { if (!hdTimer.current) hdMarkSynced(); return; }
       if (body.length > REMOTE_MAX) {
         setHdSt({ st: 'big' });
@@ -732,7 +763,11 @@ export function useSharedDraft({
       hdBigNoted.current = false;
       setHdSt({ st: 'saving' });
       const gen = hdGen.current;
-      const r = await store.save(key, local, { expectAt: hdLastSeenAt.current, ctx: hdCtxRef.current });
+      /*
+       * 2026-12-01: `verAt` — дээр уншсан `at0` (ЭНЭ хадгалалтын дотор). 1 секундээс залуу бол мөрийн хадгалалт зөрчлийн
+       * шалгалтад ижил асуулгыг давтахгүй; хуучирсан бол өөрөө дахин уншина. `expectAt`-ын шалгалт ХЭВЭЭР.
+       */
+      const r = await store.save(key, local, { expectAt: hdLastSeenAt.current, ctx: hdCtxRef.current, verAt: { at: at0, ms: verMs } });
       if ((r.ok || r.written) && cs !== hdClearSeq.current) { void hdRunClearRef.current(key); return; }
       if (!r.ok && r.conflict) { if (live()) { hdLastSeenAt.current = -1; hdAgain.current = true; } return; }
       if (gen !== hdGen.current || !live()) return;
@@ -945,14 +980,20 @@ export function useSharedDraft({
       if (draft === hdRemapHold.current.draft) return;
       hdRemapHold.current = null;
     }
-    const cur = mapsToCells({ draft, ham, aDraft, resDraft, obDraft, obRes: obResDraft }, hdCtx);
+    /*
+     * 2026-12-01: нүд рүү хөрвүүлэлтийг ЗӨВХӨН хэрэгтэй салаанд (хоосролтын хүлээлт · бичих эрхгүй) хийнэ — бичих эрхтэй
+     * ердийн замд `hdDiff` ганцаараа хөрвүүлнэ (өмнө нь засвар бүрд бүх ноорог 2 удаа хөрвүүлэгддэг байв).
+     */
+    const curOf = () => hdCells({ draft, ham, aDraft, resDraft, obDraft, obRes: obResDraft }, hdCtx);
     const wasW = hdPrevW.current;
     hdPrevW.current = hdWritable;
     if (hdExpectEmpty.current) {
+      const cur = curOf();
       if (!cur.size) { hdExpectEmpty.current = false; hdPrev.current = cur; }
       return;
     }
     if (!hdWritable || !wasW) {
+      const cur = curOf();
       if (wasW && !hdWritable && !hdHold.current && (hdTimer.current || hdBusy.current)) {
         if (hdTimer.current) { clearTimeout(hdTimer.current); hdTimer.current = null; }
         hdWriteLocal(key, hdLocal());
@@ -972,7 +1013,7 @@ export function useSharedDraft({
     hdBackoff.current = 3000;
     if (!hdPrev.current.size && prevSize) hdWriteLocal(key, hdLocal());
     hdSchedule(!hdPrev.current.size && prevSize ? 300 : 1500);
-  }, [draft, ham, aDraft, resDraft, obDraft, obResDraft, hdCtx, hdKeyCur, hdWritable, obState, hdSchedule, hdDiff, hdLocal, hdWriteLocal, hdStamp, meRef]);
+  }, [draft, ham, aDraft, resDraft, obDraft, obResDraft, hdCtx, hdKeyCur, hdWritable, obState, hdSchedule, hdDiff, hdLocal, hdWriteLocal, hdStamp, meRef, hdCells]);
 
   /**
    * МӨЧЛӨГ — 3 с тутам (таб харагдаж байхад) алсын `at`-ыг хямдаар шалгаж,

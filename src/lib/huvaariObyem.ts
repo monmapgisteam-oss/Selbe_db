@@ -6,7 +6,7 @@ import { agsFetch } from '@/modules/sheet/ags';
 import { t as tr } from '@/lib/i18nCore';
 import { AUTH, GUITS, canonPkg } from '@/lib/services';
 import { DAY, spanFrac, type Span } from './plan';
-import { invalidate } from './dataBus';
+import { invalidate, register } from './dataBus';
 import { isLostWrite } from './lostWrite';
 import { ArcGISError } from './query';
 
@@ -387,20 +387,53 @@ export function shiftAnchored<T>(
 /* ══════════════════ Төлөвлөгөөт хувь (S-муруй) ══════════════════ */
 
 /**
+ * САРЫН ЗАДАРГАА АЖЛЫН МУЖААС ГАДУУР УУ (2026-12-01, хэрэглэгч: «шугаман дүрэм рүү шилжих») — муж хүчинтэй (хоёр огноо
+ * төгсгөлөг, эхлэх ≤ дуусах) БА обьёмтой (> 0) аль нэг сар тэр мужтай огт давхцахгүй бол `true`. Ийм задаргаа хуучирсан
+ * (огноо «Гүйцэтгэл бөглөх»-д солигдсон ч 186-ын сарууд хуучин сардаа үлдсэн) — `planPctFromMonths` түүнийг үл тооно,
+ * «Хуваарь» / «Гүйцэтгэл бөглөх» мөрийг тэмдэглэнэ. Муж алга / хагас / урвуу бол `false` (шалгах зүйлгүй).
+ */
+export function monthsOutsideSpan(
+  m: ReadonlyMap<string, number>,
+  span: { start: number | null; end: number | null } | null | undefined,
+): boolean {
+  const s0 = span?.start ?? null;
+  const e0 = span?.end ?? null;
+  if (s0 == null || e0 == null || !Number.isFinite(s0) || !Number.isFinite(e0) || s0 > e0) return false;
+  for (const [k, v] of m) {
+    if (!(v > 0)) continue;
+    const ms = monthStart(k);
+    if (ms == null) continue;
+    if (Math.max(ms, s0) > Math.min(monthEnd(k), e0)) return true;
+  }
+  return false;
+}
+
+/**
  * САРЫН ОБЬЁМООС төлөвлөгөөт гүйцэтгэлийн хувь (0–1) — хэрэглэгчийн шийдвэр №5а.
+ *
+ * 2026-12-01 (хэрэглэгчийн шийдвэр):
+ *   · `total` — ажлын ОДООГИЙН обьём (тэр блокийнх). > 0 бол хуваагч нь ТЭР (сарын нийлбэр 80, обьём 100 → дээд тал нь
+ *     80%); сарын нийлбэр обьёмоос их бол үр дүн 1-ээр хязгаарлагдана. Мэдэгдэхгүй / 0 бол урьдын адил сарын нийлбэрээр.
+ *     Урьд нь үргэлж сарын нийлбэрээр хуваадаг байсан тул батлагдсаны дараа обьём өөрчлөгдөхөд (1,000 → 1,200) задаргаа
+ *     өөрийгөө 100% болгож, долоо хоногийн нэмэгдэл (`weekPct`, ÷ обьём) өөр хуваагчтай нийлдэг байв.
+ *   · Обьёмтой сар ажлын өөрийн хүчинтэй мужтай давхцахгүй бол (`monthsOutsideSpan`) задаргааг ҮЛ ТООНО — `null`, дуудагч
+ *     огнооны шугаман дүрэм рүү шилжинэ. Урьдын «давхцахгүй бол бүтэн сар» дүрмийг ОРЛОНО (эхлээгүй ажил 100% гардаг байв).
  */
 export function planPctFromMonths(
   m: ReadonlyMap<string, number>,
   asOf: number,
   span?: { start: number | null; end: number | null } | null,
+  total?: number | null,
 ): number | null {
-  const total = sumMonths(m);
-  if (!(total > 0)) return null;
+  const sum = sumMonths(m);
+  if (!(sum > 0)) return null;
   const s0 = span?.start ?? null;
   const e0 = span?.end ?? null;
   if (s0 != null && e0 != null && Number.isFinite(s0) && Number.isFinite(e0) && s0 > e0) return null;
   const own = s0 != null && e0 != null && Number.isFinite(s0) && Number.isFinite(e0)
     ? { start: s0, end: e0 } : null;
+  if (own && monthsOutsideSpan(m, own)) return null;
+  const denom = total != null && Number.isFinite(total) && total > 0 ? total : sum;
   const keys = [...m.keys()].sort();
   let done = 0;
   for (const k of keys) {
@@ -408,7 +441,7 @@ export function planPctFromMonths(
     if (ms == null) continue;
     const me = monthEnd(k);
     const v = m.get(k) ?? 0;
-    /* Сарын цонх — ажлын мужтай огтлолцол; давхцахгүй бол бүтэн сар */
+    /* Сарын цонх — ажлын мужтай огтлолцол (обьёмгүй сар давхцахгүй байж болно — бүтэн сараар, нөлөөгүй) */
     let w: Span = { start: ms, end: me };
     if (own) {
       const a = Math.max(ms, own.start);
@@ -419,7 +452,7 @@ export function planPctFromMonths(
     done += v * f;
     if (f < 1) break;
   }
-  return Math.max(0, Math.min(1, done / total));
+  return Math.max(0, Math.min(1, done / denom));
 }
 
 /* ══════════════════ Хүснэгтийн мөр ══════════════════ */
@@ -713,6 +746,75 @@ export async function loadPkgPlan(
   return { plan: toPkgPlan(feats), res: toPkgRes(feats), oids, dups };
 }
 
+/** `loadPkgPlan`-ийн буцаах хэлбэр */
+export type PkgPlanData = Awaited<ReturnType<typeof loadPkgPlan>>;
+
+/** Түүхий мөрүүдийг `bagts`-аар бүлэглэж багц бүрийн `loadPkgPlan`-тай ИЖИЛ бүтэц болгоно (цэвэр — тестлэгдэнэ) */
+export function groupPkgPlans(feats: readonly { attributes: Record<string, unknown> }[]): Map<string, PkgPlanData> {
+  const by = new Map<string, { attributes: Record<string, unknown> }[]>();
+  for (const f of feats) {
+    const k = String(f.attributes.bagts ?? '').trim();
+    if (!k) continue;
+    const list = by.get(k);
+    if (list) list.push(f); else by.set(k, [f]);
+  }
+  const out = new Map<string, PkgPlanData>();
+  for (const [k, list] of by) {
+    const { oids, dups } = indexOids(list);
+    out.set(k, { plan: toPkgPlan(list), res: toPkgRes(list), oids, dups });
+  }
+  return out;
+}
+
+/**
+ * БҮХ БАГЦЫН төлөвлөгөө — хүснэгтийг НЭГ удаа (`turul = 'tolovlolt'`, 2000-аар хуудаслаж) уншиж `bagts`-аар бүлэглэнэ
+ * (2026-12-01, хурдны аудит). Урьд нь төлөвлөгөөт муруй · «Төсөл төлөвлөгөө биелэлт» · сарын мөнгө гурвуулаа `PKGS`-ийн
+ * хуудас бүрээр тус тусдаа `loadPkgPlan` дууддаг байв (хэрэглэгч бүрд 64 хүсэлт). Модулийн кэш: 5 минут, 186-д бичихэд
+ * (`HUVAARI_OBYEM`) болон толгойн «Шинэчлэх»-ээр унана; уналт кэшлэгдэхгүй (дуудагч дахин оролдоход шинээр татна).
+ */
+let allPlansCache: { at: number; p: Promise<Map<string, PkgPlanData>> } | null = null;
+register(() => { allPlansCache = null; }, ['HUVAARI_OBYEM']);
+const ALL_PLANS_TTL_MS = 5 * 60_000;
+export function loadAllPkgPlans(): Promise<Map<string, PkgPlanData>> {
+  if (allPlansCache && Date.now() - allPlansCache.at <= ALL_PLANS_TTL_MS) return allPlansCache.p;
+  const p = (async () => {
+    const rf = await obyemResFields();
+    const outFields = rf.hun == null || rf.mashin == null
+      ? '*'
+      : [...FIELDS, 'bagts', ...(rf.hun ? ['hun_huch'] : []), ...(rf.mashin ? ['mashin_mehanizm'] : [])].join(',');
+    const feats: { attributes: Record<string, unknown> }[] = [];
+    for (let off = 0; ; ) {
+      const j = await agsFetch(`${HUVAARI_OBYEM}/query`, {
+        where: `turul = '${TURUL_PLAN}'`,
+        outFields,
+        orderByFields: 'objectid ASC',
+        resultOffset: String(off),
+        resultRecordCount: '2000',
+        returnGeometry: 'false',
+      });
+      const f = (j.features ?? []) as { attributes: Record<string, unknown> }[];
+      feats.push(...f);
+      if (!f.length || (!j.exceededTransferLimit && f.length < 2000)) break;
+      off += f.length;
+    }
+    return groupPkgPlans(feats);
+  })();
+  const slot = { at: Date.now(), p };
+  allPlansCache = slot;
+  p.catch(() => { if (allPlansCache === slot) allPlansCache = null; });
+  return p;
+}
+
+/**
+ * Багцын төлөвлөгөө — `loadAllPkgPlans`-ын НЭГ уншилтаас (кэштэй). `loadPkgPlan`-тай ижил хэлбэр; мөргүй багц → хоосон.
+ * ЗӨВХӨН УНШИГЧИД: буцаасан Map-ууд бусад дуудагчтай ХУВААЛЦАГДАНА — өөрчилж болохгүй. «Хуваарь»-ийн хадгалах зам
+ * `loadPkgPlan`-аа хэрэглэнэ (шинэ ObjectID хэрэгтэй).
+ */
+export async function loadPkgPlanCached(pkgKey: string): Promise<PkgPlanData> {
+  const all = await loadAllPkgPlans();
+  return all.get(pkgKey) ?? { plan: new Map(), res: new Map(), oids: new Map(), dups: [] };
+}
+
 /**
  * ТӨЛӨВЛӨГӨӨНИЙ МӨРИЙН ТОО — хүснэгт бүхэлдээ (`turul = 'tolovlolt'`), нэг `returnCountOnly` асуулга.
  */
@@ -878,12 +980,17 @@ export function toPkgPct(feats: readonly { attributes: Record<string, unknown> }
 
 const PCT_FIELDS = ['objectid', 'dkey', 'bagts', 'sar', 'sar_txt', 'obyem'];
 
-/** Бүх багцын сарын хувь + `dkey → ObjectID` (бичилтэд). Алдаа шидэгдэнэ — дуудагч «уншигдсангүй» гэж үзнэ (хоосон БИШ). */
-export async function loadPkgPct(): Promise<{ pct: PkgPct; oids: Map<string, number>; dups: number[]; dupsByPkg: Map<string, number[]> }> {
+/**
+ * Бүх багцын сарын хувь + `dkey → ObjectID` (бичилтэд). Алдаа шидэгдэнэ — дуудагч «уншигдсангүй» гэж үзнэ (хоосон БИШ).
+ * @param pkg (2026-12-01) өгвөл ЗӨВХӨН тэр түлхүүрийн (`bagts` — «БАГЦ1» / «CF:<id>») мөрүүд: нэг гэрээг хадгалахад бүх
+ *   гэрээний хувийг татахгүй (`patchPkgPct` · `savePkgPct`)
+ */
+export async function loadPkgPct(pkg?: string): Promise<{ pct: PkgPct; oids: Map<string, number>; dups: number[]; dupsByPkg: Map<string, number[]> }> {
+  const only = pkg == null ? '' : ` AND bagts = '${pkg.replace(/'/g, "''")}'`;
   const feats: { attributes: Record<string, unknown> }[] = [];
   for (let off = 0; ; ) {
     const j = await agsFetch(`${HUVAARI_OBYEM}/query`, {
-      where: `turul = '${TURUL_PCT}'`,
+      where: `turul = '${TURUL_PCT}'${only}`,
       outFields: PCT_FIELDS.join(','),
       orderByFields: 'objectid ASC',
       resultOffset: String(off),
@@ -972,7 +1079,7 @@ export async function patchPkgPct(pkg: string, name: string, patch: ReadonlyMap<
     const { currentUser } = await import('./who');
     if (!canEditMainSpan(currentUser(), name)) throw new Error(tr('Энэ багцын «Үндсэн хугацаа»-г засах эрхгүй — «Санхүү засах» эрх эсвэл тэр багцын хуваарийн зохиогч байх ёстой.'));
   }
-  const { pct, oids, dupsByPkg } = await loadPkgPct();
+  const { pct, oids, dupsByPkg } = await loadPkgPct(pkg);
   const dups = dupsByPkg.get(pkg) ?? [];
   const cur = pct.get(pkg) ?? new Map<string, number>();
   const next = pctPatched(cur, patch);
@@ -987,7 +1094,7 @@ export async function patchPkgPct(pkg: string, name: string, patch: ReadonlyMap<
 /** Нэг багцын сарын хувийг хадгална — ШИНЭЭР уншиж зөрүүг л бичнэ. Буцаах нь (нэмсэн, шинэчилсэн, устгасан). */
 export async function savePkgPct(pkg: string, name: string, next: ReadonlyMap<string, number | null>): Promise<[number, number, number]> {
   requireCap('finEdit');
-  const { pct, oids, dupsByPkg } = await loadPkgPct();
+  const { pct, oids, dupsByPkg } = await loadPkgPct(pkg);
   const dups = dupsByPkg.get(pkg) ?? [];
   const e = pctEdits(pkg, name, pct.get(pkg) ?? new Map(), oids, next);
   e.dups = dups;

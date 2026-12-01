@@ -5,12 +5,22 @@ import { t as tr } from "@/lib/i18nCore";
 import { RO, cls } from "./util";
 import { extraCls, type ExtraCol } from "./extraCols";
 
-export function SheetHead({ sc, nBld, bands, grip, extra = [], compact = false }: {
+export function SheetHead({ sc, nBld, bands, grip, extra = [], compact = false, planFail = false, onPlanRetry }: {
   sc: Schema; nBld: number; bands: ReturnType<typeof seriesBands>; grip: ReturnType<typeof useColWidths>['grip'];
   extra?: ExtraCol[];
   compact?: boolean;
+  /** 2026-12-01 (C27): «Хуваарь»-ийн сарын задаргаа уншигдаагүй — төлөвлөгөөт хувийн дэргэд ил бичнэ (хуудас ажилласаар) */
+  planFail?: boolean;
+  onPlanRetry?: () => void;
 }) {
   const syn = sc.synthetic && nBld === 1;
+  const failNote = planFail ? (
+    <button type="button" onClick={onPlanRetry} disabled={!onPlanRetry} data-plan-fail=""
+      style={{ display: "block", margin: "2px auto 0", padding: "1px 4px", border: "1px solid currentColor", borderRadius: 4, background: "transparent", color: "#b45309", font: "inherit", fontSize: "0.85em", fontWeight: 600, cursor: onPlanRetry ? "pointer" : "default", whiteSpace: "normal" }}
+      title={tr('«Хуваарь»-ийн сарын задаргаа уншигдсангүй — төлөвлөгөөт хувь огнооны шугаман дүрмээр бодогдож байна. Дарж дахин уншина.')}>
+      {tr('сарын задаргаа уншигдсангүй')}
+    </button>
+  ) : null;
   const tall = nBld > 0 && !syn;
   const row2 = tall || syn || extra.length > 0;
   return (
@@ -34,7 +44,7 @@ export function SheetHead({ sc, nBld, bands, grip, extra = [], compact = false }
                 <th rowSpan={4} className={cls("c-vol")} style={cw("vsum", "vol")}>{tr('Обьёмын нийлбэр')}<i {...grip("vsum")} /></th>
                 <th rowSpan={4} className={cls("c-vol")} style={cw("unit", "vol")}>{tr('Нэгж өртөг')}<i {...grip("unit")} /></th>
                 <th rowSpan={4} className={cls("c-money")} style={cw("money", "money")}>{tr('Мөнгөн дүн')}<i {...grip("money")} /></th>
-                <th rowSpan={4} className={cls("c-calc")} style={cw("ci", "calc")}>{tr('Төлөвлөгөөт гүйцэтгэл')}<i {...grip("ci")} /></th>
+                <th rowSpan={4} className={cls("c-calc")} style={cw("ci", "calc")}>{tr('Төлөвлөгөөт гүйцэтгэл')}{failNote}<i {...grip("ci")} /></th>
                 <th rowSpan={4} className={cls("c-calc")} style={cw("cj", "calc")}>{tr('Бодит гүйцэтгэл')}<i {...grip("cj")} /></th>
                 <th rowSpan={4} className={cls("c-calc")} style={cw("ck", "calc")}>{tr('Төлөвлөгөө биелэлт')}<i {...grip("ck")} /></th>
                 </>)}
@@ -44,14 +54,14 @@ export function SheetHead({ sc, nBld, bands, grip, extra = [], compact = false }
                 {syn && (
                   <>
                     <th className={cls("band")}>{tr('Ажил гүйцэтгэл')}</th>
-                    <th className={cls("band pcol")}>{tr('Төлөвлөгөөт гүйцэтгэл')}</th>
+                    <th className={cls("band pcol")}>{tr('Төлөвлөгөөт гүйцэтгэл')}{failNote}</th>
                     {!compact && <th colSpan={2} className={cls("band")}>{tr('Төлөвлөгөөт хуваарь')}</th>}
                   </>
                 )}
                 {nBld > 0 && !syn && (
                   <>
                     <th colSpan={nBld} className={cls("band")}>{tr('Ажил гүйцэтгэл — обьём / хувь ({0} барилга)', nBld)}</th>
-                    <th colSpan={nBld} className={cls("band pcol")}>{tr('Төлөвлөгөөт гүйцэтгэл ({0} барилга)', nBld)}</th>
+                    <th colSpan={nBld} className={cls("band pcol")}>{tr('Төлөвлөгөөт гүйцэтгэл ({0} барилга)', nBld)}{failNote}</th>
                     {!compact && <th colSpan={nBld * 2} className={cls("band")}>{tr('Төлөвлөгөөт хуваарь ({0} барилга)', nBld)}</th>}
                   </>
                 )}

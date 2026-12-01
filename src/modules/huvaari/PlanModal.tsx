@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type KeyboardEvent as KEvt, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent as CEvt, Fragment, type KeyboardEvent as KEvt, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSyncRef } from '@/lib/useSyncRef';
 import { t as tr } from '@/lib/i18nCore';
 import { fixCyr, money2, num } from '@/lib/format';
@@ -9,8 +9,9 @@ import { DAY, endOf, spanDays, type PlanRow, type Span } from '@/lib/plan';
 import { formatDeps, sameDep, type Dep, type DepType } from '@/lib/deps';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import { askConfirm, toastUndo } from '@/lib/confirm';
-import { balanced, monthsOf, sumMonths, sumRes, type MonthRes } from '@/lib/huvaariObyem';
-import { dayToMs, sameRes } from './util';
+import { balanced, monthKey, monthsOf, planPctFromMonths, remapMonths, shiftRes, sumMonths, sumRes, type MonthRes } from '@/lib/huvaariObyem';
+import { ubToday } from '@/lib/projectPlan';
+import { dayToMs, pasteCells, pctVols, sameMonths, sameRes, stepSplits } from './util';
 import { DateField } from './DateField';
 import { HAM_MAX } from './savePrep';
 import { MAX_DAYS } from './types';
@@ -203,16 +204,35 @@ type PlanModalProps = {
   returnFocus?: () => HTMLElement | null;
   /** Ирэх 7 хоногийн обьём (2026-11-11) — ажлын мөрд, идэвхтэй блокоор; `null` = харуулахгүй */
   week?: WeekBoxProps | null;
+  /** Хэмжих нэгж (м³, тн, ш …) — өгөгдвөл «нийт», «Обьём» баганын нэр, долоо хоногийн хайрцагт харагдана (2026-12-01, F24) */
+  negj?: string;
+  /** Ажлын нэгж үнэ (мөнгөн дүн ÷ обьём) — өгөгдвөл сар бүрийн мөнгөн дүнгийн багана гарна (2026-12-01, F22) */
+  unitCost?: number | null;
+  /**
+   * ИДЭВХТЭЙ блокийн бодит гүйцэтгэл (0–1) — проп ӨГӨГДВӨЛ (`null` = хэмжигдээгүй = 0%) толгойд «гүйцэтгэсэн» ба
+   * «өнөөдрийг хүртэл төлөвлөсөн» гарч, өнгөрсөн сарын мөр ялгарна (2026-12-01, F19)
+   */
+  actPct?: number | null;
+  /**
+   * «Задаргааг огноотой хамт шилжүүлэх» товчны ЭХ муж ба задаргаа (2026-12-01, F17). Өгөөгүй бол хадгалагдсан
+   * `r.spans[blk]` · `months` · `res`. Чирээд нээсэн үед дуудагч чирэхийн ӨМНӨХ утгыг өгч болно.
+   */
+  shiftFrom?: { span: Span; months: Map<string, number>; res?: Map<string, MonthRes> } | null;
   /**
    * «Тавих»/«Арилгах» — огноо · уялдаа · сарын обьём+нөөц · бодит огноо · нөөц
    * НЭГ алхамд (null = хөндөхгүй). `blks` — сонгосон блокууд (2026-09-24):
    * `spans` тэдгээрт аль хэдийн тавигдсан; `ob` тэдгээрт хуулагдана;
    * `actual` нь ЗӨВХӨН идэвхтэй `blk`-д (бүртгэл, 2026-09-24 аудит).
+   * 2026-12-01 (U4 · F18): алхам > 0, олон блок үед `ob.byBlk` / `ob.resByBlk` нь блок тус бүрийн ШИЛЖСЭН сарын обьём /
+   * нөөц — тэр блокт `ob.months` / `ob.res`-ийн ОРОНД тавигдана (жагсаалтад байхгүй блокт `months` / `res`).
    */
   onApply: (
     spans: (Span | null)[] | null,
     deps: Dep[] | null,
-    ob: { months: Map<string, number> | null; res: Map<string, MonthRes> | null; byBlk?: Map<number, Map<string, number>> } | null,
+    ob: {
+      months: Map<string, number> | null; res: Map<string, MonthRes> | null;
+      byBlk?: Map<number, Map<string, number>>; resByBlk?: Map<number, Map<string, MonthRes>>;
+    } | null,
     actual: { start: number | null; end: number | null } | null,
     res: { hun: number | null; mashin: number | null } | null,
     blks: number[],
@@ -233,7 +253,9 @@ export type WeekBoxProps = {
 };
 
 /** Ирэх 7 хоногт хийх обьём — нэг тоо, «Хадгалах» товчоор шууд бичигдэнэ */
-function WeekBox({ start, value, vol, canEdit, save }: WeekBoxProps) {
+function WeekBox({ start, value, vol, canEdit, save, negj }: WeekBoxProps & { negj?: string }) {
+  /* 2026-12-01 (F24): хэмжих нэгж өгөгдвөл тооны ард */
+  const unit = negj ? ` ${negj}` : '';
   const [txt, setTxt] = useState(value == null ? '' : String(value));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -262,14 +284,14 @@ function WeekBox({ start, value, vol, canEdit, save }: WeekBoxProps) {
           onChange={(ev) => { setTxt(ev.target.value); setOk(false); }}
           onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); void go(); } }}
         />
-        <span className={h.mdMonth}>{v != null && !bad ? tr('нийт обьёмын {0}', `${num((v / vol) * 100, 2)}%`) : ''}</span>
+        <span className={h.mdMonth}>{negj ? `${negj} ` : ''}{v != null && !bad ? tr('нийт обьёмын {0}', `${num((v / vol) * 100, 2)}%`) : ''}</span>
         {canEdit && (
           <button type="button" className={h.save} disabled={!dirty || busy} onClick={() => void go()}>
             {busy ? tr('Хадгалж байна…') : tr('Хадгалах')}
           </button>
         )}
       </div>
-      {bad && <p className={h.mdWarn} role="alert">{tr('Обьём 0-ээс ажлын нийт обьём ({0}) хүртэл тоо байх ёстой.', num(vol, 2))}</p>}
+      {bad && <p className={h.mdWarn} role="alert">{tr('Обьём 0-ээс ажлын нийт обьём ({0}) хүртэл тоо байх ёстой.', `${num(vol, 2)}${unit}`)}</p>}
       {err && <p className={h.mdWarn} role="alert">{err}</p>}
       {ok && <p className={h.mdPar} role="status">{tr('Хадгалагдав')}</p>}
     </div>
@@ -298,6 +320,7 @@ function initActual(r: PlanRow, blk: number): { aa: string; az: string } {
 function PlanModalBody({
   r, par, blocks, blk, initSel, takt, canEdit, onBlk, onTakt, cands, hasHam, hamKeep, hasActual, obyem = true, months, res, resFields, onClose, onApply,
   badBlks, geree, returnFocus, xLock, planLock, dragged, onKeep, onShiftGroup, onUndo, groupMoney, onPlanGroup, groupPreview, initSpan, groupCurve, groupSub, groupCopyTargets, onCopyGroup, week,
+  negj, unitCost, actPct, shiftFrom,
 }: PlanModalProps) {
   const mdRef = useRef<HTMLDivElement>(null);
   useFocusTrap(mdRef, true, returnFocus);
@@ -337,6 +360,18 @@ function PlanModalBody({
       setKeepOnBlk(mdDirtyRef.current);
       onBlk(Math.min(...next));
     }
+  };
+  /**
+   * ИДЭВХТЭЙ БЛОКИЙГ ШУУД СОЛИХ (2026-12-01, U5). Чип дээрх нэг даралт сонголтод НЭМДЭГ хэвээр (2026-09-24-ний шийдвэр);
+   * энэ нь тусдаа үйлдэл («Идэвхтэй блок» жагсаалт). Сонголт зөвхөн шинэ блок болно — эс бөгөөс «Тавих» шинэ идэвхтэй
+   * блокийн задаргааг өмнөх блокууд дээр дарж бичнэ. Хадгалаагүй оруулга байвал асууна.
+   */
+  const switchBlk = async (k: number) => {
+    if (k === blk || !(k >= 0 && k < blocks.length)) return;
+    if (mdDirtyRef.current && !(await askConfirm(tr('Оруулсан өөрчлөлт хадгалагдаагүй — хаяж «{0}» блок руу шилжих үү?', blocks[k]), { danger: true, ok: tr('Шилжих') }))) return;
+    setKeepOnBlk(false);
+    setSelB(new Set([k]));
+    onBlk(k);
   };
   /** Уялдааны түр жагсаалт — «Тавих» дартал эх мөрөө хөндөхгүй */
   const [dl, setDl] = useState<Dep[]>(r.deps);
@@ -393,6 +428,8 @@ function PlanModalBody({
   const dEdit = canEdit && !r.group && !planLock;
   /** Бүлгээр төлөвлөх горим — бүлгийн огноо · сарын хувь засагдана (доторх ажилд тараана), бүлгийн өөрийн муж хадгалагдахгүй */
   const gEdit = canEdit && r.group && obyem && !!onPlanGroup;
+  /** Блокийг олноор сонгож болох горим — чипийн даралт сонголтод нэмнэ/хасна */
+  const canPick = dEdit || gEdit;
 
   const ms1 = dayToMs(a);
   const ms2 = dayToMs(z);
@@ -445,6 +482,13 @@ function PlanModalBody({
   /** Сарын НӨӨЦ (хүн хүч · машин) — `mv`-тэй зэрэгцээ (2026-09-24) */
   const [mrAll, setMr] = useState<Map<string, MonthRes>>(res);
   const [mvBadK, setMvBadK] = useState<string | null>(null);
+  /** Ажлын сарын ХУВИЙН баганад хэрэглэгчийн бичсэн текст (2026-12-01, F21) — бичээгүй сарын хувь обьёмоос бодогдож харагдана */
+  const [pctTxt, setPctTxt] = useState<Map<string, string>>(() => new Map());
+  /** Буулгалтын үр дүнгийн мэдэгдэл (2026-12-01, U1) — багтаагүй / тоо биш утгын тоо */
+  const [pasteMsg, setPasteMsg] = useState<string | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  /** «Өнөөдөр» (УБ) — нээлтийн агшинд нэг удаа (2026-12-01, F19) */
+  const [today] = useState(() => ubToday());
   /** Бүлгээр төлөвлөх — сар бүрийн хувь (0–100, нийлбэр 100) */
   /* Анхны утга — доторх ажлуудын одоогийн сарын мөнгөөс (бүлгийн мөнгөнд эзлэх хувь); шинэ муж чирсэн бол хоосон */
   const [gp, setGp] = useState<Map<string, number>>(() => {
@@ -486,6 +530,7 @@ function PlanModalBody({
       setA(pi.a); setZ(pi.z);
       setMv(months); setMr(res);
       setMvBadK(null);
+      setPctTxt(new Map()); setPasteMsg(null);
     }
   }
   if ((par?.oid ?? null) !== prevParOid) {
@@ -557,6 +602,160 @@ function PlanModalBody({
     ? (Math.round((total - (mvSum - (mv.get(mFocus) ?? 0))) * 100) / 100) || 0
     : null;
 
+  /* ══════════ САРЫН НҮДНИЙ ҮЙЛДЛҮҮД (2026-12-01) ══════════
+   * U1 олон утга буулгах · U2 дугуй / ↑↓ утгыг өөрчлөхгүй · U6 Enter дараагийн сар, хоосон нүдэнд Enter эсвэл «=»
+   * үлдэгдлээр бөглөнө · U7 хоосон сард 0 тавих товч · F21 хувийн багана. Утгыг ХЭРЭГЛЭГЧ өөрөө өгнө — обьём хэзээ ч
+   * автоматаар сар руу тараагдахгүй (`huvaariObyem.splitByPct`-ийн хориг хэвээр).
+   */
+  type MCol = 'p' | 'v' | 'h' | 'm';
+  /** F24: хэмжих нэгж — өгөгдсөн үед л тооны ард */
+  const unitTxt = negj ? ` ${negj}` : '';
+  /** F22: нэгж үнэ — өгөгдсөн, зөв тоо үед л мөнгөн дүнгийн багана гарна */
+  const cost = unitCost != null && Number.isFinite(unitCost) && unitCost >= 0 ? unitCost : null;
+  /** F19: бодит гүйцэтгэл (хэмжигдээгүй = 0%; төлөвлөснөөс илүү гүйцэтгэл хэвийн тул дээрээс хязгаарлахгүй) */
+  const actFrac = Math.max(0, actPct ?? 0);
+  /** F19: өнөөдрийг хүртэл төлөвлөсөн хувь — цонхны ОДООГИЙН оролтоор, ажлын одоогийн обьёмд хуваана */
+  const planFrac = actPct !== undefined && total != null && ms1 != null && ms2 != null && !bad
+    ? planPctFromMonths(mv, today, { start: ms1, end: ms2 }, total) : null;
+  const curMonth = monthKey(today);
+  /** Сүлжээний баганууд: сар · хувь · обьём · [мөнгөн дүн] · хүн хүч · машин механизм */
+  const gridCols = `auto minmax(54px, 0.7fr) 1fr ${cost != null ? 'auto ' : ''}1fr 1fr`;
+  /** Обьём · хувийн нүд түгжээтэй */
+  const vLock = !canEdit || !!planLock;
+  /** Хүн хүч · машин механизмын нүд түгжээтэй */
+  const rLock = !canEdit || !!xLock;
+  /** Обьёмыг шууд бичсэн сарын хувийн текстийг мартана — хувь обьёмоос бодогдож харагдана */
+  const dropPct = (ks: readonly string[]) => setPctTxt((m) => {
+    if (!ks.some((k) => m.has(k))) return m;
+    const out = new Map(m);
+    for (const k of ks) out.delete(k);
+    return out;
+  });
+  const restOf = (k: string): number => (total == null ? 0
+    : (Math.round((total - (mvSum - (mv.get(k) ?? 0))) * 100) / 100) || 0);
+  const fillRest = (k: string) => {
+    const v = restOf(k);
+    if (vLock || !(v > 0)) return;
+    dropPct([k]);
+    setMvBadK(null);
+    setMv((m) => new Map(m).set(k, v));
+  };
+  /** U7: нийлбэр тэнцсэн үед үлдсэн ХООСОН сар бүрд 0 — хэрэглэгч товчоор баталгаажуулна («хоосон ≠ 0» дүрэм хэвээр) */
+  const zeroEmpty = () => {
+    if (vLock || !mvEmpty.length) return;
+    const ks = mvEmpty.slice();
+    dropPct(ks);
+    setMv((m) => {
+      const out = new Map(m);
+      for (const k of ks) if (out.get(k) == null) out.set(k, 0);
+      return out;
+    });
+  };
+  /** F21: хувийн нүднүүдийг бичнэ (`'' ` = арилгана) — хувьтай сарын обьём `pctVols`-оор бодогдоно */
+  const applyPct = (upd: ReadonlyMap<string, string>) => {
+    if (total == null || vLock) return;
+    const next = new Map(pctTxt);
+    for (const [k, t] of upd) { if (t.trim() === '') next.delete(k); else next.set(k, t.trim()); }
+    const typed = new Map<string, number>();
+    for (const k of mKeys) {
+      const t = next.get(k);
+      if (t == null) continue;
+      const p = Number(t);
+      if (Number.isFinite(p) && p >= 0 && p <= 100) typed.set(k, p);
+    }
+    const direct = new Map<string, number>();
+    for (const k of mKeys) { const v = mv.get(k); if (v != null && !next.has(k)) direct.set(k, v); }
+    const vols = pctVols(total, typed, direct);
+    setPctTxt(next);
+    setMvBadK(null);
+    setMv((m) => {
+      const out = new Map(m);
+      for (const k of upd.keys()) if (!typed.has(k)) out.delete(k);
+      for (const [k, v] of vols) out.set(k, v);
+      return out;
+    });
+  };
+  const pctShown = (k: string): string | number => {
+    const t = pctTxt.get(k);
+    if (t != null) return t;
+    const v = mv.get(k);
+    return v != null && total != null ? Math.round((v / total) * 10000) / 100 : '';
+  };
+  const cellEl = (col: MCol, k: string): HTMLInputElement | null =>
+    gridRef.current?.querySelector<HTMLInputElement>(`input[data-mc="${col}"][data-mk="${k}"]`) ?? null;
+  /** Ижил баганын дээд / доод сарын нүд рүү фокус — шилжсэн бол `true` */
+  const moveCell = (col: MCol, k: string, d: 1 | -1): boolean => {
+    const el = cellEl(col, mKeys[mKeys.indexOf(k) + d] ?? '');
+    if (!el || el.disabled) return false;
+    el.focus();
+    el.select();
+    return true;
+  };
+  const onCellKey = (col: MCol, k: string) => (e: KEvt<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    /* U2: ↑/↓ нь number нүдний утгыг 0.01-ээр өөрчилдөг байв — оронд нь дээд/доод сар руу шилжинэ */
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveCell(col, k, e.key === 'ArrowDown' ? 1 : -1); return; }
+    /* U6: «=» (хэзээ ч) эсвэл ХООСОН нүдэнд Enter — үлдэгдлээр бөглөнө */
+    if (col === 'v' && !e.shiftKey && (e.key === '=' || (e.key === 'Enter' && mv.get(k) == null && e.currentTarget.value === '')) && restOf(k) > 0) {
+      e.preventDefault(); e.stopPropagation();
+      fillRest(k);
+      return;
+    }
+    if (e.key === '=') { e.preventDefault(); return; }
+    /* U6: Enter — дараагийн сар; сүүлчийн сард л цонхны `onEnter` («Тавих») руу дамжина */
+    if (e.key === 'Enter' && !e.shiftKey && moveCell(col, k, 1)) { e.preventDefault(); e.stopPropagation(); }
+  };
+  /** U1: хүснэгтээс хуулсан багана / мужийг фокустай нүднээс доош (таб байвал обьём → хүн хүч → машин механизм) буулгана */
+  const onCellPaste = (col: MCol, k: string) => (e: CEvt<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    const cols: (MCol | null)[] = col === 'p' ? [vLock ? null : 'p']
+      : (['v', 'h', 'm'] as const).slice(['v', 'h', 'm'].indexOf(col)).map((c) => ((c === 'v' ? vLock : rLock) ? null : c));
+    const got = pasteCells(text, mKeys, mKeys.indexOf(k), cols);
+    if (!got.cells) return;
+    /* Ганц энгийн тоо — хөтчийн өөрийн буулгалт (нүдэн дэх сонголтыг хүндэтгэнэ) */
+    if (got.cells === 1 && /^\s*\d*\.?\d+\s*$/.test(text)) return;
+    e.preventDefault();
+    const vs = got.set.filter((x) => x.col === 'v');
+    if (vs.length) {
+      dropPct(vs.map((x) => x.k));
+      setMvBadK(null);
+      setMv((m) => { const out = new Map(m); for (const x of vs) out.set(x.k, x.v); return out; });
+    }
+    const rs = got.set.filter((x) => x.col === 'h' || x.col === 'm');
+    if (rs.length) {
+      setMr((m) => {
+        const out = new Map(m);
+        for (const x of rs) {
+          const cur = out.get(x.k) ?? { hun: null, mashin: null };
+          out.set(x.k, { ...cur, [x.col === 'h' ? 'hun' : 'mashin']: Math.floor(x.v) });
+        }
+        return out;
+      });
+    }
+    const ps = got.set.filter((x) => x.col === 'p');
+    if (ps.length) applyPct(new Map(ps.map((x) => [x.k, String(x.v)])));
+    const msg = [
+      got.dropped > 0 ? tr('{0} утга мужид багтсангүй', num(got.dropped)) : '',
+      got.bad > 0 ? tr('{0} утга тоо биш тул алгасав', num(got.bad)) : '',
+    ].filter(Boolean).join(' · ');
+    setPasteMsg(msg || null);
+  };
+  /** Сарын нүдний нийтлэг шинж — фокус (үлдэгдэл), дугуй (U2), товч (U2 · U6), буулгах (U1) */
+  const cellProps = (col: MCol, k: string) => ({
+    'data-mc': col,
+    'data-mk': k,
+    onFocus: () => setMFocus(k),
+    onBlur: (e: { relatedTarget: EventTarget | null }) => {
+      /* «Үлдэгдлээр бөглөх» товч руу Tab-аар очиход товч алга болохгүй (U6) */
+      if ((e.relatedTarget as HTMLElement | null)?.dataset?.mdRest != null) return;
+      setMFocus((f) => (f === k ? null : f));
+    },
+    /* U2: фокустай number нүдэн дээр дугуй гүйлгэхэд утга өөрчлөгддөг — фокусыг авч хуудсыг гүйлгүүлнэ */
+    onWheel: (e: { currentTarget: HTMLInputElement }) => e.currentTarget.blur(),
+    onKeyDown: onCellKey(col, k),
+    onPaste: onCellPaste(col, k),
+  });
+
   /**
    * ОЛОН БЛОКТ УЯЛДАА ХУУЛАХ (2026-10-04, хэрэглэгч: «холбоос сонгож бусад блокуудыг
    * давхар сонгож оруулахад бусад блок дээр холбоос хуулагдахгүй — нэг ажлыг дахин
@@ -613,7 +812,33 @@ function PlanModalBody({
   );
   useSyncRef(mdDirtyRef, mdDirty);
   const obArg = { months: total == null ? null : mv, res: obyem && !xLock && (mrDirty || mrHas) ? mr : null };
-  const obBlks = takt > 0 ? [blk] : [...selB];
+  /**
+   * АЛХАМТАЙ «ТАВИХ» (2026-12-01, U4 · F18): алхам > 0, олон блок сонгосон, сарын обьёмтой ажилд «Тавих» нь идэвхтэй
+   * блокийн задаргааг (обьём + хүн хүч / машин механизм) блок бүрийн шилжилтээр БҮХ сонгосон блокт нэг дор тавина
+   * (`stepSplits`). Урьд нь огноо бүх блокт, сарын обьём зөвхөн идэвхтэй блокт тавигдаж, үлдсэн блок задаргаагүй үлддэг
+   * байв. «Тавих» энэ замд зөвхөн задаргаа бүрэн, тэнцсэн (`mvOk`) үед л хүрнэ. Обьёмгүй ажилд урьдын адил.
+   */
+  const stepAll = takt > 0 && selB.size > 1 && total != null;
+  const obBlks = takt > 0 && !stepAll ? [blk] : [...selB];
+  /* 2026-12-01 (F17): «Задаргааг огноотой хамт шилжүүлэх» — эх муж → одоогийн огноо руу `remapMonths` (нийлбэр хадгалагдана).
+     ЗӨВХӨН товч дарахад; огноо солигдоход автоматаар БИШ (мужаас гарсан сарын утга урьдын адил хасагдаж харагдана). */
+  const sfSpan = shiftFrom ? shiftFrom.span : own ?? null;
+  const sfMonths = shiftFrom ? shiftFrom.months : months;
+  const sfRes = shiftFrom ? shiftFrom.res ?? res : res;
+  /* Зөвхөн огноо эх мужаас ӨӨР үед л бодогдоно (React Compiler өөрөө санана — гар `useMemo` хэрэггүй) */
+  const sfTo = dEdit && total != null && sfSpan && ms1 != null && ms2 != null && !bad && !spanLong
+    && (sfSpan.start !== ms1 || sfSpan.end !== ms2) && sumMonths(sfMonths) > 0
+    ? remapMonths(sfMonths, sfSpan, { start: ms1, end: ms2 }) : null;
+  const canShiftSplit = !!sfTo && !sameMonths(sfTo, mv);
+  const shiftSplit = () => {
+    if (!sfTo || !sfSpan || ms1 == null || ms2 == null) return;
+    const to = { start: ms1, end: ms2 };
+    setPctTxt(new Map());
+    setMvBadK(null);
+    setMv(new Map(sfTo));
+    /* Нөөц — зөвхөн урт хэвээр шилжсэн үед (сарын зөрүүгээр); урт өөрчлөгдсөн бол хөндөхгүй */
+    if (!xLock && to.end - to.start === sfSpan.end - sfSpan.start) setMr(shiftRes(to, sfSpan, sfRes));
+  };
   /** Бодит огноо тавигдах блокууд (2026-09-29) — сонгосон бүгд, алхамаас үл хамаарна */
   const actBlks = [...selB];
 
@@ -638,7 +863,10 @@ function PlanModalBody({
       const shift = takt > 0 ? (b - blk) * takt * DAY : 0;
       next[b] = b === blk ? { start: ms1, end: ms2 } : { start: ms1 + shift, end: endOf(ms1 + shift, len) };
     }
-    onApply(next, depsDirty ? dlOut : null, obArg, actArg, resArg, obBlks, actBlks);
+    /* 2026-12-01 (U4 · C29 · F18): алхамтай үед бусад блокийн задаргаа өдрийн хувиар шилжиж хамт явна */
+    const st = stepAll ? stepSplits({ start: ms1, end: ms2 }, takt, blk, [...selB], obArg.months, obArg.res) : null;
+    const ob = st ? { ...obArg, byBlk: st.byBlk, ...(obArg.res ? { resByBlk: st.resByBlk } : {}) } : obArg;
+    onApply(next, depsDirty ? dlOut : null, ob, actArg, resArg, obBlks, actBlks);
     onClose();
   };
 
@@ -652,28 +880,15 @@ function PlanModalBody({
   const copyShifted = async () => {
     if (copyOff || r.group || !copyTargets.length || ms1 == null || ms2 == null) return;
     if (!(await askConfirm(tr('Идэвхтэй блокийн сарын задаргааг сонгосон {0} блокт алхмаар шилжүүлж хуулах уу? Тэдгээр блокийн одоогийн задаргаа дарагдана.', num(copyTargets.length)), { ok: tr('Хуулах') }))) return;
-    const len = spanDays({ start: ms1, end: ms2 });
+    /* 2026-12-01 (C29 · F18): сарыг БАЙРЛАЛААР (i-р сар → i-р сар) биш ӨДРИЙН ХУВИАР буулгана (`stepSplits` → `remapMonths`) —
+       урьд нь шилжсэн блокийн шинэ сар хоосон үлдэж, задаргаа огноотойгоо таарахгүй байв (01-16…02-15 50/50, алхам 15 →
+       01-31…03-02 мөн 50/50, 3-р сар алга). Хүн хүч, машин механизм мөн шилжиж хамт хуулагдана (`resByBlk`). */
     const next = r.spans.slice();
-    const jobs: { b: number; out: Map<string, number> }[] = [];
-    for (const b of copyTargets) {
-      const shift = (b - blk) * takt * DAY;
-      const sp = { start: ms1 + shift, end: endOf(ms1 + shift, len) };
-      const keys = monthsOf(sp);
-      if (!keys.length) continue;
-      next[b] = sp;
-      const out = new Map<string, number>();
-      mKeys.forEach((k, i) => {
-        const v = mv.get(k);
-        if (v == null) return;
-        const tk = keys[Math.min(i, keys.length - 1)];
-        /* Тойруулахгүй — 0.01-ээр тойруулбал бага/нарийн обьём (0.0052 → 0) тэнцвэрээ алдаж илгээх боломжгүй болдог байв */
-        out.set(tk, (out.get(tk) ?? 0) + v);
-      });
-      jobs.push({ b, out });
-    }
-    if (!jobs.length) return;
-    const blks = jobs.map((j) => j.b);
-    onApply(next, null, { months: null, res: null, byBlk: new Map(jobs.map((j) => [j.b, j.out])) }, null, null, blks, blks);
+    const st = stepSplits({ start: ms1, end: ms2 }, takt, blk, copyTargets, mv, obArg.res);
+    if (!st.byBlk.size) return;
+    for (const [b, sp] of st.spans) next[b] = sp;
+    const blks = [...st.byBlk.keys()];
+    onApply(next, null, { months: null, res: null, byBlk: st.byBlk, ...(obArg.res ? { resByBlk: st.resByBlk } : {}) }, null, null, blks, blks);
   };
 
   const gpSum = mKeys.reduce((acc, k) => acc + (gp.get(k) ?? 0), 0);
@@ -776,21 +991,44 @@ function PlanModalBody({
                 title={[
                   k === blk ? tr('Идэвхтэй блок — огноо, сарын суурь эндээс') : '',
                   bad ? tr('Энэ блокийн сарын задаргааны нийлбэр обьёмтой тэнцэхгүй') : '',
+                  /* 2026-12-01 (U5): дарахад юу болохыг ил хэлнэ — нэг даралт сонголтод нэмнэ/хасна, нээхгүй */
+                  canPick && k !== blk
+                    ? (selB.has(k)
+                      ? tr('Сонгогдсон — «Тавих» дарвал идэвхтэй блокийн огноо, задаргаагаар дарагдана. Дарвал сонголтоос хасна')
+                      : tr('Дарвал сонголтод нэмнэ (нээхгүй). Энэ блокийг нээхийн тулд «Идэвхтэй блок» жагсаалтаас сонгоно'))
+                    : '',
                 ].filter(Boolean).join(' · ') || undefined}
                 onClick={() => toggleB(k)}>
                 {bad ? `⚠ ${b}` : b}
               </button>
             );
           })}
-          {(dEdit || gEdit) && blocks.length > 1 && (
+          {canPick && blocks.length > 1 && (
             <>
               <button type="button" className={h.tlZoomB}
                 onClick={() => setSelB(new Set(blocks.map((_, k) => k)))}>{tr('Бүгд')}</button>
               <button type="button" className={h.tlZoomB}
-                onClick={() => setSelB(new Set([blk]))}>{tr('Цэвэрлэх')}</button>
+                title={tr('Сонголтыг цуцалж зөвхөн идэвхтэй блокийг үлдээнэ — огноо, задаргааг арилгахгүй')}
+                onClick={() => setSelB(new Set([blk]))}>{tr('Зөвхөн идэвхтэй блок')}</button>
+              {/* 2026-12-01 (U5): идэвхтэй блокийг шууд солих тусдаа үйлдэл — чипийн нэг даралт сонголтод нэмдэг хэвээр */}
+              <label className={h.mdBlkAct}>
+                {tr('Идэвхтэй блок')}
+                <select className={`${h.select} ${h.mdBlkSel}`} value={blk}
+                  title={tr('Сонгосон блокийн огноо, сарын задаргааг нээнэ — сонголт зөвхөн тэр блок болно')}
+                  onChange={(e) => void switchBlk(Number(e.target.value))}>
+                  {blocks.map((b, k) => <option key={b} value={k}>{chipBad(k) ? `⚠ ${b}` : b}</option>)}
+                </select>
+              </label>
             </>
           )}
-          {selB.size > 1 && <span className={h.mdParWork}>{tr('{0} блокт тавина', num(selB.size))}</span>}
+          {selB.size > 1 && (
+            <span className={h.mdParWork}>
+              {/* 2026-12-01 (U4): «Тавих» яг юуг хэдэн блокт тавихыг хэлнэ */}
+              {!dEdit || takt <= 0 ? tr('{0} блокт тавина', num(selB.size))
+                : stepAll ? tr('огноо, сарын обьём, хүн хүч, машин механизм {0} блокт алхмаар шилжиж тавигдана', num(selB.size))
+                : tr('огноо {0} блокт алхмаар шилжиж тавигдана', num(selB.size))}
+            </span>
+          )}
         </div>
 
         {pspan && (
@@ -1064,7 +1302,7 @@ function PlanModalBody({
         )}
 
         {/* ── ИРЭХ 7 ХОНОГИЙН ОБЬЁМ (2026-11-11) — шууд хадгална, ТТБ-ийн «Ирэх долоо хоног»-ийн төлөвлөгөөт хувьд орно ── */}
-        {week && <WeekBox key={`${week.start}|${blk}`} {...week} />}
+        {week && <WeekBox key={`${week.start}|${blk}`} {...week} negj={negj} />}
 
         {/* ── САРЫН ОБЬЁМ ── */}
         {total == null && !r.group && (
@@ -1077,9 +1315,20 @@ function PlanModalBody({
             <div className={h.mdDepsHead}>
               {tr('Сарын обьём')}
               <span className={h.mdDepsN}>
-                {tr('нийт')} {num(total, 2)}
+                {tr('нийт')} {num(total, 2)}{unitTxt}
               </span>
+              {cost != null && <span className={h.mdDepsN}>{tr('мөнгөн дүн')} {money2(total * cost)}</span>}
             </div>
+            {/* 2026-12-01 (F19): бодит гүйцэтгэл ба өнөөдрийг хүртэл төлөвлөсөн — дахин төлөвлөхөд харьцуулна. Сар тутмын бодит
+                обьёмын эх ажлын түвшинд алга тул нийлбэр дүнгээр; хэмжигдээгүй гүйцэтгэл = 0%. */}
+            {actPct !== undefined && (
+              <p className={h.mdPar}>
+                {tr('гүйцэтгэсэн')}: <b className="num">{num(total * actFrac, 2)}{unitTxt}</b> ({num(actFrac * 100, 2)}%)
+                {' · '}{tr('өнөөдрийг хүртэл төлөвлөсөн')}: {planFrac == null ? '—' : (
+                  <><b className="num">{num(total * planFrac, 2)}{unitTxt}</b> ({num(planFrac * 100, 2)}%)</>
+                )}
+              </p>
+            )}
 
             {mKeys.length === 0 ? (
               <p className={h.mdPar}>
@@ -1091,27 +1340,45 @@ function PlanModalBody({
                     12–32 мөр, дотроо гүйнэ (`mdMonthGrid`). Нөөцийн багана
                     хүснэгтийн талбар байхгүй ч БӨГЛӨГДӨНӨ (ноорог/илгээлтэд явна),
                     хадгалахад л алгасаж анхааруулна. */}
-                <div className={h.mdMonthGrid}>
+                {/* 2026-12-01: + «%» багана (F21 — хэрэглэгчийн бичсэн хувиас обьём бодогдоно), нэгж үнэ өгөгдвөл «Мөнгөн дүн»
+                    (F22); нүд бүрд олон утга буулгана (U1), дугуй / ↑↓ утгыг өөрчлөхгүй (U2), Enter дараагийн сар (U6). */}
+                <div className={h.mdMonthGrid} ref={gridRef} style={{ gridTemplateColumns: gridCols }}>
                   <span className={h.mdMonthHead}>{tr('Сар')}</span>
-                  <span className={h.mdMonthHead}>{tr('Обьём')}</span>
+                  <span className={h.mdMonthHead}>%</span>
+                  <span className={h.mdMonthHead}>{negj ? `${tr('Обьём')} (${negj})` : tr('Обьём')}</span>
+                  {cost != null && <span className={h.mdMonthHead}>{tr('Мөнгөн дүн')}</span>}
                   <span className={h.mdMonthHead}>{tr('Хүн хүч')}</span>
                   <span className={h.mdMonthHead}>{tr('Машин механизм')}</span>
                   {mKeys.map((k) => (
                     <Fragment key={k}>
-                      <span className={h.mdMonth}>{k}</span>
+                      <span className={`${h.mdMonth}${actPct !== undefined && k < curMonth ? ` ${h.mdMonthPast}` : ''}`}
+                        title={actPct !== undefined && k < curMonth ? tr('Өнгөрсөн сар') : undefined}>{k}</span>
+                      <input
+                        type="number"
+                        className={`${h.numIn} ${h.mdMonthIn}`}
+                        value={pctShown(k)}
+                        disabled={vLock}
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        aria-label={tr('{0}-ны хувь', k)}
+                        title={tr('Нийт обьёмын хувь — бичихэд энэ сарын обьём бодогдоно')}
+                        {...cellProps('p', k)}
+                        onChange={(e) => applyPct(new Map([[k, e.target.value]]))}
+                      />
                       <input
                         type="number"
                         className={`${h.numIn} ${h.mdMonthIn}`}
                         value={mv.get(k) ?? ''}
-                        disabled={!canEdit || !!planLock}
+                        disabled={vLock}
                         min={0}
                         step="0.01"
                         aria-label={tr('{0}-ны обьём', k)}
                         placeholder={mFocus === k && mRest != null && mRest >= 0 ? num(mRest, 2) : undefined}
-                        onFocus={() => setMFocus(k)}
-                        onBlur={() => setMFocus((f) => (f === k ? null : f))}
+                        {...cellProps('v', k)}
                         onChange={(e) => {
                           const t = e.target.value.trim();
+                          dropPct([k]);
                           setMvBadK(t !== '' && (!Number.isFinite(Number(t)) || Number(t) < 0) ? k : null);
                           setMv((m) => {
                             const out = new Map(m);
@@ -1125,18 +1392,24 @@ function PlanModalBody({
                           });
                         }}
                       />
+                      {cost != null && <span className="num">{mv.get(k) != null ? money2((mv.get(k) ?? 0) * cost) : '—'}</span>}
                       <input type="number" className={`${h.numIn} ${h.mdMonthIn}`} min={0} step={1}
-                        value={mr.get(k)?.hun ?? ''} disabled={!canEdit || !!xLock}
+                        value={mr.get(k)?.hun ?? ''} disabled={rLock}
                         aria-label={tr('{0}-ны хүн хүч', k)}
+                        {...cellProps('h', k)}
                         onChange={(e) => setMrCell(k, 'hun', e.target.value)} />
                       <input type="number" className={`${h.numIn} ${h.mdMonthIn}`} min={0} step={1}
-                        value={mr.get(k)?.mashin ?? ''} disabled={!canEdit || !!xLock}
+                        value={mr.get(k)?.mashin ?? ''} disabled={rLock}
                         aria-label={tr('{0}-ны машин механизм', k)}
+                        {...cellProps('m', k)}
                         onChange={(e) => setMrCell(k, 'mashin', e.target.value)} />
                     </Fragment>
                   ))}
+                  {/* 2026-12-01 (U3): нийлбэр ҮРГЭЛЖ бүтэн дүн — урьд нь фокустай сарыг хассан дүн гардаг байв */}
                   <span className={h.mdMonthTot}>{tr('Нийлбэр')}</span>
-                  <span className={`${h.mdMonthTot} num`}>{num(mFocus != null ? mvSum - (mv.get(mFocus) ?? 0) : mvSum, 2)}</span>
+                  <span className={`${h.mdMonthTot} num`}>{num((mvSum / total) * 100, 2)}%</span>
+                  <span className={`${h.mdMonthTot} num`}>{num(mvSum, 2)}</span>
+                  {cost != null && <span className={`${h.mdMonthTot} num`}>{money2(mvSum * cost)}</span>}
                   <span className={`${h.mdMonthTot} num`}>{mrSum.hun != null ? num(mrSum.hun) : '—'}</span>
                   <span className={`${h.mdMonthTot} num`}>{mrSum.mashin != null ? num(mrSum.mashin) : '—'}</span>
                 </div>
@@ -1152,28 +1425,11 @@ function PlanModalBody({
                   </p>
                 )}
 
-                {mFocus != null && mRest != null && (
-                  <p className={h.mdPar}>
-                    {tr('{0}-ыг оруулахгүй нийлбэр', mFocus)}: <b className="num">{num(mvSum - (mv.get(mFocus) ?? 0), 2)}</b>
-                    {' · '}{tr('үлдэгдэл')}: <b className="num">{num(mRest, 2)}</b>
-                    {mRest > 0 && canEdit && !planLock && (
-                      <>
-                        {' '}
-                        <button type="button" className={h.mdSnap}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            const k = mFocus;
-                            setMv((m) => new Map(m).set(k, mRest));
-                          }}>
-                          {tr('Үлдэгдлээр бөглөх')}
-                        </button>
-                      </>
-                    )}
-                  </p>
-                )}
-                {(mFocus == null || mRest == null) && (
+                {pasteMsg && <p className={h.mdWarn} role="status">{tr('Буулгалт')}: {pasteMsg}</p>}
+                {/* 2026-12-01 (U3): төлөвийн мөр нүдэнд бичиж байх үед ч харагдана, бичих бүрд шинэчлэгдэнэ — урьд нь фокустай үед
+                    нуугдаж, илүү/дутууг нүднээс гарсны дараа л мэддэг байв. «Үлдэгдлээр бөглөх» энэ мөрөнд (U6: гараас ч хүрнэ). */}
                 <p className={mvOk ? h.mdPar : h.mdWarn}>
-                  {tr('Нийлбэр')}: <b className="num">{num(mvSum, 2)}</b>
+                  {tr('Нийлбэр')}: <b className="num">{num(mvSum, 2)}</b> / <span className="num">{num(total, 2)}{unitTxt}</span>
                   {mvOk ? (
                     <> · {tr('нийт обьёмтой тэнцэв')}</>
                   ) : (
@@ -1194,7 +1450,39 @@ function PlanModalBody({
                       )}
                     </>
                   )}
+                  {mFocus != null && mRest != null && mRest > 0 && !vLock && mv.get(mFocus) !== mRest && (
+                    <>
+                      {' '}
+                      <button type="button" className={h.mdSnap} data-md-rest=""
+                        title={tr('{0}-д {1}-ийг тавина. Гараас: хоосон нүдэнд Enter эсвэл «=»', mFocus, num(mRest, 2))}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onBlur={(e) => { if ((e.relatedTarget as HTMLElement | null)?.dataset?.mk == null) setMFocus(null); }}
+                        onClick={() => { const k = mFocus; fillRest(k); cellEl('v', k)?.focus(); }}>
+                        {tr('Үлдэгдлээр бөглөх')}
+                      </button>
+                      <span className={h.mdParWork}> {tr('хоосон нүдэнд Enter эсвэл «=»')}</span>
+                    </>
+                  )}
+                  {/* 2026-12-01 (U7): нийлбэр тэнцсэн ч хоосон сар үлдсэн үед л — сар бүрд 0-ийг гараар бичихийн оронд нэг товч.
+                      Хэрэглэгч өөрөө дарж баталгаажуулна; хоосон сар автоматаар 0 болохгүй. */}
+                  {mvBal && !mvFull && !vLock && (
+                    <>
+                      {' '}
+                      <button type="button" className={h.mdSnap} onClick={zeroEmpty}
+                        title={tr('Хоосон үлдсэн сар бүрд 0 (ажил хийхгүй) гэж тавина: {0}', mvEmpty.join(', '))}>
+                        {tr('Хоосон {0} сард 0 тавих', num(mvEmpty.length))}
+                      </button>
+                    </>
+                  )}
                 </p>
+                {/* 2026-12-01 (F17): огноог зөөсөн үед задаргааг дагуулах — ЗӨВХӨН товчоор, автоматаар биш */}
+                {canShiftSplit && (
+                  <p className={h.mdPar}>
+                    <button type="button" className={h.tlZoomB} onClick={shiftSplit}
+                      title={tr('Сарын обьёмыг хуучин муж ({0} — {1})-аас шинэ огноо руу өдрийн хувиар буулгана — нийлбэр хадгалагдана', sfSpan ? msToDay(sfSpan.start) : '', sfSpan ? msToDay(sfSpan.end) : '')}>
+                      {tr('Задаргааг огноотой хамт шилжүүлэх')}
+                    </button>
+                  </p>
                 )}
                 {dEdit && copyTargets.length > 0 && (
                   <p className={h.mdPar}>

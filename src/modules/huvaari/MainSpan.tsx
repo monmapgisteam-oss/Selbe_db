@@ -189,7 +189,15 @@ function MainSpanList({ canEdit, scope, onClose }: { canEdit: boolean; scope: re
   }, [tick, scope0]);
   const cur = sel == null ? null : rows?.find((r) => r.id === sel) ?? null;
   if (cur) {
-    return <MainSpanDialog key={cur.id} d={cur} canEdit={canEdit || canEditMainSpan(currentUser(), cur.pkgLabel || cur.name)} onClose={() => { setSel(null); setTick((n) => n + 1); }} />;
+    /* 2026-12-01 (S15): юу ч хадгалаагүй хаахад жагсаалтыг дахин татахгүй (урьд нь хаах бүрд бүх гэрээний мөр + сарын хувь
+       дахин ачаалагддаг байв). Хадгалсан бол цонхны өөрийн бичсэн утгаар тухайн мөрийг газар дээр нь шинэчилнэ; хагас
+       бичигдсэн (хувь бичигдээд огноо унасан) үед л серверээс дахин уншина. */
+    return <MainSpanDialog key={cur.id} d={cur} canEdit={canEdit || canEditMainSpan(currentUser(), cur.pkgLabel || cur.name)}
+      onClose={(saved) => {
+        setSel(null);
+        if (saved === 'reload') setTick((n) => n + 1);
+        else if (saved) setRows((rs) => rs?.map((r) => (r.id === cur.id ? { ...r, start: saved.start, end: saved.end, pct: saved.pct } : r)) ?? rs);
+      }} />;
   }
   return (
     <div className={s.dlgBack} role="presentation" onClick={onClose}>
@@ -239,7 +247,12 @@ function MainSpanList({ canEdit, scope, onClose }: { canEdit: boolean; scope: re
   );
 }
 
-function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean; onClose: () => void }) {
+/** Цонх хаагдахад жагсаалтад буцаах утга: хадгалсан суурь · `'reload'` (хагас бичигдсэн — дахин унших) · `null` (юу ч хадгалаагүй) */
+type MainSpanSaved = { start: number | null; end: number | null; pct: Map<string, number> } | 'reload' | null;
+
+function MainSpanDialog({ d, canEdit, onClose: onClose0 }: { d: Contract; canEdit: boolean; onClose: (saved: MainSpanSaved) => void }) {
+  /** Энэ цонхоор бичигдсэн эсэх (2026-12-01, S15): `ok` — бүрэн хадгалсан, `part` — хувь бичигдээд огноо унасан */
+  const [wrote, setWrote] = useState<'no' | 'ok' | 'part'>('no');
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -284,6 +297,7 @@ function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean
     setBusy(true);
     setErr(null);
     setMsg(null);
+    let pctDone = false;
     try {
       const pctDirty = months.some((k) => k in pend);
       /* Сонгосон саруудын зөвхөн ЗАССАН нь — цонх нээлттэй үед өөр хүний бичсэн сарыг дарахгүй */
@@ -291,6 +305,7 @@ function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean
       /* Хувь бичигдээд огноо эрхгүйгээр унахаас хамгаална — «Санхүү засах» эсвэл тэр багцын хуваарийн зохиогч */
       if (!canEditMainSpan(currentUser(), d.pkgLabel || d.name)) throw new Error(tr('Энэ багцын «Үндсэн хугацаа»-г засах эрхгүй — «Санхүү засах» эрх эсвэл тэр багцын хуваарийн зохиогч байх ёстой.'));
       const saved = pctDirty ? await patchPkgPct(d.key, d.pkgLabel || d.name, patch) : null;
+      pctDone = pctDirty;
       const upd: Row = {};
       if (datesDirty) { upd[F.startDate] = startMs; upd[F.endDate] = endMs; }
       if (Object.keys(upd).length) {
@@ -303,12 +318,17 @@ function MainSpanDialog({ d, canEdit, onClose }: { d: Contract; canEdit: boolean
       setEndTxt(dayText(endMs));
       /* Юу ч бичигдээгүй бол «Хадгалагдав» гэж хэлэхгүй */
       if (pctDirty || Object.keys(upd).length) setMsg(tr('Хадгалагдав'));
+      if (pctDirty || Object.keys(upd).length) setWrote((w) => (w === 'part' ? w : 'ok'));
     } catch (e) {
+      /* Хувь бичигдсэний дараа унасан, эсвэл бичилтийн үр дүн тодорхойгүй — хаахад жагсаалт серверээс дахин уншина */
+      if (pctDone || months.some((k) => k in pend) || datesDirty) setWrote('part');
       setErr(userError(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const onClose = () => onClose0(wrote === 'part' ? 'reload' : wrote === 'ok' ? { start: base.start, end: base.end, pct: base.pct } : null);
 
   return (
     <div className={s.dlgBack} role="presentation" onClick={() => { if (!busy && !dirty) onClose(); }}>

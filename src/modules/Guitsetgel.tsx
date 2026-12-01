@@ -19,7 +19,8 @@ import { bagtsFor, bagtsScope, flowAclReady, isViewOnly, resolveFlowStage, subsc
 import { hasCap, subscribeCaps } from '@/lib/caps';
 import { obyemScope, subscribeObyemAcl } from '@/lib/obyemAcl';
 import { initRemote } from '@/lib/permissions';
-import { canonPkg, roleForUser, sameBagts } from '@/lib/services';
+import { bagtsKey, canonPkg, roleForUser, sameBagts } from '@/lib/services';
+import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { scopeHas } from '@/lib/scopedAcl';
 import { Sheet } from '@/modules/sheet/Sheet';
 import { requestFillOpen } from '@/modules/sheet/FillNew';
@@ -27,7 +28,8 @@ import { navDirtyLabels, setNavDirty } from '@/lib/navGuard';
 import { groupWorks, optionsOf, STAGE_LABEL, type Work } from '@/lib/hyanaltGroup';
 import { apply, dismissApplyWarn, reasonMax, REASON_MAX, recheck, resetRegSweep, retryPendingRegistrations, selfBlocks, setDecisionErr, UPPER_SWEEP, useApplyWarns, useDecisionErr, useHyanaltRows } from '@/lib/hyanaltStore';
 import { askConfirm } from '@/lib/confirm';
-import { loadSubmission, type Change, type Submission } from '@/lib/hyanaltDetail';
+import { loadSubmission, loadSubmissionGain, type Change, type Submission } from '@/lib/hyanaltDetail';
+import { fillDayOf, loadArchiveGains, type HistGain, type HistWork } from '@/lib/histGain';
 import { attachHistory, isApproveAct, parseHistory } from '@/lib/hyanaltHistory';
 import { parseOkCells, resolveOk, toOkRefs } from '@/lib/hyanaltOkCells';
 import { TusulNegtgel } from '@/modules/TusulNegtgel';
@@ -643,6 +645,13 @@ function Submitted({
               {tr('Илгээлтийн {0} нүд энэ хуудаснаас хасагдсан блокийнх — буух багана байхгүй тул батлах боломжгүй. Компанид буцааж, тэр блокийн тоог өөрийнх нь хуудсаар илгээлгэнэ үү.', String(data.goneBlock))}
             </div>
           )}
+          {/* 2026-12-01 (C27): сарын задаргаа уншигдаагүй — төлөвлөгөөт хувь шугаман дүрмээр гарсныг ИЛ хэлнэ (урьд нь чимээгүй) */}
+          {data.planFail && (
+            <div className={s.subWarn} role="alert">
+              {tr('Сарын задаргаа уншигдсангүй — доорх төлөвлөгөөт хувь зөвхөн огноогоор бодогдсон тул сарын задаргаатай ажилд зөрж болно.')}{' '}
+              <button type="button" className={s.btn} onClick={() => setTryN((n) => n + 1)}>{tr('Дахин оролдох')}</button>
+            </div>
+          )}
           {(data.skippedHidden ?? 0) > 0 && (
             <div className={s.subWarn} role="status">
               {tr('Хаагдсан блокийн {0} нүдийг алгасав', String(data.skippedHidden))}
@@ -1243,6 +1252,115 @@ const statusOptions = (stage: Stage): StatusOpt[] =>
 /**
  * УРСГАЛЫН ЗУРАГЛАЛ — гурван шат, тус бүрд хүлээгдэж буй ажлын тоо.
  */
+/**
+ * «Хяналтын хугацаа»-ны мөр бүрд багцын гүйцэтгэл: одоо · нэмэгдэх · нийлээд (2026-12-01, хэрэглэгч: «одоо байгаа хувь,
+ * нэмэгдэх хувь, нийлээд болох хувь» · «багана нэмэхгүй») — «Ажил» нүдний доод мөрд. Хянагчийн дэлгэцийн «Зөвшөөрвөл
+ * нэмэгдэх гүйцэтгэл» хайрцагтай НЭГ тооцоо (багцын тал). Илгээлт дахин ирвэл (`at` өөр) дахин бодно.
+ */
+type WaitGainV = { now: number | null; inc: number | null } | 'fail';
+/* 2026-12-01 (хэрэглэгч: «хувь бодолт маш удаан» → «хөнгөн тооцоо, бүгд зэрэг»): илгээлтүүд ЗЭРЭГ; зөвхөн багцын хувьд
+   хэрэгтэйг татна — «Төсөл төлөвлөгөө биелэлт» (төслийн хувь) ачаалахгүй. Томьёо нь `loadFillGain`/`loadFillNow`-ийн багцын тал. */
+async function loadWaitGain(bagts: string, sheetOid: number): Promise<WaitGainV> {
+  try {
+    const bp = await import('@/lib/blockProgress');
+    const [g, uni, wts, prog] = await Promise.all([
+      loadSubmissionGain(bagts, sheetOid),
+      bp.loadBlockUniverse().catch(() => null),
+      bp.loadBlockWeights().catch(() => null),
+      Promise.all([bp.loadPkgProgress(), bp.loadInfraProgress()]).catch(() => null),
+    ]);
+    if (!g) return 'fail';
+    const inc = fillGainOf(g.group, g.labels, g.dB, g.dA, g.synthetic, uni, wts, null).pkg;
+    const now = prog ? (g.synthetic ? prog[1] : prog[0]).get(bagtsKey(g.group))?.pct ?? null : null;
+    return { now, inc };
+  } catch (e) {
+    console.warn('[selbe] илгээлтийн хувь уншигдсангүй', e);
+    return 'fail';
+  }
+}
+function WaitGain({ w }: { w: Work }) {
+  const oid = w.current[F.sheetOid];
+  const at = w.current[F.companySent] ?? '';
+  const [v, setV] = useState<{ k: string; x: WaitGainV } | null>(null);
+  const k = `${oid}|${at}`;
+  useEffect(() => {
+    let alive = true;
+    void loadWaitGain(w.bagts, oid).then((x) => { if (alive) setV({ k: `${oid}|${at}`, x }); });
+    return () => { alive = false; };
+  }, [w.bagts, oid, at]);
+  const x = v && v.k === k ? v.x : null;
+  /* Тус тусын баганад (2026-12-01, хэрэглэгч: «тус тусдаа баганад — бодит хувь, нэмэгдэх хувь, хүрэх хувь») */
+  if (x === null) return <><td className={s.waitNum}>…</td><td className={s.waitNum}>…</td><td className={s.waitNum}>…</td></>;
+  if (x === 'fail') return <><td className={s.waitNum}>—</td><td className={s.waitNum}>—</td><td className={s.waitNum}>—</td></>;
+  return (
+    <>
+      <td className={s.waitNum}>{x.now == null ? '—' : pct(x.now, 2)}</td>
+      <td className={s.waitNum}>{x.inc == null ? '—' : signed(x.inc, 2)}</td>
+      <td className={s.waitNum}>{x.now == null || x.inc == null ? '—' : pct(x.now + x.inc, 2)}</td>
+    </>
+  );
+}
+
+/** Бүрэн батлагдсан огноо — газрын даргын илгээсэн огноо; хуучин мөрд алга бол компанийн илгээсэн огноо */
+const approvedAt = (w: Work): string | null => w.current[F.chiefSent] ?? w.current[F.companySent] ?? null;
+
+/**
+ * «ӨМНӨХ ГҮЙЦЭТГЭЛҮҮД» — бүрэн батлагдсан бүх гүйцэтгэл, шинэ нь дээрээ; багцын бодит · нэмэгдсэн · хүрсэн хувь
+ * (2026-12-01, хэрэглэгч: «өмнөх гүйцэтгэлүүдийн түүх харагдах ёстой доод хэсэгт» · «бүрэн батлагдсан» · «3 хувь бүгд» · «бүгд»).
+ * Хувь — архивын түүхээс НЭГ уншилтаар, бүх мөр зэрэг (`histGain.loadArchiveGains`; гүйцэтгэл бүрийн хуудсыг татахгүй).
+ */
+function HistoryPanel({ works }: { works: Work[] }) {
+  /** `null` = ачаалж байна · `'fail'` = уншигдсангүй */
+  const [got, setGot] = useState<{ of: Work[]; v: Map<string, HistGain> | 'fail' } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const items: HistWork[] = works.map((w) => ({
+      key: w.key,
+      pkg: bagtsKey(w.bagts),
+      day: fillDayOf(w.ajil),
+      sheet: PKGS.find((p) => sameBagts(p.group, w.bagts) && w.ajil.endsWith(`· ${p.name}`))?.key ?? null,
+    }));
+    loadArchiveGains(items).then(
+      (v) => { if (alive) setGot({ of: works, v }); },
+      (e) => { console.warn('[selbe] гүйцэтгэлийн түүхийн хувь уншигдсангүй', e); if (alive) setGot({ of: works, v: 'fail' }); },
+    );
+    return () => { alive = false; };
+  }, [works]);
+  const wait = !got || got.of !== works;
+  const chain = !wait && got.v !== 'fail' ? got.v : null;
+  if (!works.length) return <div className={s.empty}>{tr('Батлагдсан гүйцэтгэл алга')}</div>;
+  const cell = (v: number | null | undefined, f: (x: number) => string) => (
+    <td className={s.waitNum}>{v != null ? f(v) : wait ? '…' : '—'}</td>
+  );
+  return (
+    <table className={s.waitTable}>
+      <thead>
+        <tr>
+          <th>{tr('Багц')}</th><th>{tr('Ажил')}</th><th>{tr('Компани')}</th>
+          <th className={s.waitNum}>{tr('Бодит хувь')}</th><th className={s.waitNum}>{tr('Нэмэгдсэн хувь')}</th><th className={s.waitNum}>{tr('Хүрсэн хувь')}</th>
+          <th>{tr('Шат')}</th><th>{tr('Төлөв')}</th><th>{tr('Батлагдсан огноо')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {works.map((w) => {
+          const h = chain?.get(w.key);
+          const at = approvedAt(w);
+          return (
+            <tr key={w.key}>
+              <td>{tr(w.bagts)}</td><td>{w.ajil}</td><td>{w.company}</td>
+              {cell(h?.before, (x) => pct(x, 2))}
+              {cell(h?.inc, (x) => signed(x, 2))}
+              {cell(h?.after, (x) => pct(x, 2))}
+              <td><Track status={w.status} /></td><td>{STATUS_LABEL[w.status] ?? w.status}</td>
+              <td>{at ? dateTime(at) : '—'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 /** «Хяналтын хугацаа» — хэн дээр хэд хоног хүлээгдэж буй, шатны хугацаа (${STAGE_LIMIT_DAYS} хоног) хэтэрсэн эсэх */
 function WaitPanel({ items }: { items: { w: Work; x: Wait }[] }) {
   if (!items.length) return <div className={s.empty}>{tr('Хяналтад хүлээгдэж буй илгээлт алга')}</div>;
@@ -1268,14 +1386,16 @@ function WaitPanel({ items }: { items: { w: Work; x: Wait }[] }) {
       <table className={s.waitTable}>
         <thead>
           <tr>
-            <th>{tr('Багц')}</th><th>{tr('Ажил')}</th><th>{tr('Компани')}</th><th>{tr('Шат')}</th><th>{tr('Одоо хэн дээр')}</th>
+            <th>{tr('Багц')}</th><th>{tr('Ажил')}</th><th>{tr('Компани')}</th>
+            <th className={s.waitNum}>{tr('Бодит хувь')}</th><th className={s.waitNum}>{tr('Нэмэгдэх хувь')}</th><th className={s.waitNum}>{tr('Хүрэх хувь')}</th>
+            <th>{tr('Шат')}</th><th>{tr('Одоо хэн дээр')}</th>
             <th>{tr('Төлөв')}</th><th>{tr('Ирсэн огноо')}</th><th>{tr('Хүлээгдсэн')}</th>
           </tr>
         </thead>
         <tbody>
           {items.map(({ w, x }) => (
             <tr key={w.key} className={x.overdue ? s.waitLate : undefined}>
-              <td>{tr(w.bagts)}</td><td>{w.ajil}</td><td>{w.company}</td><td><Track status={w.status} /></td><td>{STAGE_LABEL[x.owner]}</td>
+              <td>{tr(w.bagts)}</td><td>{w.ajil}</td><td>{w.company}</td><WaitGain w={w} /><td><Track status={w.status} /></td><td>{STAGE_LABEL[x.owner]}</td>
               <td>{STATUS_LABEL[w.status] ?? w.status}</td>
               <td>{x.since != null ? dateTime(new Date(x.since).toISOString()) : '—'}</td>
               <td>{x.days == null ? '—' : x.days < 1 ? tr('{0} цаг', String(Math.floor(x.days * 24))) : tr('{0} хоног', String(Math.floor(x.days)))}{x.overdue ? ` · ${tr('хугацаа хэтэрсэн')}` : ''}</td>
@@ -1348,6 +1468,15 @@ export function HyanaltHugatsaa() {
       .flatMap((w) => { const x = waitOf(w.current, w.status, now); return x ? [{ w, x }] : []; })
       .sort((a, b) => (b.x.days ?? -1) - (a.x.days ?? -1));
   }, [rows, scope, now]);
+  /* Бүрэн батлагдсан гүйцэтгэлүүд — багцаар, дотроо шинэ нь дээрээ (`now`-оос хамаарахгүй: минутын шинэчлэлт дахин ачаалуулахгүй) */
+  const history = useMemo(() => {
+    const all = groupWorks(rows);
+    return (scope ? all.filter((w) => scopeHas(scope, w.bagts)) : all)
+      .filter((w) => w.status === STATUS.transferred)
+      /* 2026-12-01 (хэрэглэгч: «багцын нэрээр хамт байх ёстой, бүлэглэх шаардлагагүй»): багцаар эрэмбэлнэ, дотроо шинэ нь дээрээ */
+      .sort((a, b) => a.bagts.localeCompare(b.bagts, 'mn', { numeric: true })
+        || (approvedAt(b) ?? '').localeCompare(approvedAt(a) ?? '') || b.current.__oid - a.current.__oid);
+  }, [rows, scope]);
   return (
     <div className={s.wrap}>
       <header className={s.head}><div className={s.title}>{tr('Хяналтын хугацаа')}</div></header>
@@ -1359,6 +1488,12 @@ export function HyanaltHugatsaa() {
           </div>
         )}
         {loading ? <Loading /> : <WaitPanel items={waits} />}
+        {!loading && (
+          <>
+            <div className={s.histTitle}>{tr('Өмнөх гүйцэтгэлүүд')}</div>
+            <HistoryPanel works={history} />
+          </>
+        )}
       </div>
     </div>
   );

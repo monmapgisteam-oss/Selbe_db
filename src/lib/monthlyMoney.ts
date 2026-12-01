@@ -14,7 +14,10 @@ import { CONTRACTED, cfStartKeyOf, type CfPlanRow } from '@/lib/gdash';
 import { PKGS, loadSchema, type Pkg, type Schema } from '@/modules/sheet/bagts.pkg';
 import { loadRows } from '@/modules/sheet/bagtsSheet';
 import { PLAN_COVERAGE_MIN, planFields } from '@/lib/planProgress';
-import { cfIdOfPctKey, countPlanRows, loadPkgPct, loadPkgPlan, monthStart, type PkgPlan, type PkgPct } from '@/lib/huvaariObyem';
+import {
+  cfIdOfPctKey, countPlanRows, loadPkgPct, loadPkgPlanCached, monthKey, monthStart, monthsOutsideSpan, sumMonths,
+  type PkgPlan, type PkgPct,
+} from '@/lib/huvaariObyem';
 
 /* ══════════════════ Эх ══════════════════ */
 
@@ -75,39 +78,96 @@ export function moneyRowOf(r: Readonly<Record<string, unknown>>): MoneyRow | nul
 
 /* ══════════════════ Хуудас → сарын ₮ (цэвэр) ══════════════════ */
 
-/** `SheetRow`-ийн хэрэгтэй хэсэг */
-export type UnitRow = { des: number | null; unit: number | null; group?: boolean };
+/**
+ * `SheetRow`-ийн хэрэгтэй хэсэг. 2026-12-01: `money` · `vol` — нэгж өртөггүй мөрийн өртгийг «мөнгөн дүн ÷ обьём»-оор
+ * сэргээхэд; `start` · `end` (блокийн индексээр) — хуучирсан задаргааг (`monthsOutsideSpan`) танихад. Бүгд заавал биш.
+ */
+export type UnitRow = {
+  des: number | null; unit: number | null; group?: boolean;
+  money?: number | null; vol?: number | null;
+  start?: readonly (number | null)[]; end?: readonly (number | null)[];
+};
 
 export type SheetMoney = {
   /** «YYYY-MM» → ₮ */
   byMonth: Map<string, number>;
-  /** Нэгж өртөггүй тул ₮ болоогүй (ажил × блок × сар) нүдний тоо */
+  /** Нэгж өртөггүй (мөнгөн дүн ÷ обьёмоор ч сэргээгдэхгүй) тул ₮ болоогүй (ажил × блок × сар) нүдний тоо */
   noUnit: number;
   /** Хуудасны НАВЧ мөрд олдоогүй ажлын кодтой нүдний тоо */
   noRow: number;
+  /**
+   * Сарын задаргаа нь ажлын одоогийн эхлэх–дуусах мужаас гадуур тул ҮЛ ТООГДСОН (ажил × блок)-ийн тоо (2026-12-01) —
+   * тэдний мөнгө огнооны шугаман дүрмээр мужийн саруудад тараагдсан (төлөвлөгөөт хувьтай нэг дүрэм).
+   */
+  outSpan?: number;
 };
+
+const DAY_MS = 86_400_000;
+const SPAN_LO = Date.UTC(2000, 0, 1);
+const SPAN_HI = Date.UTC(2100, 0, 1);
+const saneMs = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x) && x >= SPAN_LO && x <= SPAN_HI;
+
+/**
+ * Дүнг мужийн саруудад ӨДРИЙН тоогоор шугаман тараана (цэвэр) — огнооны шугаман төлөвлөгөөт хувийн (`plan.spanFrac`)
+ * мөнгөн дүрс. Зөвхөн хуучирсан задаргаатай ажлын мөнгийг харуулахад; обьёмын задаргаа ҮҮСГЭХГҮЙ, хаана ч бичигдэхгүй.
+ */
+export function linearMoney(amount: number, start: number, end: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const a = Math.round(start / DAY_MS);
+  const z = Math.round(end / DAY_MS);
+  const n = z - a + 1;
+  if (!(n > 0) || !Number.isFinite(amount)) return out;
+  const days = new Map<string, number>();
+  for (let d = a; d <= z; d += 1) { const k = monthKey(d * DAY_MS); days.set(k, (days.get(k) ?? 0) + 1); }
+  for (const [k, c] of days) out.set(k, (amount * c) / n);
+  return out;
+}
 
 /**
  * НЭГ ХУУДАСНЫ сарын мөнгө = Σ (ажил · блок · сарын обьём × тухайн ажлын нэгж өртөг).
+ *
+ * 2026-12-01:
+ *   · Нэгж өртөггүй ч «мөнгөн дүн» ба обьём (> 0) байвал нэгж өртөг = мөнгөн дүн ÷ обьём — төлөвлөгөөт муруй
+ *     (`bagtsSheet.planCurve`) ба бүлгээр төлөвлөх (`useGroupPlan`) тэр ажлыг ЯГ тэр мөнгөөр жигнэдэг; урьд нь сарын
+ *     мөнгөнд 0 ₮ болж мөнгөний S-муруй биет муруйгаас зөрдөг байв. Аль аль нь алга бол л `noUnit`.
+ *   · `bld` өгөгдвөл (хуудасны блокийн шошгууд — мөрийн `start` / `end`-ийн индекс): обьёмтой сар нь ажлын хүчинтэй мужтай
+ *     давхцахгүй задаргааг (`monthsOutsideSpan`) ҮЛ ТООЖ, тэр ажил × блокийн мөнгийг (обьём × нэгж өртөг) мужийн саруудад
+ *     өдрөөр шугаман тараана (`linearMoney`) — `planPctFromMonths`-ийн «шугаман дүрэм рүү шилжих»-тэй нэг дүрэм; `outSpan`-д тоологдоно.
  * @param skipBlok — тооцохгүй блок (давхардсан, толгой) — `blockKey`-ээр тулгана
  */
 export function sheetMonthMoney(
   rows: readonly UnitRow[],
   plan: PkgPlan,
   skipBlok: (blok: string) => boolean = () => false,
+  bld?: readonly string[],
 ): SheetMoney {
-  const unitOf = new Map<number, number | null>();
-  for (const r of rows) if (!r.group && r.des != null) unitOf.set(r.des, r.unit);
-  const out: SheetMoney = { byMonth: new Map(), noUnit: 0, noRow: 0 };
+  const rowOf = new Map<number, UnitRow>();
+  for (const r of rows) if (!r.group && r.des != null) rowOf.set(r.des, r);
+  const unitCost = (r: UnitRow): number | null => {
+    if (r.unit != null && Number.isFinite(r.unit)) return r.unit;
+    return r.money != null && Number.isFinite(r.money) && r.vol != null && Number.isFinite(r.vol) && r.vol > 0 ? r.money / r.vol : null;
+  };
+  const out: SheetMoney = { byMonth: new Map(), noUnit: 0, noRow: 0, outSpan: 0 };
+  const add = (sar: string, x: number) => { out.byMonth.set(sar, (out.byMonth.get(sar) ?? 0) + x); };
   for (const [des, byBlok] of plan) {
+    const row = rowOf.get(des);
+    const u = row ? unitCost(row) : null;
     for (const [blok, byMonth] of byBlok) {
       if (skipBlok(blok)) continue;
+      const b = bld && row ? bld.indexOf(blok) : -1;
+      const s = b >= 0 ? row?.start?.[b] : null;
+      const e = b >= 0 ? row?.end?.[b] : null;
+      if (row && u != null && saneMs(s) && saneMs(e) && monthsOutsideSpan(byMonth, { start: s, end: e })) {
+        const vol = row.vol != null && Number.isFinite(row.vol) && row.vol > 0 ? row.vol : sumMonths(byMonth);
+        for (const [sar, x] of linearMoney(vol * u, s, e)) add(sar, x);
+        out.outSpan = (out.outSpan ?? 0) + 1;
+        continue;
+      }
       for (const [sar, v] of byMonth) {
         if (v == null || !Number.isFinite(v) || monthStart(sar) == null) continue;
-        if (!unitOf.has(des)) { out.noRow += 1; continue; }
-        const u = unitOf.get(des);
-        if (u == null || !Number.isFinite(u)) { out.noUnit += 1; continue; }
-        out.byMonth.set(sar, (out.byMonth.get(sar) ?? 0) + v * u);
+        if (!row) { out.noRow += 1; continue; }
+        if (u == null) { out.noUnit += 1; continue; }
+        add(sar, v * u);
       }
     }
   }
@@ -121,6 +181,8 @@ export type PkgMoney = {
   byMonth: Map<string, number>;
   noUnit: number;
   noRow: number;
+  /** Задаргаа нь огнооноосоо гадуур тул шугаман дүрмээр тооцогдсон (ажил × блок)-ийн тоо (`SheetMoney.outSpan`, 2026-12-01) */
+  outSpan?: number;
   /** Тооцоонд орсон хуудсууд (`Pkg.key`) */
   sheets: string[];
   /** Уншигдаагүй хуудсууд — хоосон биш бол цуваа ДУТУУ, ашиглахгүй */
@@ -139,6 +201,7 @@ export function mergeSheetMoney(key: string, parts: readonly { sheet: string; mo
     out.sheets.push(sheet);
     out.noUnit += money.noUnit;
     out.noRow += money.noRow;
+    if (money.outSpan) out.outSpan = (out.outSpan ?? 0) + money.outSpan;
     for (const [k, v] of money.byMonth) out.byMonth.set(k, (out.byMonth.get(k) ?? 0) + v);
   }
   return out;
@@ -316,6 +379,7 @@ export function buildMonthlyMoney(
     }
     if (pm && pm.noUnit) issues.push(tr('{0}: нэгж өртөггүй {1} нүдний обьём ₮-д тооцогдсонгүй', key, pm.noUnit));
     if (pm && pm.noRow) issues.push(tr('{0}: хуудсанд олдоогүй ажлын кодтой {1} нүд алгасагдав', key, pm.noRow));
+    if (pm && pm.outSpan) issues.push(tr('{0}: {1} ажлын сарын задаргаа одоогийн эхлэх–дуусах огнооноос гадуур — мөнгийг огноогоор шугаман тооцов', key, pm.outSpan));
     for (const c of list) { c.noUnit = pm?.noUnit ?? 0; c.noRow = pm?.noRow ?? 0; }
     /* Хувь: ганц бол 1; олон бол ХО дүнгээр (толгой) */
     let shares: Map<ContractMoney, number>;
@@ -453,11 +517,13 @@ export async function loadSheetMoney(keys: ReadonlySet<string>, pctGiven?: PkgPc
     const sc: Schema | null = schemas[i];
     try {
       if (!sc) throw new Error('schema');
-      const plan = (await loadPkgPlan(p.key)).plan;
+      /* 2026-12-01: `loadPkgPlanCached` — хүснэгтийн нэг уншилтыг бүх хуудас (ба төлөвлөгөөт муруй, «Төсөл төлөвлөгөө
+         биелэлт») хуваалцана; урьд нь хуудас бүрд тусдаа хүсэлт */
+      const plan = (await loadPkgPlanCached(p.key)).plan;
       if (!plan.size) { parts.set(g, [...(parts.get(g) ?? []), { sheet: p.key, money: { byMonth: new Map(), noUnit: 0, noRow: 0 } }]); return; }
       const { rows } = await loadRows(p, sc, undefined, planFields(sc), { persist: true });
       const before = prior.get(p)!;
-      const money = sheetMonthMoney(rows, plan, (b) => { const k = blockKey(b); return !!k && before.has(k); });
+      const money = sheetMonthMoney(rows, plan, (b) => { const k = blockKey(b); return !!k && before.has(k); }, sc.bld);
       parts.set(g, [...(parts.get(g) ?? []), { sheet: p.key, money }]);
     } catch (e) {
       console.warn(`[selbe] сарын мөнгө: ${p.key} уншигдсангүй`, e);

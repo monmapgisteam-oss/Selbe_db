@@ -7,8 +7,8 @@ import { scopeHas } from '@/lib/scopedAcl';
 import { fixCyr } from '@/lib/format';
 import { msToDay, type SheetRow } from '@/modules/sheet/bagtsSheet';
 import { parseDeps } from '@/lib/deps';
-import { PLAN_DEPTH, type PlanRow, type Span, type Status } from '@/lib/plan';
-import { balanced, monthsOf, type MonthRes } from '@/lib/huvaariObyem';
+import { DAY, endOf, PLAN_DEPTH, spanDays, type PlanRow, type Span, type Status } from '@/lib/plan';
+import { balanced, monthsOf, remapMonths, shiftRes, splitByPct, sumMonths, type MonthRes } from '@/lib/huvaariObyem';
 import { ubToday } from '@/lib/projectPlan';
 import type { PlanKind } from './types';
 
@@ -412,6 +412,116 @@ export function obyemOutsideSpan(
     if (parts.length) names.push(`${`${r.no} ${r.work}`.trim()} (${parts.join('; ')})`);
   }
   return { bad, names };
+}
+
+/* ══════════════════ Сарын обьёмын цонхны цэвэр туслахууд (2026-12-01) ══════════════════ */
+
+/**
+ * АЛХМААР ШИЛЖСЭН БЛОКУУДЫН ЗАДАРГАА (2026-12-01, U4 · C29 · F18). Идэвхтэй блокийн муж `from`-оос блок бүр
+ * `(b − blk) × takt` хоногоор шилжинэ; сарын обьём `remapMonths`-оор ӨДРИЙН ХУВИАР буулгагдана (нийлбэр хадгалагдана,
+ * шинэ мужийн сар бүр утгатай — хоосон сар үлдэхгүй), хүн хүч / машин механизм `shiftRes`-ээр сарын зөрүүгээр шилжинэ.
+ * Урьд нь i-р сарыг i-р сар руу байрлалаар хуулдаг байсан тул шилжсэн блокийн задаргаа огноотойгоо таарахгүй байв.
+ * `months` / `res` нь `null` бол тэр хэсэг бодогдохгүй (хөндөхгүй).
+ */
+export function stepSplits(
+  from: Span,
+  takt: number,
+  blk: number,
+  targets: readonly number[],
+  months: ReadonlyMap<string, number> | null,
+  res: ReadonlyMap<string, MonthRes> | null,
+): { spans: Map<number, Span>; byBlk: Map<number, Map<string, number>>; resByBlk: Map<number, Map<string, MonthRes>> } {
+  const spans = new Map<number, Span>();
+  const byBlk = new Map<number, Map<string, number>>();
+  const resByBlk = new Map<number, Map<string, MonthRes>>();
+  const len = spanDays(from);
+  for (const b of targets) {
+    if (b === blk) continue;
+    const shift = (b - blk) * takt * DAY;
+    const sp = { start: from.start + shift, end: endOf(from.start + shift, len) };
+    spans.set(b, sp);
+    if (months) byBlk.set(b, shift === 0 ? new Map(months) : remapMonths(months, from, sp));
+    if (res) resByBlk.set(b, shift === 0 ? new Map(res) : shiftRes(sp, from, res));
+  }
+  return { spans, byBlk, resByBlk };
+}
+
+/**
+ * ХУВИАС ОБЬЁМ (2026-12-01, F21). `typed` — хэрэглэгчийн ӨӨРӨӨ бичсэн сарын хувь (0–100), `direct` — обьёмоор шууд
+ * бичсэн бусад сар. Хувиуд шууд бичсэн саруудтай нийлээд 100% болвол хувьтай сарууд үлдэгдэл обьёмыг `splitByPct`-ээр
+ * хуваана (нийлбэр ЯГ тэнцэнэ); эс бөгөөс сар бүр нийт обьёмын өөрийн хувь. Хувийг хэрэглэгч өгч буй тул «автомат
+ * тараалт»-ын хоригт хамаарахгүй (`huvaariObyem.splitByPct`-ийн тайлбар). Буцаах нь зөвхөн `typed`-ийн сарууд.
+ */
+export function pctVols(
+  total: number,
+  typed: ReadonlyMap<string, number>,
+  direct: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!(total > 0) || !typed.size) return out;
+  let pSum = 0;
+  for (const p of typed.values()) pSum += p;
+  const dSum = sumMonths(direct);
+  const rest = total - dSum;
+  if (pSum > 0 && rest > 0 && Math.abs(pSum + (dSum / total) * 100 - 100) <= 0.005) {
+    const sp = splitByPct(rest, typed);
+    for (const k of typed.keys()) out.set(k, sp.get(k) ?? 0);
+    return out;
+  }
+  for (const [k, p] of typed) {
+    out.set(k, p >= 100 ? total : p <= 0 ? 0 : (splitByPct(total, new Map([['a', p], ['b', 100 - p]])).get('a') ?? 0));
+  }
+  return out;
+}
+
+/** Буулгасан нэг нүдний текст → тоо. `undefined` = хоосон нүд (алгасна), `null` = тоо биш / сөрөг. «1,234.56» · «1 234,5» · «12,5» танина. */
+export function pasteNum(raw: string): number | null | undefined {
+  let s = raw.replace(/[\s  ]/g, '');
+  if (s === '') return undefined;
+  if (s.includes(',')) {
+    if (s.includes('.') || /^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+    else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  }
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(s)) return null;
+  const v = Number(s);
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/** Буулгасан текст → мөр × багана (таб). Төгсгөлийн хоосон мөр хасагдана. */
+export function pasteGrid(text: string): string[][] {
+  const lines = text.split(/\r\n|\n|\r/);
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  return lines.map((l) => l.split('\t'));
+}
+
+/**
+ * ОЛОН УТГА БУУЛГАХ (2026-12-01, U1). `keys[at]` сараас доош, `cols[0]` баганаас баруун тийш бөглөнө. `cols` дахь `null`
+ * = түгжээтэй багана (утга нь хаягдана). Мужаас (сар / багана) илүү гарсан утга `dropped`, тоо биш утга `bad`-д тоологдоно;
+ * хоосон нүд тухайн сарыг хөндөхгүй.
+ */
+export function pasteCells<C extends string>(
+  text: string,
+  keys: readonly string[],
+  at: number,
+  cols: readonly (C | null)[],
+): { set: { k: string; col: C; v: number }[]; dropped: number; bad: number; cells: number } {
+  const set: { k: string; col: C; v: number }[] = [];
+  let dropped = 0;
+  let bad = 0;
+  let cells = 0;
+  pasteGrid(text).forEach((row, i) => {
+    row.forEach((cell, j) => {
+      const v = pasteNum(cell);
+      if (v === undefined) return;
+      cells += 1;
+      const k = at >= 0 ? keys[at + i] : undefined;
+      const col = cols[j] ?? null;
+      if (k == null || col == null) { dropped += 1; return; }
+      if (v === null) { bad += 1; return; }
+      set.push({ k, col, v });
+    });
+  });
+  return { set, dropped, bad, cells };
 }
 
 /**

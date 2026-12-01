@@ -21,10 +21,11 @@ const SPEC: Record<ColKey, { v: string; def: number; min: number; max: number }>
   work: { v: '--work-min', def: 170, min: 80, max: 600 },
   gs: { v: '--w-gs', ...DATE },
   ge: { v: '--w-ge', ...DATE },
-  gd: { v: '--w-gd', ...DAYS },
+  /* 2026-12-01 (V11): «Гэрээний хоног» · «Төлөвлөгөөт хоног» гарчиг багтах анхдагч өргөн — CSS (`.cGd` · `.cPd`)-тэй ИЖИЛ */
+  gd: { v: '--w-gd', ...DAYS, def: 62 },
   ps: { v: '--w-ps', ...DATE },
   pe: { v: '--w-pe', ...DATE },
-  pd: { v: '--w-pd', ...DAYS },
+  pd: { v: '--w-pd', ...DAYS, def: 80 },
   as: { v: '--w-as', ...DATE },
   ae: { v: '--w-ae', ...DATE },
   rh: { v: '--w-rh', ...RES },
