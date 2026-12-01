@@ -147,11 +147,13 @@ export function buildIncidentPdf(
     /* 1. НИЙТ */
     { text: 'Нийт', bold: true, fontSize: 12, color: INK, margin: [0, 0, 0, 6] },
     {
+      /* 2026-12-01: «Осол дөхсөн» (`near`) нийтэд ордог ч «Осол»/«Зөрчил»-д ордоггүй — байвал тусдаа нүд (чимээгүй алга болохгүй) */
       table: {
-        widths: ['*', '*', '*'],
+        widths: s.near ? ['*', '*', '*', '*'] : ['*', '*', '*'],
         body: [[
           tile('Нийт бүртгэл', String(s.total)),
           tile('Осол', `${s.osol} (${pctTxt(s.osol, s.total)})`, KIND_INK.osol),
+          ...(s.near ? [tile('Осол дөхсөн', `${s.near} (${pctTxt(s.near, s.total)})`, KIND_INK.near)] : []),
           tile('Зөрчил', `${s.zurchil} (${pctTxt(s.zurchil, s.total)})`, KIND_INK.zurchil),
         ]],
       },

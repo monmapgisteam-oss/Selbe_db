@@ -118,4 +118,15 @@ const habea = readFileSync(new URL('../modules/Habea.tsx', import.meta.url), 'ut
 assert.ok(habea.includes("hasCap(user?.username, 'habeaData')") && habea.includes('canIncident={canEnter}'), 'эрх = «ХАБЭА-ийн бүртгэл оруулах»');
 assert.ok(habea.includes("from '@/lib/habeaIncident'"), 'хуудас ба тайлан нэг мөрийн загвар');
 
+/* 2026-12-01: PDF-ийн «Нийт» — «Осол дөхсөн» байвал тусдаа нүд (нийтэд ордог ч «Осол»/«Зөрчил»-д ордоггүй — чимээгүй алга болохгүй) */
+{
+  const nearItem = { ...r({ field_12: 'other', field_12_other: 'Осол дөхсөн' }), oid: 9, d: D };
+  const withNear = buildIncidentPdf([...items, nearItem], meta, null);
+  const nijt = JSON.stringify(withNear.content.find((c) => c && c.table && JSON.stringify(c).includes('Нийт бүртгэл')));
+  assert.ok(nijt.includes('"Осол дөхсөн"') && nijt.includes('"1 (20.00%)"'), '«Осол дөхсөн» нүд хувьтайгаа');
+  assert.ok(nijt.includes('"widths":["*","*","*","*"]'), '4 нүд');
+  const noNear = JSON.stringify(buildIncidentPdf(items, meta, null).content.find((c) => c && c.table && JSON.stringify(c).includes('Нийт бүртгэл')));
+  assert.ok(!noNear.includes('Осол дөхсөн') && noNear.includes('"widths":["*","*","*"]'), 'осол дөхсөнгүй бол 3 нүд');
+}
+
 console.log('✅ incidentReport.check: OK');

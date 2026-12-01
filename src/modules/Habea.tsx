@@ -1774,10 +1774,11 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   const incFailEmpty = <Empty label={tr('Осол, зөрчлийн мэдээлэл татагдсангүй')} />;
   const craneFailEmpty = <Empty label={tr('Цамхагт краны мэдээлэл татагдсангүй')} />;
 
-  /** «Компаниар — монгол, гадаад» — анхны харагдацад зүүнд, хүн хүчний фокуст баруунд (2026-11-02) */
+  /** «Гадаад монгол ажилчдын харьцаа» (2026-12-01, хэрэглэгч; урьд «Компаниар — монгол, гадаад») — анхны харагдацад зүүнд,
+   *  хүн хүчний фокуст баруунд (2026-11-02) */
   const mixCard = (
     <Section
-      title={tr("Компаниар — монгол, гадаад")}
+      title={tr('Гадаад монгол ажилчдын харьцаа')}
       note={mixByCo.length ? tr("гадаадын хувиар · дарж шүүнэ") : undefined}
       fill
     >
@@ -1915,8 +1916,10 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
           const share = (n: number) => (tot ? n / tot : 0);
           return (
             <>
+              {/* 2026-12-01: «Осол дөхсөн» (`near`) «Осол»-д ороогүй ч нийтэд орно — чимээгүй алга болохгүйгээр доор тэмдэглэнэ */}
               {kpiTile(KPI_LOOK.osol, incNa ? '—' : num(incCounts.osol), tr('Осол'), incNa ? undefined : tr('тохиолдол'),
-                scopeNa ? scopeNaNote : undefined, incNa ? null : share(incCounts.osol))}
+                scopeNa ? scopeNaNote : !incNa && incCounts.near ? tr('+{0} осол дөхсөн', num(incCounts.near)) : undefined,
+                incNa ? null : share(incCounts.osol))}
               {kpiTile(KPI_LOOK.zurchil, incNa ? '—' : num(incCounts.zurchil), tr('Зөрчил'), incNa ? undefined : tr('тохиолдол'),
                 scopeNa ? scopeNaNote : !incNa && incCounts.none ? tr('+{0} төрөл заагаагүй', num(incCounts.none)) : undefined,
                 incNa ? null : share(incCounts.zurchil))}

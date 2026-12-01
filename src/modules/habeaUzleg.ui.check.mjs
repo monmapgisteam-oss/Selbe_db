@@ -234,7 +234,9 @@ assert.ok(!habea.includes('onSaved={() => regs.retry'), 'бүртгэл хадг
     'карт «Бусад» → `<field>_other`');
   assert.ok(!habea.includes("tr('Осол, зөрчил'), incFailed ? undefined : tr('тохиолдол')"), 'нэгтгэсэн нүд үлдээгүй');
   /* «доор нь өнгөөр» — нийтэд эзлэх хувь: pin-ий өнгөт зурвас (`ratio`); «нийтийн N%» бичвэр хасагдсан (хэрэглэгч) */
-  assert.ok(habea.includes('scopeNa ? scopeNaNote : undefined, incNa ? null : share(incCounts.osol))'), 'осол — зурвас, бичвэргүй');
+  assert.ok(habea.includes('incNa ? null : share(incCounts.osol))'), 'осол — зурвас');
+  /* 2026-12-01: «Осол дөхсөн» нийтэд ордог ч «Осол»/«Зөрчил»-д ордоггүй — «Осол»-ын доор «+N осол дөхсөн» (чимээгүй алга болохгүй) */
+  assert.ok(habea.includes("scopeNa ? scopeNaNote : !incNa && incCounts.near ? tr('+{0} осол дөхсөн', num(incCounts.near)) : undefined,"), 'осол дөхсөн тэмдэглэл');
   assert.ok(habea.includes('incNa ? null : share(incCounts.zurchil))'), 'зөрчил — зурвас');
   assert.ok(!habea.includes("tr('нийтийн {0}'"), '«нийтийн N%» бичвэр алга');
   assert.ok(habea.includes('})(incCounts.osol + incCounts.near + incCounts.zurchil + incCounts.none)}'), 'хувь нь заагаагүй ба осол дөхсөнийг оруулсан нийтээс');
