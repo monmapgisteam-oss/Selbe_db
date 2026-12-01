@@ -406,13 +406,11 @@ const ok = (c, m) => { assert.ok(c, m); n += 1; };
   const HB = render(scB, [mk(scB, 1, {})], []);
   ok(HB.trs.every((t) => /<th/.test(t)) && HB.widths.every((w) => w === 18) && HB.tds === 18, `9e: блокгүй, нуусан — 18 багана, хоосон <tr> алга (${HB.widths}/${HB.tds})`);
 
-  /* Эх код: FillNew-ийн colSpan бүгд extra-г тооцно · сонголт хэрэглэгч тус бүрд, try/catch */
+  /* Эх код: FillNew-ийн colSpan бүгд extra-г тооцно · сонголт хэрэглэгч тус бүрд */
   const fn = readFileSync(new URL('./FillNew.tsx', import.meta.url), 'utf8');
   ok(!/colSpan=\{14 \+ nBld \* 4/.test(fn) && (fn.match(/colSpan=\{nCols\}/g) ?? []).length === 4 /* + аудит №91 завсрын чигжээс */
     && /const nCols = compact \? 4 \+ nBld \* 2 : 14 \+ nBld \* 4 \+ extra\.length;/.test(fn), '9f: FillNew-ийн 4 colSpan харагдацын баганын тоог (`nCols`) тооцно');
   ok((fn.match(/extra=\{extra\}/g) ?? []).length === 2 && /extraPrefKey\(user\?\.username\)/.test(fn), '9f: SheetHead/FillRows ИЖИЛ массив · хэрэглэгч тус бүрийн түлхүүр');
-  const xc = readFileSync(new URL('./fill/extraCols.ts', import.meta.url), 'utf8');
-  ok((xc.match(/try \{\s*(return )?localStorage/g) ?? []).length === 2, '9f: localStorage унших/бичих хоёулаа try/catch-тай');
   const tb = readFileSync(new URL('./fill/toolbar.tsx', import.meta.url), 'utf8');
   ok(/<Switch\s+checked=\{fullView\}\s+onChange=\{setFullView\}/.test(tb), '9f: «Хураангуй / Дэлгэрэнгүй» нийтлэг унтраалга (components/Switch)');
   const fr = readFileSync(new URL('./fill/FillRows.tsx', import.meta.url), 'utf8');

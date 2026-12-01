@@ -9,7 +9,7 @@
  *   4. Багцын гурван нэрийн орон зай: урсгал/хуваарь/… — `PKG_GROUPS`; дэд бүтэц — `bagtsKey` хос; ХАБЭА — Багц 1 … 4.2.
  *   5. Өнөөдрийн бодит хэлбэрүүд: гүйцэтгэгч · дэд бүтэц засдаг инженер · олон багцын ахлах инженер · ХАБЭА-тэй танилцагч ·
  *      шат барьдаг админ.
- *   6. `validate` · `coverage` · `whoCan` · `canDo` · `rightsDiff` · `replacePerson` · `suggestJob`.
+ *   6. `validate` · `coverage` · `whoCan` · `canDo` · `rightsDiff` · `replacePerson` · `jobFit`.
  *   7. Сан ЦЭВЭР — дуудлагын үед `window` · `localStorage` уншихгүй.
  */
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 const M = await import('@/lib/jobModel.ts');
 const {
   JOB_DEFS, CATALOG, ALL, findDef, mergeDefs, cleanOverride, normRights, sameRights, compile, decompile, personWith,
-  jobFit, suggestJob, rightsDiff, canDo, validate, coverage, whoCan, replacePerson, personCost, stageNo,
+  jobFit, rightsDiff, canDo, validate, coverage, whoCan, replacePerson, personCost, stageNo,
 } = M;
 const { PKG_GROUPS } = await import('@/modules/sheet/bagts.pkg.ts');
 const { BUTETS_PACKS } = await import('@/lib/butetsPacks.ts');
@@ -248,7 +248,7 @@ ok('Гүйцэтгэгч компани — ялгаагүй, 8 харагдац
   const r = compile(p);
   assert.equal(r.views.length, 7, '«Гүйцэтгэл» ажиллах үед томилгооноос нээгдэнэ (`permissions.workflowViewsOf`)');
   assert.deepEqual(r.caps, [], 'хуваарилалтаас гардаг эрхийг хуваарилалт өөрөө бичнэ');
-  assert.equal(suggestJob(CONTRACTOR).key, 'guitsetgegch');
+  assert.equal(jobFit(CONTRACTOR)[0].def.key, 'guitsetgegch');
   assert.deepEqual(validate(p), []);
 });
 
@@ -259,7 +259,7 @@ ok('Хяналтын инженер + дэд бүтэц засах — «нэм�
   assert.deepEqual(p.remove, []);
   assert.deepEqual(p.add, [{ kind: 'role', sys: 'butets', role: 'editor', bagts: ['БАГЦ51'] }]);
   assert.ok(sameRights(compile(p), ENGINEER));
-  assert.equal(suggestJob(ENGINEER).key, 'injener');
+  assert.equal(jobFit(ENGINEER)[0].def.key, 'injener');
   assert.deepEqual(validate(p), []);
 });
 
@@ -273,8 +273,8 @@ ok('«Мэдээлэл танилцах» + ХАБЭА-ийн бүртгэл →
   const p = decompile('t', TANILTSAH_HABEA);
   assert.equal(p.job, 'taniltsah', 'decompile чимээгүй ангилал солихгүй');
   assert.deepEqual(p.add, [{ kind: 'cap', cap: 'habeaData' }]);
-  assert.equal(suggestJob(TANILTSAH_HABEA).key, 'habea');
-  assert.equal(suggestJob(TANILTSAH_HABEA).label, 'ХАБЭА-ийн ажилтан');
+  assert.equal(jobFit(TANILTSAH_HABEA)[0].def.key, 'habea');
+  assert.equal(jobFit(TANILTSAH_HABEA)[0].def.label, 'ХАБЭА-ийн ажилтан');
   const fit = jobFit(TANILTSAH_HABEA);
   assert.equal(fit[0].work, 0);
   assert.ok(sameRights(compile(fit[0].person), { ...TANILTSAH_HABEA, role: 'habea' }), 'санал болгосон хүн бодит эрхийг ХАДГАЛНА');
@@ -290,7 +290,7 @@ ok('Шат барьдаг админ — ажлын эрх бүгд ИЛ «нэ�
   assert.deepEqual(p.add.find((d) => d.kind === 'cap'), { kind: 'cap', cap: 'finEdit' }, '`planApprove` хуваарилалтаас гарна');
   assert.ok(sameRights(compile(p), ADMIN));
   assert.deepEqual(validate(p).filter((x) => x.level === 'error'), [], 'хүн бүрийн «нэмсэн» ажлын эрх админд зөвшөөрөгдөнө');
-  assert.equal(suggestJob(ADMIN).key, 'eronhii', 'ажлын эрхээрээ Төлөвлөлтийн ахлах инженерт ойр');
+  assert.equal(jobFit(ADMIN)[0].def.key, 'eronhii', 'ажлын эрхээрээ Төлөвлөлтийн ахлах инженерт ойр');
   assert.ok(jobFit(ADMIN).some((f) => f.def.key === 'super'), 'одоо админ тул жагсаалтад орно');
   assert.ok(!jobFit(ENGINEER).some((f) => f.def.key === 'super'), 'бусдад админыг санал болгохгүй');
 });

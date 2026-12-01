@@ -495,11 +495,10 @@ const monthKeyOf = (mid: string): string => {
  */
 export function planToRows(
   d0: HDDraft, ctx: PlanCtx, kind: HDKind,
-  opt: { now?: number; extra?: ReadonlyMap<number, HDRowKey>; nkind?: NKind; cur?: ReadonlySet<number> } = {},
+  opt: { now?: number; extra?: ReadonlyMap<number, HDRowKey>; cur?: ReadonlySet<number> } = {},
 ): WantSet {
   const now = opt.now ?? Date.now();
   const d = hdMerge(d0, null, now) ?? d0;
-  const nk: NKind = opt.nkind ?? kind;
   const span = kind === 'geree' ? [COL.gs, COL.ge] : [COL.ps, COL.pe];
   const n = Math.max(1, ctx?.n || d.base.n || 1);
   const bld = ctx?.bld;
@@ -549,7 +548,7 @@ export function planToRows(
     if (e.bv !== undefined && sameVal(e.val, e.bv)) continue;
     const p = parseKey(k);
     if (!p) continue;
-    if (p.type === 'm' || p.type === 'n') { putSeries(rows, p.type, p.key, e, nk); continue; }
+    if (p.type === 'm' || p.type === 'n') { putSeries(rows, p.type, p.key, e); continue; }
     if (live.get(logical(p.type, p.oid, p.type === 's' || p.type === 'a' ? p.blk : null))?.k !== k) continue;
     const x = planId(d, ctx, p.oid, opt.extra);
     const idA = idAttrs(x, p.oid);
@@ -615,7 +614,7 @@ export function planToRows(
 }
 
 /** Сарын цуваа — сар бүрд мөр (`at` = нүдний агшин, `sar_too` = мөрийн тоо), хоосон бол `-` тэмдэг мөр; суурь тусдаа цуваа */
-function putSeries(rows: Map<string, Want>, type: 'm' | 'n', mkey: string, e: HDEntry, _nk: NKind): void {
+function putSeries(rows: Map<string, Want>, type: 'm' | 'n', mkey: string, e: HDEntry): void {
   const m = monthId(mkey);
   const t: Turul = type === 'm' ? 'sar_obyem' : 'sar_noots';
   const cols = type === 'm' ? [COL.mob] : [COL.hun, COL.mash];

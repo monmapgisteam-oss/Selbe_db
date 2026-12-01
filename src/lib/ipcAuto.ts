@@ -66,13 +66,6 @@ export function autoDay(r: Row): string | null {
   return parts.length >= 3 ? parts[2] : null;
 }
 
-/**
- * ТУХАЙН БАГЦЫН гэрээний кодыг БАЙГАА мөрөөс олно.
- */
-export function contractCodeOf(rows: readonly Row[], pkgKey: string): string {
-  return contractFor(rows, pkgKey).code;
-}
-
 /** Барилга угсралтын гэрээний `ajliin_turul` (амьдаар «Барилга угсралт» 30 мөр) */
 export const CONSTRUCTION_WORK = 'Барилга угсралт';
 

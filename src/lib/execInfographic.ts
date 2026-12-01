@@ -400,6 +400,3 @@ export function buildInfographic(x: ExecReport, dateStr: string, findings: strin
   P.text(M + W, height - 42, dateStr, { size: 11, fill: INK3, anchor: 'end', maxW: 230 });
   return P.ops;
 }
-export function infographicSvgUrl(ops: Op[]): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvg(ops))}`;
-}

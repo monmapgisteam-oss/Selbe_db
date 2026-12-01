@@ -111,9 +111,6 @@ export const setHuvaariGrants = (
   user: string, grants: Grant<PlanRole>[], grant = true,
 ) => acl.setGrants(user, grants, grant);
 
-/** Тухайн хэрэглэгчийн хуваарилалт ЯГ ХЭВЭЭР (байхгүй бол `null`) */
-export const huvaariGrantsOf = acl.grantsOf;
-
 /** Хуваарилалтаас хасах — `revoke: false` бол эрхийг үлдээнэ */
 export const removeHuvaariAssign = (user: string, revoke = true) => acl.remove(user, revoke);
 

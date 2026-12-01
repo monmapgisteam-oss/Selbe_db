@@ -9,18 +9,13 @@
  *   2. ТӨЛӨВ. «Хэмжигдээгүй» (`none`) ба «эхлээгүй» (`todo`) хоёрыг НЭГТГЭВЭЛ
  *      бөглөгдөөгүй багц бүхэлдээ «эхлээгүй» гэж уншигдана; хэмжилтгүй мөрийг
  *      «хоцорсон» гэвэл хуваарь улаанаар дүүрнэ.
- *   3. ХАМРАЛТ. Шүүлтийн «Хуваарьтай / Хуваарьгүй / Дутуу» табуудын тоо ЭНДЭЭС
- *      гардаг тул бүлгийн мөр ажилд тооцогдвол тоо худал өснө.
  */
 import assert from 'node:assert/strict';
-import { DAY, spanDays, endOf, statusOf, coverageOf } from './plan.ts';
+import { DAY, spanDays, endOf, statusOf } from './plan.ts';
 import { planAt } from '@/modules/sheet/bagtsSheet.ts';
 
 const d = (iso) => Date.parse(`${iso}T00:00:00Z`);
 const span = (a, b) => ({ start: d(a), end: d(b) });
-const row = (i, spans, extra = {}) => ({
-  i, oid: 100 + i, no: String(i), work: `ажил ${i}`, depth: 5, group: false, spans, ...extra,
-});
 /** Такт хэлбэрийн мөр — эхлэлээс `takt` хоногийн алхмаар `n` блок */
 const taktSpans = (n, first, days, takt) =>
   Array.from({ length: n }, (_, k) => {
@@ -61,30 +56,6 @@ assert.equal(live[3].end, d('2026-05-09'), 'дөрөв дэх блок +21 хо�
   assert.equal(statusOf(soon, undefined, now), 'none');
 }
 
-/* ── 3. Хамралт ── */
-const s4 = taktSpans(4, d('2026-03-02'), 14, 7);
-assert.equal(
-  coverageOf([row(0, s4), row(1, s4.slice())]).patterns, 1,
-  'ижил хуваарь = 1 хэв шинж',
-);
-const cov = coverageOf([
-  row(0, s4),
-  row(1, [span('2026-04-01', '2026-04-10'), null, null, null]),
-  row(2, [null, null, null, null]),
-  row(3, [null, null, null, null], { group: true, depth: 4 }),
-]);
-assert.equal(cov.tasks, 3, 'бүлэг ажилд тооцогдохгүй');
-assert.equal(cov.planned, 2);
-assert.equal(cov.cells, 12);
-assert.equal(cov.filled, 5);
-assert.equal(cov.from, d('2026-03-02'));
-assert.equal(cov.to, d('2026-04-10'));
-
-/* Хоосон олонлог — унахгүй */
-const c0 = coverageOf([]);
-assert.equal(c0.tasks, 0);
-assert.equal(c0.from, null);
-
 
 /* ══════════ planAt — ХОЁР ЗАХЫГ ОРУУЛСАН муж (2026-09-30) ══════════ */
 {
@@ -110,7 +81,7 @@ assert.equal(c0.from, null);
   assert.doesNotThrow(() => planAt(s, e + 5 * DAY, s));
 }
 
-console.log('plan.check: ok — хоног ✓ төлөв ✓ хамралт ✓ planAt ✓');
+console.log('plan.check: ok — хоног ✓ төлөв ✓ planAt ✓');
 
 /* ── spanFrac — ГАНЦ томъёо (2026-10-01, хэрэглэгчийн шийдвэр «бүгдийг зас») ──
  */
@@ -127,29 +98,5 @@ console.log('plan.check: ok — хоног ✓ төлөв ✓ хамралт ✓
     assert.equal(planAt(d(at), sp.start, sp.end), spanFrac(sp, d(at)), `planAt ≡ spanFrac (${at})`);
   }
   assert.equal(planAt(d('2026-03-25'), d('2026-03-29'), d('2026-03-20')), null, 'урвуу муж хуваарьгүй биш');
-  const rev = coverageOf([
-    row(0, [span('2026-03-29', '2026-03-20'), span('2026-03-01', '2026-03-05'), null, null]),
-    row(1, [span('2026-03-01', '2026-03-05'), null, null, null]),
-    row(2, [span('2026-04-09', '2026-04-01'), null, null, null], { group: true, depth: 4 }),
-  ]);
-  assert.equal(rev.reversed, 1, 'урвуу огноотой АЖЛЫН тоо (бүлэг тоологдохгүй)');
-  assert.equal(rev.filled, 2, 'урвуу муж бөглөсөнд тоологдов');
-  assert.equal(rev.from, d('2026-03-01'));
-  assert.equal(rev.to, d('2026-03-05'), 'урвуу мужийн end (03-20) нь to-г сунгав');
-  const onlyRev = coverageOf([row(0, [span('2026-03-29', '2026-03-20'), null, null, null])]);
-  assert.equal(onlyRev.filled, 0);
-  assert.equal(onlyRev.from, null);
-  assert.equal(onlyRev.to, null);
-  assert.equal(onlyRev.planned, 0, 'урвуу муж planned-д тоологдов');
-  assert.equal(onlyRev.patterns, 0, 'урвуу муж хэв шинжид тоологдов');
-  assert.equal(onlyRev.reversed, 1);
-  assert.equal(rev.planned, 2, 'хүчинтэй мужтай ажил planned хэвээр');
-  /* урвуу муж хэв шинжид '-' — урвуу + хүчинтэй муж нь зөвхөн тэр хүчинтэй мужтай ажилтай нэг хэв шинж */
-  const pat = coverageOf([
-    row(0, [span('2026-03-29', '2026-03-20'), span('2026-03-01', '2026-03-05'), null, null]),
-    row(1, [null, span('2026-03-01', '2026-03-05'), null, null]),
-  ]);
-  assert.equal(pat.patterns, 1, 'урвуу муж хэв шинжийг салгав');
-  assert.equal(cov.reversed, 0);
 }
 console.log('plan.check: ok — spanFrac ✓');

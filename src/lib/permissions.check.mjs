@@ -408,7 +408,6 @@ assert.notEqual(P.roleOf('test_dirty_user'), 'tolovlolt', 'offline устгал 
   assert.deepEqual(P.autoViewsFor(['finance', 'ipc']), [], 'IPC аль хэдийн нээлттэй');
   assert.deepEqual(P.autoViewsFor(['guitsetgel', 'finance']), ['hyanaltHugatsaa', 'ipc']);
   assert.deepEqual(P.autoViewsFor(['guitsetgel', 'hyanaltHugatsaa']), []);
-  assert.deepEqual(P.AUTO_VIEW_SOURCE, { hyanaltHugatsaa: 'guitsetgel', ipc: 'finance' });
   /* cfSwitch — хадгалсан мөрөөс чимээгүй хаягдана */
   CAPS._syncRemoteCaps([{ user: 'cf_old', caps: ['cfSwitch', 'finEdit'] }], true);
   assert.deepEqual(CAPS.capsOf('cf_old'), ['finEdit'], 'хадгалсан cfSwitch хаягдана');

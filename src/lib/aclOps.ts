@@ -373,24 +373,6 @@ const isCleanup = (u: string): boolean => !isKnown(u) || isCodeSuper(u);
 
 /* ══════════════ Үүрэгтэй таван систем (Хуваарь · Обьём · Нэмэлт ажил · Чанарын баримт · Дэд бүтэц) ══════════════ */
 
-
-/**
- * БАГЦАД ҮҮРЭГ НЭМЭХ — тэр хүний ТЭР ҮҮРГИЙН grant-д энэ багцыг нэмнэ.
- */
-export function addPkgOp(sys: ScopedSys, user: string, role: string, pkg: string): AclOp {
-  const spec = SCOPED_SYS[sys];
-  const u = user.trim().toLowerCase();
-  if (!u) return null;
-  const cur = spec.list().find((a) => a.user === u);
-  const grants: Grant<string>[] = cur ? cur.grants.map((g) => ({ ...g })) : [];
-  const mine = grants.find((g) => g.role === role);
-  if (!mine) grants.push({ role, bagts: [pkg] });
-  else if (!scopeHas(mine.bagts, pkg)) {
-    mine.bagts = [...mine.bagts, pkg];
-  } else return null;
-  return { user: u, run: () => spec.setGrants(u, grants) };
-}
-
 /**
  * ҮҮРГИЙГ «БҮХ БАГЦ» БОЛГОХ — картын хуучин «Бүх багц» чип.
  */

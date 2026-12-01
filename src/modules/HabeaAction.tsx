@@ -64,7 +64,7 @@ export type ActionRow = {
   /** Асуулт (HTML цэвэрлэсэн) ба код — давтагдсан үл нийцэл */
   question: string; qCode: string;
   /** «Үл нийцлийн дэлгэрэнгүй мэдээлэл» жагсаалтад (2026-11-03) */
-  severity: string; company: string; inspector: string; area: string; comment: string; fixNote: string; photoN: number;
+  severity: string; company: string; inspector: string; area: string; comment: string; fixNote: string;
   /** Эх үзлэгийн `globalid` — нэг үзлэгийн бүх үл нийцэл НЭГ цэг дээр (амьд 2026-11-03: 167 мөр · 28 цэг = 28 үзлэг) */
   srcGid: string;
   /** Гүйцэтгэгчийн код (`HABEA.labor.companies[].sfx`) — хуудасны «Компани» шүүлтүүрт (2026-11-03) */
@@ -112,7 +112,6 @@ const toRow = (r: Row): ActionRow => {
     area: String(r.site_area ?? '').trim(),
     comment: String(r.comment ?? '').trim(),
     fixNote: String(r['үл_нийцэл_арилгасан_тайлбар'] ?? '').trim(),
-    photoN: Number(r.photo_count) || 0,
     srcGid: String(r.src_globalid ?? '').trim().toLowerCase(),
     coSfx: coSfxOf(String(r.company ?? '')),
   };

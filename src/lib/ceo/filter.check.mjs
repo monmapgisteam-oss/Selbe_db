@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import {
-  ALL_PKG, filterResult, filterTable, isPkgSummary, issueNamesPkg, pkgColOf, pkgOptions, rowInPkg, samePkg,
+  filterResult, filterTable, isPkgSummary, issueNamesPkg, pkgColOf, pkgOptions, rowInPkg, samePkg,
 } from './filter.ts';
 
 const cell = (v) => ({ v });
@@ -86,12 +86,12 @@ assert.equal(filterTable(noPkg, 'Багц 2'), noPkg, 'багцгүй хүснэ
 assert.ok(isPkgSummary(summary), '«Багцаар» нь нэгтгэсэн хүснэгт');
 assert.ok(!isPkgSummary(detail), 'мөрийн жагсаалт нэгтгэсэн БИШ');
 assert.equal(filterTable(summary, 'Багц 2'), null, 'нэгтгэсэн хүснэгт багц сонгоход нуугдана');
-assert.equal(filterTable(summary, ALL_PKG), summary, 'шүүлтгүй үед хэвээр');
+assert.equal(filterTable(summary, ''), summary, 'шүүлтгүй үед хэвээр');
 
 /* ── 7. Шүүлтгүй үед юу ч өөрчлөгдөхгүй ── */
 {
   const r = { value: '1', unit: 'ш', facts: [], level: 'bad', tables: [detail, summary], issues: [], asOf: null, failedSources: [] };
-  assert.equal(filterResult(r, ALL_PKG), r, 'шүүлтгүй бол ЯГ тэр объект');
+  assert.equal(filterResult(r, ''), r, 'шүүлтгүй бол ЯГ тэр объект');
 }
 
 /* ── 8. `filterResult` — гол тоо ХӨНДӨГДӨХГҮЙ, анхааруулга шүүгдэнэ ── */

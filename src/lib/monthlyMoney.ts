@@ -568,5 +568,4 @@ export async function withHuvaari(manual: CfPlanRow[]): Promise<CfPlanRow[]> {
 
 /* ══════════════════ Хуваарийн үе шат ══════════════════ */
 
-export const SWITCH_PHASE = 'Барилга угсралт';
 export const isSwitchPhase = (v: unknown): boolean => /^барилга\s+угсралт$/i.test(String(v ?? '').trim());

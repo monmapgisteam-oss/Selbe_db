@@ -259,57 +259,7 @@ function AreaTip({
 
 /* ══════════════ Лавлах CRM загварын жижиг хэсгүүд (2026-10-09) ══════════════ */
 
-
-/** Байрлал: тоо → px, мөр → шууд (жиш. «34%») */
-const posOf = (v: number | string): string => (typeof v === 'number' ? `${v}px` : v);
-
-/**
- * УТГЫН PILL («Дээд: 68») — цэгийн ДЭЭР (эсвэл `below` үед доор) сууна, жижиг сумтай.
- */
-export function PointCallout({
-  x, y, text, color, below = false, align = 'center',
-}: {
-  x: number | string;
-  y: number | string;
-  text: string;
-  color?: string;
-  below?: boolean;
-  align?: 'start' | 'center' | 'end';
-}) {
-  const tx = align === 'start' ? '-12px' : align === 'end' ? 'calc(-100% + 12px)' : '-50%';
-  const ty = below ? '9px' : 'calc(-100% - 9px)';
-  const st = {
-    left: posOf(x),
-    top: posOf(y),
-    transform: `translate(${tx}, ${ty})`,
-    '--cc': color ?? 'var(--data)',
-    '--pl': align === 'start' ? '12px' : align === 'end' ? 'calc(100% - 12px)' : '50%',
-  } as CSSProperties;
-  return (
-    <span className={`${s.callout} ${below ? s.calloutBelow : ''} num`} style={st} aria-hidden>
-      {text}
-    </span>
-  );
-}
-
-/** Хувийн байрлалаас pill-ийн тэгшилгээ — 8%-иас ойр ирмэгт сумыг зах руу */
-export const calloutAlign = (xPct: number): 'start' | 'center' | 'end' =>
-  (xPct < 8 ? 'start' : xPct > 92 ? 'end' : 'center');
-
-/**
- * HOVER/ФОКУСЫН ТЭМДЭГ (HTML) — r 3.5 дүүргэлт + 2px гадаргуун цагираг (`CHART.hoverR`).
- */
-export function HoverMarker({ x, y, color }: { x: number | string; y: number | string; color?: string }) {
-  return (
-    <span
-      className={s.hmark}
-      style={{ left: posOf(x), top: posOf(y), '--cc': color ?? 'var(--data)' } as CSSProperties}
-      aria-hidden
-    />
-  );
-}
-
-/** HOVER/ФОКУСЫН ТЭМДЭГ (SVG, бодит пикселийн viewBox-д) — `HoverMarker`-тай ижил хэмжээ */
+/** HOVER/ФОКУСЫН ТЭМДЭГ (SVG, бодит пикселийн viewBox-д) */
 export function SvgHoverMarker({ cx, cy, color }: { cx: number; cy: number; color: string }) {
   return (
     <g aria-hidden style={{ pointerEvents: 'none' }}>

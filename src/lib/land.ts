@@ -45,12 +45,6 @@ export function statusRawsWhere(field: string, raws: Iterable<string>, unknown: 
   return eq.length ? `(${eq.join(' OR ')})` : `${field} = ${sqlStr(value)}`;
 }
 
-/**
- * Талбайн НӨХӨЛТИЙН мөрүүд: `area_m2` хоосон, гараар бичсэн `Талб_1` бөглөгдсөн.
- */
-export const parcelAltAreaWhere = (): string =>
-  `${PARCEL_LEFT.fields.area} IS NULL AND ${PARCEL_LEFT.fields.areaAlt} IS NOT NULL`;
-
 /** Полигоны (системийн) талбайн талбар — Enterprise-д `SHAPE__Area` (ТОМ `SHAPE`, бодит нэр) */
 export const PARCEL_SHAPE_AREA = 'SHAPE__Area';
 

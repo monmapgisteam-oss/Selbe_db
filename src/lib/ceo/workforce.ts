@@ -138,14 +138,6 @@ export const isReported = (d: Pick<CompanyDay, 'workers' | 'technik'>): boolean 
 export const companyReported = (r: Row, sfx: string): boolean =>
   isReported(companyDay(r, sfx, null));
 
-/**
- * ТАЙЛАНГИЙН ШИНЭЛЭГ БАЙДАЛ — сүүлийн тайлангаас хойш хэдэн хоног, хуучирсан эсэх.
- */
-export function laborStaleness(asOf: number | null, now: number): { days: number | null; stale: boolean } {
-  const days = asOf == null || asOf <= 0 ? null : daysBetween(asOf, now);
-  return { days, stale: days != null && days > WORKFORCE_STALE_DAYS };
-}
-
 /** Нэг мөр → өдрийн бүртгэл (компанийн нийлбэрийг энд бодно) */
 function dayOf(r: Row, at: number, oid: number | null, rowsInDay: number): WorkforceDay {
   const comp: Record<string, CompanyDay> = {};
@@ -318,29 +310,6 @@ export function groupDays(rows: Row[]): WorkforceDay[] {
       const rest = (all.get(key) ?? []).filter((p) => p !== x).sort((p, q) => (newer(p, q) ? -1 : 1)).map((p) => p.r);
       return dayOf(mergeDayRows(x.r, rest), x.at, numOrNull(x.r[OID_FIELD]), x.n);
     });
-}
-
-/**
- * ӨДӨР БҮРЭЭС НЭГ ТҮҮХИЙ МӨР — `groupDays`-ийн ЯГ ИЖИЛ дүрмээр (`newer`), мөрийг
- * өөрийг нь (`Row`) буцаана.
- */
-export function latestRowPerDay(rows: readonly Row[], keyOf: (ms: number) => string = ubDayKey): Row[] {
-  const best = new Map<string, DayPick>();
-  for (const r of rows) {
-    const at = numOrNull(r[F.ognoo]);
-    if (at == null || at <= 0) continue;
-    const cand: DayPick = {
-      r, at, edited: numOrNull(r[EDIT_DATE_FIELD]) ?? 0, oid: numOrNull(r[OID_FIELD]) ?? 0, n: 1,
-    };
-    const key = keyOf(at);
-    const cur = best.get(key);
-    if (!cur || newer(cand, cur)) best.set(key, cand);
-  }
-  const keep = new Set<Row>([...best.values()].map((x) => x.r));
-  return rows.filter((r) => {
-    const at = numOrNull(r[F.ognoo]);
-    return at == null || at <= 0 || keep.has(r);
-  });
 }
 
 /**

@@ -4,9 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import {
-  parseRefs, refsJson, sizeError, sameRefs, applyRefChange, pathsOf, buildGraph, resolveRef, refOf, reachesPre,
+  parseRefs, refsJson, sizeError, sameRefs, applyRefChange, pathsOf, buildGraph, resolveRef, refOf,
   linkError, checkNext, locateRow, pkgPairs, pkgDeps, upstreamOf, downstreamOf, legacyPkgKey, legacyCovered,
-  sectionsOf, nodeMatches, nodeId, refId, dependentsOf, rebaseChange, WORK_DEPS_MAX, WORK_DEPS_FIELD,
+  nodeMatches, nodeId, refId, rebaseChange, WORK_DEPS_MAX, WORK_DEPS_FIELD,
 } from './workDeps.ts';
 import { resolveSchema } from '@/modules/sheet/bagts.pkg.ts';
 import { buildFrame } from '@/modules/sheet/sheetFrame.ts';
@@ -118,16 +118,12 @@ const sheets = (aVals = {}, bVals = {}, cVals = {}, baseA = 100, baseB = 500, ba
   const b2 = nodeId('b31_9f', '2 ¦ Цахилгаан');
   /* a1 ← b1 (a1 нь b1-ээс хамаарна), b1 ← b2 */
   const g = buildGraph(sheets({ 2: refsJson([{ p: 'b31_9f', k: '1 ¦ Ус' }]) }, { 2: refsJson([{ p: 'b31_9f', k: '2 ¦ Цахилгаан' }]) }));
-  assert.ok(reachesPre(g, a1, b2), 'a1 → b1 → b2');
   assert.ok(linkError(g, a1, a1), 'өөртөө');
   assert.equal(linkError(g, a1, nodeId('b1_9f', '2 ¦ Суурь')), null, 'нэг багцын бүлгүүд холбогдоно (2026-11-23)');
   /* 2026-11-23: чиглэлгүй — дамжсан «дугуй» хориггүй; зөвхөн нөгөө талд хадгалсан ижил холбоог давхар бичихгүй */
   assert.equal(linkError(g, b2, a1), null, 'a1 → b1 → b2 дамжсан нь хориггүй');
   assert.match(linkError(g, nodeId('b31_9f', '1 ¦ Ус'), a1), /аль хэдийн/, 'b1 ↔ a1 аль хэдийн (a1-ийн мөрд)');
   assert.equal(linkError(g, nodeId('b71', '1 ¦ Зам'), a1), null);
-  /* `dependentsOf` ≡ `linkError`-ийн дугуй (сонгогч нэг давалтаар) */
-  assert.deepEqual([...dependentsOf(g, b2)].sort(), [a1, nodeId('b31_9f', '1 ¦ Ус')].sort());
-  for (const id of g.nodes.keys()) assert.equal(dependentsOf(g, b2).has(id), reachesPre(g, id, b2) && id !== b2, id);
   /* checkNext — зөвхөн НЭМЭГДСЭНийг шалгана; өнчин хуучин холбоосыг хасах боломжтой */
   const cur = [{ p: 'b31_9f', k: '9 ¦ Алга' }];
   assert.equal(checkNext(g, a1, cur, [...cur, refOf(g.nodes.get(nodeId('b71', '1 ¦ Зам')))]), null);
@@ -209,15 +205,11 @@ const sheets = (aVals = {}, bVals = {}, cVals = {}, baseA = 100, baseB = 500, ba
 /* ── Харагдацын туслах ── */
 {
   const g = buildGraph(sheets());
-  const secs = sectionsOf(g, 'b1_9f');
-  assert.equal(secs.length, 2);
-  assert.equal(secs[0].id, nodeId('b1_9f', 'Б18 ¦ Блок 1'));
-  assert.deepEqual(secs[1].items, [nodeId('b1_9f', '1 ¦ Шороо', 1), nodeId('b1_9f', '2 ¦ Суурь', 1)], 'бүлэг мөр сонгогдохгүй');
   const n = g.nodes.get(nodeId('b1_9f', '2 ¦ Суурь', 1));
   assert.ok(nodeMatches(n, 'б19'));
   assert.ok(nodeMatches(n, 'суурь'));
   assert.ok(!nodeMatches(n, 'шороо'));
-  console.log('✅ хэсэг · хайлт');
+  console.log('✅ хайлт');
 }
 
 /* ── Бүдүүвч ба архивын жааз: талбар таних, ДАМЖИХ ── */
@@ -264,8 +256,6 @@ const sheets = (aVals = {}, bVals = {}, cVals = {}, baseA = 100, baseB = 500, ba
   const ok = W.linkableIds(g, 'b1_9f');
   const nos = (set) => [...set].map((id) => g.nodes.get(id).oid).sort((a, b) => a - b);
   assert.deepEqual(nos(ok), [1, 2, 5, 7], 'А. бүлэг ба ажил (3-р давхаргүй салбар) · Суурь · Рам');
-  const secs = W.linkSectionsOf(g, 'b1_9f');
-  assert.deepEqual(secs.map((s) => s.items.map((id) => g.nodes.get(id).oid)), [[1], [2], [5, 7]], 'эцгээр хэсэглэнэ');
   console.log('✅ уялдааны төрөл · хоног · 3-р давхрын бүлэг');
 }
 

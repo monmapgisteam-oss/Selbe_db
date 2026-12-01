@@ -9,13 +9,13 @@ import { draftWriteLocked, tableUrl, type RemoteDraftRead, type RemoteSaveResult
 import { currentUser } from '@/lib/who';
 import { t as tr } from '@/lib/i18nCore';
 import {
-  HD_DEL_TTL, merge as hdMerge, parse as hdParse, sig as hdSig, monthsVal, resVal, kA, kH, kM, kN, kR, kS, sameVal,
+  merge as hdMerge, parse as hdParse, sig as hdSig, monthsVal, resVal, kA, kH, kM, kN, kR, kS, sameVal,
   type HDDraft, type HDEntries, type HDEntry, type HDKind, type HDRowKey,
 } from '@/lib/huvaariDraft';
 import { mergeDrafts, parseDraft, type Draft } from '@/modules/sheet/fill/draft';
 import {
   absorbPerf, absorbPlan, beaconPick, buildFrame, COL, diffRows, KEY_MAX, groupsOf, seriesKey, gcCandidates, gcExpired, hsubDkey, perfDkey, perfFromRows, perfToRows,
-  PERF_FIELDS, planDkeyOfLegacy, planFromRows, planToRows, ROW_FIELDS, ROW_TTL, ROW_VERSION, sameSubRow, stampRow, stampWant, subDkey, unitOf, VAL_COLS, viewOf,
+  PERF_FIELDS, planDkeyOfLegacy, planFromRows, planToRows, ROW_FIELDS, ROW_TTL, sameSubRow, stampRow, stampWant, subDkey, unitOf, VAL_COLS, viewOf,
   type Attrs, type Frame, type FrameRow, type NKind, type Op, type PlanCtx, type Stamps, type Want,
 } from '@/lib/draftRows';
 import type { PlanPayload } from '@/lib/huvaariBatlah';
@@ -620,7 +620,7 @@ export async function planWriteSubmitted(key: string, d: HDDraft, ctx: PlanCtx, 
     const url = await layerUrl();
     if (!url) return false;
     const meta = planMeta(key);
-    const w = planToRows({ ...d, del: new Map() }, ctx, meta.kind, { nkind: 'huvaari_ilgeelt' });
+    const w = planToRows({ ...d, del: new Map() }, ctx, meta.kind);
     return await addAll(url, hsubDkey(oid), meta.pkg, 'huvaari_ilgeelt', w.rows);
   } catch { return false; }
 }
@@ -737,7 +737,7 @@ export async function planSyncSubmitted(
       const pay = await (payloadIO ?? hb.loadPayload)(p.oid);
       if (!pay || pay.kind !== kind) continue;
       const d = payloadDraft(pay, pkgKey, p.authorSent ?? Date.now(), p.author, opt.ctx.n);
-      const w = planToRows(d, opt.ctx, kind, { nkind: 'huvaari_ilgeelt' });
+      const w = planToRows(d, opt.ctx, kind);
       await addAll(url, hsubDkey(p.oid), pkgKey, 'huvaari_ilgeelt', w.rows);
     }
     if (deferred) syncSeen.delete(pkgKey);
@@ -1196,6 +1196,3 @@ export async function phaseB(verified: VerifyResult): Promise<{ deleted: number;
 }
 
 export const resetRowsCache = (): void => { imgs = new Map(); probe = null; frames.clear(); syncSeen.clear(); migratedKeys.clear(); };
-/** Хуучин JSON-ын устгалын агшин (`HD_DEL_TTL`) — тест/баримт */
-export const LEGACY_ABSORB_ALL_MS = HD_DEL_TTL;
-export { ROW_TTL, ROW_VERSION };

@@ -623,14 +623,6 @@ export function dimStatusCounts(works: readonly WorkScore[], d: Dim): Record<Dim
   return c;
 }
 
-/**
- * Ажлын төрөл бүрийн төлөвийн тоо — `groupByType`-ийн ИЖИЛ дараалал (төсвөөр
- * буурах) ба ижил нэр («Ангилалгүй»), эс бөгөөс график ба жагсаалт зөрнө.
- */
-export function statusByType(works: readonly WorkScore[]): { type: string; counts: Record<WorkStatus, number> }[] {
-  return groupByType(works).map((g) => ({ type: g.type, counts: statusCounts(g.works) }));
-}
-
 export type ScoreFilter = {
   /** Нийт төлөв — хоосон бол шүүлтгүй; олон сонголт «ЭСВЭЛ» */
   status: readonly WorkStatus[];

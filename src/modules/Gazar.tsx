@@ -330,7 +330,7 @@ const sq = (v: string) => v.replace(/'/g, "''");
 
 type GazarData = {
   /** `Tuluv` төлөвөөс: чөлөөлсөн (бүрэн+цэвэрлэсэн) ба үлдсэн */
-  left: { n: number; area: number; cleared: number; cleaned: number; remaining: number; resolved: number; comp: number | null; compN: number };
+  left: { n: number; area: number; cleared: number; remaining: number; resolved: number; comp: number | null; compN: number };
   /** Төлөв бүрийн ТАЛБАЙ (га) — газрын зурагтай ижил өнгөөр */
   statusAreaBy: StatusBars;
   /** Үлдсэн талбарын ШАЛТГААН (явцын_мэдээ) — тоо/хувь/талбайг тус тусад нь */
@@ -799,7 +799,6 @@ export function Gazar({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
         n: Number(lStat.n ?? 0),
         area: Number(lStat.area ?? 0) + altTotal,
         cleared: cleared.n,
-        cleaned: cleaned.n,
         remaining: remaining.n,
         resolved: cleared.n + cleaned.n,
         compN: lStatus.reduce((s, r) => s + Number(r.cn ?? 0), 0),

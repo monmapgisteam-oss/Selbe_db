@@ -6,9 +6,6 @@ import { bagtsKey, isPkgRange } from '@/lib/services';
 import { capRows } from './kpi';
 import type { Cell, DetailTable, KpiResult } from './kpi';
 
-/** «Бүх багц» — шүүлтгүй төлөв */
-export const ALL_PKG = '';
-
 /**
  * Хүснэгтийн БАГЦЫН баганы индекс, эс бөгөөс `-1`.
  */

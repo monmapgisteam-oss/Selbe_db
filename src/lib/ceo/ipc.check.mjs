@@ -24,7 +24,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  computeIpc, summarize, ipcLevel, dayOf, todayOf, epochOf,
+  computeIpc, summarize, ipcLevel, dayOf, epochOf,
 } from './ipc.ts';
 import { HO_IPC } from '../services.ts';
 import { ROW_CAP } from './kpi.ts';
@@ -34,10 +34,6 @@ const P = HO_IPC.payFields;
 const { advance, work } = HO_IPC.kinds;
 
 const NOW = Date.UTC(2026, 8, 6, 12, 0, 0);
-assert.equal(todayOf(NOW), '2026-09-06');
-/* 2026-11-24 (аудит): УБ-ын өдөр — UTC 17:00 = УБ-д маргааш 01:00 (хөтчийн бүсээс үл хамаарна) */
-assert.equal(todayOf(Date.UTC(2026, 8, 6, 17, 0, 0)), '2026-09-07');
-assert.equal(todayOf(Date.UTC(2026, 8, 6, 15, 59, 0)), '2026-09-06');
 
 let seq = 0;
 /** Нэг ТӨЛБӨРИЙН мөр — гэрээний талбарууд нь `o`-гоор ДАВТАГДАЖ өгөгдөнө */

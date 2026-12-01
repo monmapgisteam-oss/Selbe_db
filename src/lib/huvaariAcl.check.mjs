@@ -25,7 +25,6 @@ globalThis.dispatchEvent = () => true;
 const {
   ALL_BAGTS, huvaariScope, hasPlanRole, _syncRemoteHuvaari, setHuvaariAssign,
   removeHuvaariAssign, purgeHuvaariAssign, listHuvaariAssigns, setHuvaariGrants,
-  huvaariGrantsOf,
 } = await import('@/lib/huvaariAcl.ts');
 /* 2026-11-18: «нэг багцад нэг зохиогч, нэг батлагч» дүрэм энэ тестэд унтраалттай — эндхийн тохиолдлууд олон аккаунтад ижил
    багц олгож ерөнхий механизмыг шалгадаг; дүрэм өөрөө `huvaariAclOne.check.mjs`-д */
@@ -200,13 +199,6 @@ assert.deepEqual(huvaariScope('shine', 'author'), canonG(['Багц 3']), 'ши�
 assert.deepEqual(huvaariScope('shine', 'approver'), canonG(['Багц 4']), 'шинэ мөр — батлагч');
 assert.equal(huvaariScope('shine', 'author').includes(canon1('Багц 4')), false,
   'шинэ мөрөөс үржвэр гарав');
-
-/* `grantsOf` нь хуваарилалтыг ЯГ ХЭВЭЭР буцаана — панел үүнийг заснаа */
-assert.deepEqual(
-  huvaariGrantsOf('shine'),
-  [{ role: 'author', bagts: ['Багц 3'] }, { role: 'approver', bagts: ['Багц 4'] }],
-);
-assert.equal(huvaariGrantsOf('baihgui'), null, 'байхгүй хүн null байх ёстой');
 
 /* Багцгүй grant нь ХАЯГДАНА — «хуваарилагдсан ч багцгүй» төлөв үүсэхгүй */
 assert.equal(setHuvaariGrants('hooson', [{ role: 'author', bagts: [] }], false).ok, false,

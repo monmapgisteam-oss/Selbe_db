@@ -405,9 +405,6 @@ export function phaseKind(name: string | null | undefined): PhaseKind {
   return 'other';
 }
 
-/** `blok` баганад блокийн код биш бичвэр («Бүгд») — багцын хүрээгээр холбохгүй, хадгалсан утга (2026-11-04) */
-export const isNonBlockText = (n: PlanNode): boolean => !n.blok && !!String(n.row?.blok ?? '').trim();
-
 /** Блокийн код мөн үү («5/1», «29/3», «6/8») */
 export const isBlockCode = (v: unknown): boolean => /^\s*\d+\s*\/\s*\d+\s*$/.test(String(v ?? ''));
 

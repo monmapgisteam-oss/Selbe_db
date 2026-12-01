@@ -18,7 +18,7 @@ import { t as tr } from "@/lib/i18nCore";
 export type { NewRow } from "@/lib/submission";
 
 /** ЭЦГИЙН ШУУД ДОРХ байрлал — шинэ мөр эхэнд (2026-09-22). */
-export const firstSlot = (_list: SheetRow[], p: number): number => p + 1;
+export const firstSlot = (p: number): number => p + 1;
 
 /**
  * Нэмсэн мөрийн ЭЦЭГ БҮЛГИЙН индекс — нэр БА байрлал ХОЁУЛАНГААР; `-1` = алга.
@@ -106,7 +106,7 @@ export function insertAdds(
     const p = parentOf(out, a);
     if (p < 0) continue;                       // эцэг алга — мөрийг алгасна
     const parent = out[p];
-    let at = firstSlot(out, p);
+    let at = firstSlot(p);
     /* Энэ дуудлагад ИЖИЛ эцэгт оруулсан мөрүүдийг алгасна (дээрх). */
     while (at < out.length && placed.get(out[at].oid) === parent.oid) at += 1;
     placed.set(a.oid, parent.oid);

@@ -104,7 +104,7 @@ const superViews = (cur: ViewKey[] | 'all', tpl: ViewKey[] | 'all'): ViewKey[] |
 const rolePresets = (hardSuper = false): { key: Role; label: string }[] =>
   PICK_ORDER.filter((r) => r !== 'super' || hardSuper).map((r) => ({ key: r, label: typeLabel(r) }));
 
-const grantsSuperToPlain = (_username: string, role: Role): boolean =>
+const grantsSuperToPlain = (role: Role): boolean =>
   role === 'super' && roleForUser(currentUser()) !== 'super';
 
 const hasView = (views: ViewKey[] | 'all', k: ViewKey) => views === 'all' || views.includes(k);
@@ -501,7 +501,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
   /** @param confirmed бөөнөөр засахад нэг удаа асуусан бол дахин асуухгүй */
   const applyRole = async (u: UserPerm, role: Role, confirmed = false) => {
     if (roleForUser(u.username) === 'super' && role !== 'super' && (isCodeSuper(u.username) || u.username.toLowerCase() === myName)) return;
-    if (grantsSuperToPlain(u.username, role)) {
+    if (grantsSuperToPlain(role)) {
       setAddErr(tr('Super эрхийг зөвхөн super админ олгож, хасна.'));
       return;
     }
@@ -564,7 +564,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
     const a = roleAccess(role);
     const isSup = (u: UserPerm): boolean => roleForUser(u.username) === 'super' || draftOf(u).role === 'super';
     const supSkipped = selRows.filter(isSup);
-    const skipped = selRows.filter((u) => !isSup(u) && grantsSuperToPlain(u.username, role));
+    const skipped = selRows.filter((u) => !isSup(u) && grantsSuperToPlain(role));
     const rows = selRows.filter((u) => !isSup(u) && !skipped.includes(u));
     // Томилогдсон хүмүүсийн «Гүйцэтгэлийн хяналт» хасагдах бол НЭГ удаа асууна
     const av = a.views;

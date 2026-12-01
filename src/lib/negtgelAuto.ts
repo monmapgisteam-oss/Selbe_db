@@ -339,43 +339,6 @@ const nkey = (v: unknown): string => String(v ?? '')
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /**
- * ОРОН СУУЦНЫ ТӨЛӨВЛӨГӨӨТ ХУВЬ — багц бүрийн ХЭМЖИЛТИЙН ӨДРИЙН байдлаар (цэвэр функц, тест).
- */
-export function housingPlanOf(
-  byBagts: Map<string, Array<{ label: string; pct: number }>>,
-  now: Date,
-  atOf?: ReadonlyMap<string, string>,
-): Map<string, number> {
-  /** «YYYY-MM-DD» → локал огноо; эвдэрсэн бол `null` (→ `now`) */
-  const parse = (d: string | undefined): Date | null => {
-    if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return null;
-    const x = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
-    return Number.isNaN(x.getTime()) ? null : x;
-  };
-  const out = new Map<string, number>();
-  for (const [k, pts] of byBagts) {
-    const at = parse(atOf?.get(k)) ?? now;
-    const y = at.getFullYear();
-    const m = at.getMonth();
-    const cur = `${y}-${pad2(m + 1)}`;
-    const pd = new Date(y, m, 0);
-    const prev = `${pd.getFullYear()}-${pad2(pd.getMonth() + 1)}`;
-    const fr = at.getDate() / new Date(y, m + 1, 0).getDate();
-    let p1: number | null = null;
-    let p0: number | null = null;
-    let past: { label: string; pct: number } | null = null;
-    for (const pt of pts) {
-      if (pt.label === cur) p1 = pt.pct;
-      else if (pt.label === prev) p0 = pt.pct;
-      if (pt.label < cur && (!past || pt.label > past.label)) past = pt;
-    }
-    if (p1 != null) out.set(k, (p0 ?? 0) + (p1 - (p0 ?? 0)) * fr);
-    else if (past) out.set(k, past.pct);
-  }
-  return out;
-}
-
-/**
  * Орон сууцны багцын хувь — ЗӨВХӨН дор хаяж НЭГ блок нь хэмжигдсэн (тайлагнасан) багц.
  */
 export function measuredHousing(

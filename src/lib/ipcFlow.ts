@@ -108,37 +108,7 @@ export function nextIpcNo(pays: readonly Row[]): number {
   return m + 1;
 }
 
-/** Хоёр хэрэглэгч зэрэг авсан IPC дугаарууд — нэг дугаартай нэгээс олон энгийн баримт */
-export function dupDocNos(pays: readonly Row[]): number[] {
-  const seen = new Map<number, number>();
-  for (const d of docRows(pays)) seen.set(d.no, (seen.get(d.no) ?? 0) + 1);
-  return [...seen].filter(([, n]) => n > 1).map(([no]) => no);
-}
-
 const docId = (code: string, no: number): string => `${DOC_PREFIX}${code}|${no}`;
-
-/**
- * ДАВХАР ДУГААРЫН БУЦААЛТ (2026-11-23, аудит) — хоёр хэрэглэгч зэрэг ижил дугаартай IPC үүсгэсэн үед ХОЖУУ баримт өөрийгөө
- * буцаана. Гүйцэтгэлийн мөр баримттай зөвхөн дугаараар (`ipc_dugaar`) холбогддог тул «миний сонгосон мөр» үлдсэн баримтынх ч
- * байж болно: урьд нь бүгдийг болзолгүй чөлөөлдөг байсан тул үлдсэн баримтын мөр чөлөөлөгдөж ДАРААГИЙН IPC-д дахин ордог
- * (давхар төлбөр). Одоо дүнгээр НОТЛОГДСОН үед л чөлөөлнө:
- *   · тэр дугаартай бүх мөрийн дүн − миний мөрийн дүн = үлдсэн баримтын хөлдсөн дүн → миний мөр тусдаа: бүгдийг чөлөөлнө;
- *   · тэр дугаартай бүх мөрийн дүн = үлдсэн баримтын дүн → миний мөр үлдсэн баримтынх: юу ч чөлөөлөхгүй;
- *   · бусад (хэсэгчлэн давхцсан, үлдсэн баримт нэгээс олон/алга) → юу ч чөлөөлөхгүй, `sure: false` (админд мэдэгдэнэ).
- */
-export function rollbackFree(after: readonly Row[], no: number, mineOid: number, selOids: readonly number[]): { free: number[]; sure: boolean } {
-  const others = docRows(after).filter((x) => x.no === no && x.oid !== mineOid && !x.advance);
-  if (others.length !== 1 || others[0].total == null) return { free: [], sure: false };
-  const rows = perfRows(after).filter((r) => r.ipcNo === no);
-  const mine = new Set(selOids);
-  const sum = (rs: readonly PerfRow[]) => rs.reduce((a, r) => a + (r.une ?? 0), 0);
-  const all = sum(rows);
-  const my = sum(rows.filter((r) => mine.has(r.oid)));
-  const keep = others[0].total;
-  if (Math.abs(all - my - keep) < 1) return { free: rows.filter((r) => mine.has(r.oid)).map((r) => r.oid), sure: true };
-  if (Math.abs(all - keep) < 1) return { free: [], sure: true };
-  return { free: [], sure: false };
-}
 
 /**
  * УРЬДЧИЛГААНЫ ДАВХАРДАЛ (2026-11-23, аудит) — хариу алдагдсаны дараа «Хадгалах»-ыг дахин дарахад багц бүрт ХОЁР ДАХЬ урьдчилгааны
@@ -229,7 +199,7 @@ export function approveIpc(d: IpcDocRow, pays: readonly Row[], day?: string): Ro
   const paidOn = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { [P.payDate]: day, [P.year]: Number(day.slice(0, 4)) } : {};
   const out: Row[] = [{ [HO_IPC.oid]: d.oid, [P.amount]: d.total, [S.field]: S.paid, ...paidOn }];
   for (const r of pays) {
-    /* 2026-11-09: зөвхөн «IPC үүссэн» мөр — ижил дугаартай (зэрэг үүссэн, `dupDocNos`) өөр баримтын баталсан эсвэл чөлөөлөгдсөн мөрийг хөндөхгүй */
+    /* 2026-11-09: зөвхөн «IPC үүссэн» мөр — ижил дугаартай (зэрэг үүссэн) өөр баримтын баталсан эсвэл чөлөөлөгдсөн мөрийг хөндөхгүй */
     if (isAuto(r) && num(r[P.ipcNo]) === d.no && statusOf(r) === S.created) out.push({ [HO_IPC.oid]: num(r[HO_IPC.oid]), [S.field]: S.paid });
   }
   return out;
@@ -249,7 +219,7 @@ export function deleteWhy(d: IpcDocRow, pays: readonly Row[]): 'paid' | null {
 export function deleteIpc(d: IpcDocRow, pays: readonly Row[]): { deletes: number[]; updates: Row[] } {
   const updates: Row[] = [];
   for (const r of pays) {
-    /* 2026-11-09: «Олгосон» мөр чөлөөлөгдөхгүй — ижил дугаартай (зэрэг үүссэн, `dupDocNos`) баталсан баримтынх байж болно */
+    /* 2026-11-09: «Олгосон» мөр чөлөөлөгдөхгүй — ижил дугаартай (зэрэг үүссэн) баталсан баримтынх байж болно */
     if (isAuto(r) && num(r[P.ipcNo]) === d.no && statusOf(r) !== S.paid) updates.push({ [HO_IPC.oid]: num(r[HO_IPC.oid]), [P.ipcNo]: null, [S.field]: S.work });
   }
   return { deletes: [d.oid], updates };

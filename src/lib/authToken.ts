@@ -166,13 +166,6 @@ export function dismissSessionDead(): void {
   quietUntil = Date.now() + DISMISS_QUIET_MS;
   setDead(false);
 }
-/**
- * «Түр хаах»-ын чимээгүй цонхыг ЦУЦЛААД «дахин нэвтрэх» цонхыг дахин гаргана (2026-10-19).
- */
-export function reopenSessionDead(): void {
-  quietUntil = 0;
-  markDead();
-}
 /** Хэрэглэгч гарах / дахин нэвтрэх гэж байна — итгэмжлэл устахыг «дууссан» гэж тэмдэглэхгүй */
 export function noteSignOut(): void {
   ending = true;

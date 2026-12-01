@@ -212,9 +212,6 @@ function GainLine({ g, pending }: {
 /** Нэгж хувийг тэмдэгтэй: «+2.35%», «−0.10%»; 2026-11-24: өөрчлөлтгүй — «+0.00%» (тооцоолоогүй нь «—», `GainBox`) */
 const signed = (v: number, d: number): string => (v < 0 ? `−${pct(-v, d)}` : `+${pct(v > 0 ? v : 0, d)}`);
 
-/** Гүйцэтгэгч ч бүх шат, хянагчийн нэр, төлөвийг харна (2026-11-20, хэрэглэгч) */
-const seesManager = (_stage: Stage): boolean => true;
-
 const badgeClass = (st: Status, stage: Stage) => {
   if (st === STATUS.transferred) return s.bDone;
   const ret = RETURNER[st];
@@ -224,7 +221,7 @@ const badgeClass = (st: Status, stage: Stage) => {
 };
 
 /** Төлөвийн шошго — гүйцэтгэгч ч аль шатанд, хэн хянаж буйг харна */
-function statusLabel(st: Status, _stage: Stage): string {
+function statusLabel(st: Status): string {
   return STATUS_LABEL[st] ?? st;
 }
 
@@ -301,7 +298,7 @@ const OVERWRITTEN = () => tr('(өмнөх шийдвэрийн нэр дараг
 /**
  * Нэг тойргийн алхмууд.
  */
-function stepsOf(r: Row, stage: Stage, showSent: boolean): Step[] {
+function stepsOf(r: Row, showSent: boolean): Step[] {
   const out: Step[] = showSent
     ? [{
       who: r[F.company] || tr('Компани'),
@@ -318,8 +315,7 @@ function stepsOf(r: Row, stage: Stage, showSent: boolean): Step[] {
   if (r[F.engineerSent]) {
     out.push({
       who: eng,
-      // Компани менежерийн тухай сонсох ёсгүй тул үйл үгийг нь өөрчилнө
-      verb: seesManager(stage) ? tr('шалгаж багцын ахлах инженерт илгээв') : tr('хүлээн авав'),
+      verb: tr('шалгаж багцын ахлах инженерт илгээв'),
       at: r[F.engineerSent],
       reason: '',
       kind: 'ok',
@@ -339,41 +335,39 @@ function stepsOf(r: Row, stage: Stage, showSent: boolean): Step[] {
     });
   }
 
-  if (seesManager(stage)) {
-    const mgr = `${tr('Багцын ахлах инженер')} ${r[F.manager]}`.trim();
-    const mgrOv = overwritten(r[F.managerSent], r[F.managerReturned]);
-    if (r[F.managerSent]) {
-      out.push({ who: mgr, verb: SENT_VERB.manager, at: r[F.managerSent], reason: '', kind: 'ok', note: mgrOv === 'sent' ? OVERWRITTEN() : '', stage: 'manager' });
-    }
-    if (r[F.managerReturned]) {
-      out.push({
-        who: mgr,
-        verb: tr('инженерт буцаав'),
-        at: r[F.managerReturned],
-        reason: r[F.managerReason],
-        kind: 'bad',
-        note: mgrOv === 'ret' ? OVERWRITTEN() : '',
-        stage: 'manager',
-      });
-    }
+  const mgr = `${tr('Багцын ахлах инженер')} ${r[F.manager]}`.trim();
+  const mgrOv = overwritten(r[F.managerSent], r[F.managerReturned]);
+  if (r[F.managerSent]) {
+    out.push({ who: mgr, verb: SENT_VERB.manager, at: r[F.managerSent], reason: '', kind: 'ok', note: mgrOv === 'sent' ? OVERWRITTEN() : '', stage: 'manager' });
+  }
+  if (r[F.managerReturned]) {
+    out.push({
+      who: mgr,
+      verb: tr('инженерт буцаав'),
+      at: r[F.managerReturned],
+      reason: r[F.managerReason],
+      kind: 'bad',
+      note: mgrOv === 'ret' ? OVERWRITTEN() : '',
+      stage: 'manager',
+    });
+  }
 
-    const upper: { st: ReviewStage; label: string; who: string; sent: string | null; ret: string | null; why: string }[] = [
-      { st: 'planner', label: tr('Төлөвлөлтийн инженер'), who: r[F.planner], sent: r[F.plannerSent], ret: r[F.plannerReturned], why: r[F.plannerReason] },
-      { st: 'director', label: tr('Төлөвлөлтийн ахлах инженер'), who: r[F.director], sent: r[F.directorSent], ret: r[F.directorReturned], why: r[F.directorReason] },
-      { st: 'head', label: tr('Хэлтсийн дарга'), who: r[F.head], sent: r[F.headSent], ret: r[F.headReturned], why: r[F.headReason] },
-      { st: 'chief', label: tr('Газрын дарга'), who: r[F.chief], sent: r[F.chiefSent], ret: r[F.chiefReturned], why: r[F.chiefReason] },
-    ];
-    for (const u of upper) {
-      const nm = `${u.label} ${u.who}`.trim();
-      const ov = overwritten(u.sent, u.ret);
-      if (u.sent) out.push({ who: nm, verb: SENT_VERB[u.st], at: u.sent, reason: '', kind: 'ok', note: ov === 'sent' ? OVERWRITTEN() : '', stage: u.st });
-      if (u.ret) out.push({ who: nm, verb: RETURN_VERB[u.st], at: u.ret, reason: u.why, kind: 'bad', note: ov === 'ret' ? OVERWRITTEN() : '', stage: u.st });
-    }
+  const upper: { st: ReviewStage; label: string; who: string; sent: string | null; ret: string | null; why: string }[] = [
+    { st: 'planner', label: tr('Төлөвлөлтийн инженер'), who: r[F.planner], sent: r[F.plannerSent], ret: r[F.plannerReturned], why: r[F.plannerReason] },
+    { st: 'director', label: tr('Төлөвлөлтийн ахлах инженер'), who: r[F.director], sent: r[F.directorSent], ret: r[F.directorReturned], why: r[F.directorReason] },
+    { st: 'head', label: tr('Хэлтсийн дарга'), who: r[F.head], sent: r[F.headSent], ret: r[F.headReturned], why: r[F.headReason] },
+    { st: 'chief', label: tr('Газрын дарга'), who: r[F.chief], sent: r[F.chiefSent], ret: r[F.chiefReturned], why: r[F.chiefReason] },
+  ];
+  for (const u of upper) {
+    const nm = `${u.label} ${u.who}`.trim();
+    const ov = overwritten(u.sent, u.ret);
+    if (u.sent) out.push({ who: nm, verb: SENT_VERB[u.st], at: u.sent, reason: '', kind: 'ok', note: ov === 'sent' ? OVERWRITTEN() : '', stage: u.st });
+    if (u.ret) out.push({ who: nm, verb: RETURN_VERB[u.st], at: u.ret, reason: u.why, kind: 'bad', note: ov === 'ret' ? OVERWRITTEN() : '', stage: u.st });
   }
 
   const log = parseHistory(r[F.history]);
   if (log.length) {
-    const vis = (x: ReviewStage) => seesManager(stage) || x === 'engineer';
+    const vis = (): boolean => true;
     const { matched, extra } = attachHistory(out, log, vis);
     for (const [st, e] of matched) {
       st.who = `${STAGE_WHO[e.stage]} ${e.who}`.trim();
@@ -384,7 +378,7 @@ function stepsOf(r: Row, stage: Stage, showSent: boolean): Step[] {
       out.push({
         who: `${STAGE_WHO[e.stage]} ${e.who}`.trim(),
         verb: ok
-          ? (!seesManager(stage) && e.stage === 'engineer' ? tr('хүлээн авав') : SENT_VERB[e.stage])
+          ? SENT_VERB[e.stage]
           : RETURN_VERB[e.stage],
         at: new Date(e.at).toISOString(),
         reason: ok ? '' : (e.reason ?? ''),
@@ -400,15 +394,14 @@ function stepsOf(r: Row, stage: Stage, showSent: boolean): Step[] {
 /**
  * Тухайн тойрог ЯАЖ дууссан бэ.
  */
-function outcomeOf(r: Row, stage: Stage): { text: string; cls: string } {
+function outcomeOf(r: Row): { text: string; cls: string } {
   const st = r[F.status];
   if (st === STATUS.transferred) {
-    return { text: seesManager(stage) ? tr('Шилжүүлсэн') : tr('Хүлээн авсан'), cls: s.bDone };
+    return { text: tr('Шилжүүлсэн'), cls: s.bDone };
   }
   if (st === STATUS.engineerReturned) {
-    return { text: seesManager(stage) ? tr('Инженер буцаасан') : tr('Буцаасан'), cls: s.bBack };
+    return { text: tr('Инженер буцаасан'), cls: s.bBack };
   }
-  if (!seesManager(stage)) return { text: tr('Хянагдаж байна'), cls: s.bWait };
   const back = !!RETURNER[st];
   return { text: STATUS_LABEL[st] ?? st, cls: back ? s.bBack : s.bWait };
 }
@@ -427,15 +420,15 @@ function History({ cycles, stage }: { cycles: Row[]; stage: Stage }) {
     const last = shown[shown.length - 1];
     if (stage === 'company' && again && last) {
       const seen = new Set(last.steps.map((x) => `${x.kind}|${x.at}|${x.verb}`));
-      for (const x of stepsOf(r, stage, false)) {
+      for (const x of stepsOf(r, false)) {
         if (x.kind !== 'bad' || seen.has(`${x.kind}|${x.at}|${x.verb}`)) continue;
         last.steps.push(x);
       }
       last.steps.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
-      last.out = outcomeOf(r, stage);
+      last.out = outcomeOf(r);
       return;
     }
-    shown.push({ r, again, steps: stepsOf(r, stage, !again), out: outcomeOf(r, stage) });
+    shown.push({ r, again, steps: stepsOf(r, !again), out: outcomeOf(r) });
   });
   return (
     <div className={s.hist}>
@@ -743,11 +736,11 @@ function Submitted({
 /**
  * АЖИЛ ХААНА ЯВААГ 4 ЦЭГЭЭР.
  */
-function Track({ status, stage }: { status: Status; stage: Stage }) {
+function Track({ status }: { status: Status }) {
   const done = status === STATUS.transferred;
   const at = STAGE_ORDER.indexOf(OWNER[status] ?? 'company');
   return (
-    <div className={s.track} title={statusLabel(status, stage)}>
+    <div className={s.track} title={statusLabel(status)}>
       {STAGE_ORDER.map((x, i) => {
         const state = done || i < at ? s.tkDone : i === at ? s.tkNow : s.tkWait;
         return (
@@ -1043,8 +1036,8 @@ function Item({ work, stage, who, me, bypass, onFix, readOnly, blockedWhy, onDon
           <span className={s.meta} title={`${tr(work.bagts)} · ${work.company}`}>{tr(work.bagts)} · {work.company}</span>
         </span>
         <span className={s.day}>{workDay(work)}</span>
-        <Track status={st} stage={stage} />
-        <span className={`${s.badge} ${badgeClass(st, stage)}`}>{statusLabel(st, stage)}</span>
+        <Track status={st} />
+        <span className={`${s.badge} ${badgeClass(st, stage)}`}>{statusLabel(st)}</span>
       </button>
       {err && !(mine && open) && (
         <div className={s.error} role="alert">
@@ -1282,7 +1275,7 @@ function WaitPanel({ items }: { items: { w: Work; x: Wait }[] }) {
         <tbody>
           {items.map(({ w, x }) => (
             <tr key={w.key} className={x.overdue ? s.waitLate : undefined}>
-              <td>{tr(w.bagts)}</td><td>{w.ajil}</td><td>{w.company}</td><td><Track status={w.status} stage={x.owner} /></td><td>{STAGE_LABEL[x.owner]}</td>
+              <td>{tr(w.bagts)}</td><td>{w.ajil}</td><td>{w.company}</td><td><Track status={w.status} /></td><td>{STAGE_LABEL[x.owner]}</td>
               <td>{STATUS_LABEL[w.status] ?? w.status}</td>
               <td>{x.since != null ? dateTime(new Date(x.since).toISOString()) : '—'}</td>
               <td>{x.days == null ? '—' : x.days < 1 ? tr('{0} цаг', String(Math.floor(x.days * 24))) : tr('{0} хоног', String(Math.floor(x.days)))}{x.overdue ? ` · ${tr('хугацаа хэтэрсэн')}` : ''}</td>

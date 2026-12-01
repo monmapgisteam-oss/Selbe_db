@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {
   monthKey, monthStart, monthsOf, keepMonths, sumMonths, balanced,
   planPctFromMonths, dkeyOf, toPkgPlan, TURUL_PLAN, buildEdits, indexOids,
-  toPkgRes, keepRes, sumRes, sameMonthRes, sarDateOnly, sarKeyOf, splitByPct, scheduleByMoney, remapMonths, orderByDeps,
+  toPkgRes, keepRes, sumRes, sarDateOnly, sarKeyOf, splitByPct, scheduleByMoney, remapMonths, orderByDeps,
 } from './huvaariObyem.ts';
 
 const d = (iso) => Date.parse(`${iso}T00:00:00Z`);
@@ -246,8 +246,6 @@ console.log('huvaariObyem.check: ok — давхардсан dkey ✓');
   assert.deepEqual(sumRes(new Map()), { hun: null, mashin: null }, 'утгагүй бол null');
   /* Бүхэл тоо (2026-09-24): Integer мөрийн талбар — утга бүр floor */
   assert.deepEqual(sumRes(new Map([['a', { hun: 2.7, mashin: 1.2 }], ['b', { hun: 1.9, mashin: null }]])), { hun: 3, mashin: 1 }, 'бутархай → floor');
-  assert.ok(sameMonthRes({ hun: 1, mashin: null }, { hun: 1, mashin: null }));
-  assert.ok(!sameMonthRes({ hun: 0, mashin: null }, { hun: null, mashin: null }), '0 ≠ null');
 
   /* buildEdits + res */
   const meta = { bagts: 'b1_9f', bagtsNer: 'Багц 1', des: 412, ajilNo: '3.1', ajilNer: 'Суурь', negj: '', niit: 1300 };

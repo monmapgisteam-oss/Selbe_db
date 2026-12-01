@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {
   scorePerf, scoreFin, scoreLand, scoreHse, scoreLevel, dimLevel, scorePermit,
   totalOf, groupByType, projectDims, meanOf, DIMS, workIssues,
-  statusCounts, dimStatusCounts, passFilter, NO_FILTER, workStatus, statusByType, perfNoCurve, workDimLevel,
+  statusCounts, dimStatusCounts, passFilter, NO_FILTER, workStatus, perfNoCurve, workDimLevel,
   perfPartial, scoreAlerts, perfNotStarted, overlapOfKeys,
 } from './scorecard.ts';
 
@@ -293,7 +293,6 @@ assert.equal(scorePermit({ counts: { ok: 0, wait: 0, no: 0, unknown: 0 } }).scor
   assert.deepEqual(ws.filter((w) => passFilter(w, { status: ['warn'], types: [], problemDim: 'hse' })).map((w) => w.oid), [], 'хэмжээс хооронд «БА»');
   const typed = [mk(10, 30), { ...mk(11, 30), type: 'B' }];
   assert.deepEqual(typed.filter((w) => passFilter(w, { status: ['bad'], types: ['B'], problemDim: null })).map((w) => w.oid), [11], 'төрлөөр шүүлт');
-  assert.deepEqual(statusByType(typed).map((x) => [x.type, x.counts.bad]), [['A', 1], ['B', 1]]);
 }
 
 {

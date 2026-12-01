@@ -428,10 +428,6 @@ export function capsOf(username?: string | null): CapKey[] {
 /** Remote эрх энэ сешнд уншигдсан уу — UI-д «offline» тэмдэг харуулахад */
 export const capsRemoteReady = (): boolean => remoteSynced;
 
-export function _markCapsSynced(v: boolean): void {
-  remoteSynced = v;
-}
-
 /**
  * ХАДГАЛАГДСАН жагсаалт — remote-ийн тугаас ҮЛ ХАМААРАН (зөвхөн БИЧИХ замд).
  */

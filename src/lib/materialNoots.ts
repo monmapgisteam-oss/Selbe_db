@@ -207,15 +207,6 @@ export function planSync(rows: readonly NootsRow[], receipts: readonly Receipt[]
   return { adds, updates, deletes };
 }
 
-/** Төлөв зөрсөн мөрүүд — материал бүрийн нэгтгэлийн төлвөөр */
-export function statusFixes(rows: readonly NootsRow[]): { oid: number; status: string }[] {
-  const st = new Map(nootsSummary(rows).map((s) => [matKey(s.bagts, s.name), s.status] as const));
-  return rows.flatMap((r) => {
-    const status = st.get(matKey(r.bagts, r.name));
-    return status != null && status !== r.status ? [{ oid: r.oid, status }] : [];
-  });
-}
-
 /**
  * ЗАРЦУУЛАЛТ ба ТӨЛӨВ БИЧИХ МӨРҮҮД (цэвэр) — материал бүрийн эхний (бага objectid) мөрд нийт зарцуулалт, бусдад null;
  * бүх мөрд нэг төлөв (`tolovOf` — ирсэн дутуу, зарцуулалт «дутуу», нэгж зөрүүтэй бол «Дуусаагүй»).

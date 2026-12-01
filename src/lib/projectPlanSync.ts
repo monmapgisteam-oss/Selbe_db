@@ -200,12 +200,6 @@ let again = false;
 const DISABLE_MS = 10 * 60_000;
 let disabled: string | null = null;
 let disabledUntil = 0;
-let last: PlanSyncResult | null = null;
-/** 2026-11-19: сүүлийн синкийн агшин — «Синкийн төлөв»-д */
-let lastAt = 0;
-export const planSyncLastAt = (): number => lastAt;
-
-export const planSyncLast = (): PlanSyncResult | null => last;
 export const planSyncDisabled = (): string | null => (disabled && Date.now() < disabledUntil ? disabled : null);
 
 /* 2026-11-05 (аудит): зөвхөн эрхийн алдаа — «token» гэсэн дурын үгээр (түр сэргээлт) хаахгүй */
@@ -228,8 +222,6 @@ export function runPlanSync(opts: { fresh?: boolean; force?: boolean } = {}): Pr
       /* Батлалтын зам: эрхийн хаалт (`canAutoSync`) ба түр хаалтыг тойрно — батлагч 182-т бичих ёстой (`hyanaltStore`-той нэг дүрэм).
          Урьд нь санхүү/IPC эрхгүй хуваарийн батлагчид «no-cap» гэж алгасагдаж, 182 ба нийтийн вэб хоцордог байв. */
       const forced = await syncPlanProgress({ fresh: true });
-      last = forced;
-      lastAt = Date.now();
       return forced;
     }
     const off = planSyncDisabled();
@@ -247,8 +239,6 @@ export function runPlanSync(opts: { fresh?: boolean; force?: boolean } = {}): Pr
     } else if ('skipped' in res || res.partial) {
       console.warn('[selbe] төсөл төлөвлөгөөний гүйцэтгэл бүрэн бичигдсэнгүй:', 'skipped' in res ? res.skipped : res.partial);
     }
-    last = res;
-    lastAt = Date.now();
     return res;
   })().finally(() => {
     inflight = null;

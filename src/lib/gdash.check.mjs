@@ -22,7 +22,7 @@
 import assert from 'node:assert/strict';
 import {
   inPeriod, yearsOf, sCurve, kpisOf, chartTypeCost,
-  chartNoteAmount, grainOf, CONTRACTED,
+  grainOf, CONTRACTED,
   cashflowCurve, housingMoney, fillMonths,
   housingPct, housingSeries, pkgCostWeight, pkgCostTotal, cfWeightRow, CF, contractedScope, housingPlanSeries,
   isContracted, planScope, pts, gapPts, gapPtsWord, planScopeNote, effectivePeriod, periodActive,
@@ -283,12 +283,6 @@ assert.deepEqual(sCurve([row({ share: 0 })]), []);
   const cv = chartTypeCost(volRows, new Map([['БАГЦ1', 80]]));
   assert.equal(cv[0].perf, 80, 'объёмын хувь давамгайлна');
   assert.equal(cv[0].fin, 10, 'санхүүжсэн нь хэвээр');
-
-  /* Тайлбар × мөнгө — хоосон тайлбар нэрлэгдэнэ, унахгүй */
-  const c4 = chartNoteAmount([row({ note: '', cost: 7 })]);
-  assert.equal(c4.length, 1);
-  assert.equal(c4[0].value, 7);
-  assert.ok(c4[0].label.length > 0);
 }
 
 /* ── IPC-ийн хоёр дахь S-муруй (2026-09-10) ── */

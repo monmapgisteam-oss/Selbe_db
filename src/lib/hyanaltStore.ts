@@ -276,7 +276,7 @@ export function submitterDeny(_stage: ReviewStage, u: string, submitters?: reado
 }
 
 async function submittersFor(
-  _stage: ReviewStage, row: Row, me: string | undefined, _bypass: boolean,
+  row: Row, me: string | undefined,
 ): Promise<{ ok: true; list?: string[] } | { ok: false; error: string }> {
   if (typeof window === 'undefined' || !AUTH.appId || !meOf(me)) return { ok: true };
   /* 2026-11-20: админы (super) «өөрийн илгээлт» чөлөөлөлт хасагдсан */
@@ -1806,7 +1806,7 @@ export async function apply(a: {
       if (pre) { emit(); return { ok: false, error: pre }; }
       const wd = await whoDeny(a.who);
       if (wd) { emit(); return { ok: false, error: wd }; }
-      const subr: Awaited<ReturnType<typeof submittersFor>> = returning ? { ok: true } : await submittersFor(a.stage, cur, a.me, a.bypass === true);
+      const subr: Awaited<ReturnType<typeof submittersFor>> = returning ? { ok: true } : await submittersFor(cur, a.me);
       if (!subr.ok) return { ok: false, error: subr.error };
       const deny = authz(a.stage, a.me, String(cur[F.bagts] ?? ''), a.bypass === true, returning ? undefined : (cur[F.history] ?? ''), { row: cur, who: a.who }, subr.list);
       if (deny) { emit(); return { ok: false, error: deny }; }
@@ -2082,7 +2082,7 @@ export async function retryPendingRegistrations(
             if (!logged) {
               /* 2026-11-30 (аудит F4): батлагчийн нэр түүхэнд үлдээгүй бол НЭЭСЭН хүний нэр бичигддэг — тэр хүн энэ тойргийн
                  өмнөх шатыг зөвшөөрсөн эсвэл өөрөө бөглөсөн бол эцсийн батлагчаар бичихгүй (өөр эцсийн шатны хянагч нөхнө) */
-              const subr = await submittersFor(final, live, me, bypass);
+              const subr = await submittersFor(live, me);
               if (!subr.ok || authz(final, me, bagts, bypass, live[F.history] ?? '', { row: live, who: name }, subr.list)) continue;
             }
             const fix: Attrs = {
@@ -2193,7 +2193,7 @@ export async function recheck(
     if (pre) { emit(); return { ok: false, error: pre }; }
     const wd = await whoDeny(who);
     if (wd) { emit(); return { ok: false, error: wd }; }
-    const subr: Awaited<ReturnType<typeof submittersFor>> = verdict === 'ok' ? await submittersFor(by, prev, me, bypass === true) : { ok: true };
+    const subr: Awaited<ReturnType<typeof submittersFor>> = verdict === 'ok' ? await submittersFor(prev, me) : { ok: true };
     if (!subr.ok) return { ok: false, error: subr.error };
     const deny = authz(by, me, String(prev[F.bagts] ?? ''), bypass === true, verdict === 'ok' ? (prev[F.history] ?? '') : undefined, { row: prev, who }, subr.list);
     if (deny) { emit(); return { ok: false, error: deny }; }

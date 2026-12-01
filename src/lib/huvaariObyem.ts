@@ -88,10 +88,6 @@ export type MonthRes = { hun: number | null; mashin: number | null };
 /** Багц → ажлын код → блок → сар → нөөц */
 export type PkgRes = Map<number, Map<string, Map<string, MonthRes>>>;
 
-/** Хоёр сарын нөөц ижил үү (`null` ≠ 0) */
-export const sameMonthRes = (a: MonthRes | undefined, b: MonthRes | undefined): boolean =>
-  (a?.hun ?? null) === (b?.hun ?? null) && (a?.mashin ?? null) === (b?.mashin ?? null);
-
 /**
  * Хуваарь хөдөлсний дараах саруудын НӨӨЦИЙГ бэлтгэнэ — `keepMonths`-ийн адил:
  * хэвээр үлдсэн сарын утга хадгалагдана, мужаас гарсан нь хасагдана, шинэ

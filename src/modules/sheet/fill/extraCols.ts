@@ -202,19 +202,5 @@ export function extraNum(col: ExtraCol, r: SheetRow): number | null {
 export const extraCls = (k: ExtraKind) =>
   k === "text" ? "c-xt" : k === "user" ? "c-xu" : k === "pct" ? "c-xp" : k === "int" || k === "num" ? "c-xn" : "c-xd";
 
-/* ── Харагдах эсэх — хэрэглэгч тус бүрд хөтөчид санана (анхдагч АСААЛТТАЙ) ── */
+/* ── Харагдах эсэх — хэрэглэгч тус бүрийн түлхүүр (`FillNew`: зөвхөн санах ойд, орох бүрд «Хураангуй») ── */
 export const extraPrefKey = (user: string | null | undefined) => `selbe-fill-extra:${user ?? ""}`;
-export function readExtraPref(key: string): boolean {
-  try {
-    return localStorage.getItem(key) !== "0";
-  } catch {
-    return true;
-  }
-}
-export function writeExtraPref(key: string, on: boolean): void {
-  try {
-    localStorage.setItem(key, on ? "1" : "0");
-  } catch {
-    /* хаалттай орчин — зөвхөн энэ сешнд */
-  }
-}

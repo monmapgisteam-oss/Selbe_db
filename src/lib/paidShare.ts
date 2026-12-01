@@ -18,12 +18,6 @@ import { finXlInTotal } from '@/lib/finExcelLayout';
 import { finPkgKey } from '@/lib/pkgAlias';
 import { cfMatches, hoPkgParts, phasesOf } from '@/lib/hoSync/compute';
 
-/**
- * ГЭРЭЭЛСЭН ХУВЬ · ОЛГОСОН ХУВЬ (ТӨСӨЛД) — төслийн нийт дүнд (2026-11-04, хэрэглэгч).
- */
-export const shareOfTotal = (v: number | null | undefined, total: number | null | undefined): number | null =>
-  (v == null || total == null || !Number.isFinite(total) || total <= 0 ? null : (v / total) * 100);
-
 /** `gdash.CONTRACTED`-тай ИЖИЛ утга — gdash-ийн хүнд импортоос зайлсхийж энд давтав (тест шалгана) */
 export const PAID_SHARE_CONTRACTED = 'Гэрээлсэн дүн';
 

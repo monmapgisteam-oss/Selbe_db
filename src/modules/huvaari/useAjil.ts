@@ -508,7 +508,7 @@ export function useAjil({
 
   return {
     addFor, setAddFor, addForm, setAddForm, ajSub, ajEdit, editAdd, setEditAdd,
-    ajBusy, ajErr, setAjErr, ajNote, setAjNote, ajBack, setAjBack, dismissAjBack, ajStuck, ajApplied,
+    ajBusy, ajErr, setAjErr, ajNote, setAjNote, ajBack, dismissAjBack, ajStuck, ajApplied,
     refreshAfterApplied, sendAjil, editAjilHere, saveAjilEdit, cancelAjilEdit,
     withdrawAjilHere, saveEditAdd, addRow, dropAdd,
     ajOrphans, setAddParent,

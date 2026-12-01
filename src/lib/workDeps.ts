@@ -259,34 +259,6 @@ export function buildGraph(sheets: readonly SheetIn[]): WorkGraph {
   return g;
 }
 
-/** `from`-оос урьдчилагчийн сумаар (pre) явж `target`-д хүрэх үү */
-export function reachesPre(g: Pick<WorkGraph, 'pre'>, from: NodeId, target: NodeId): boolean {
-  const seen = new Set<NodeId>([from]);
-  const stack = [from];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    if (cur === target) return true;
-    for (const e of g.pre.get(cur) ?? []) {
-      if (e.to && !seen.has(e.to)) { seen.add(e.to); stack.push(e.to); }
-    }
-  }
-  return false;
-}
-
-/**
- * `dep`-ээс (дамжуулан) хамаардаг БҮХ ажил (`post`-оор) — `x` нь энд байвал `dep ← x` нь дугуй
- * (`reachesPre(x, dep)`-тэй ижил утга). Сонгогчид олон мөрийг НЭГ давалтаар шалгана.
- */
-export function dependentsOf(g: Pick<WorkGraph, 'post'>, dep: NodeId): Set<NodeId> {
-  const out = new Set<NodeId>();
-  const stack = [dep];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const x of g.post.get(cur) ?? []) if (!out.has(x)) { out.add(x); stack.push(x); }
-  }
-  return out;
-}
-
 /** `dep` ажилд `pre`-г урьдчилагч болгож болох уу — болохгүй бол шалтгаан */
 export function linkError(g: Pick<WorkGraph, 'pre' | 'nodes'>, dep: NodeId, pre: NodeId): string | null {
   if (dep === pre) return tr('Ажлыг өөртэй нь холбох боломжгүй');
@@ -410,22 +382,6 @@ export function legacyCovered(
 
 /* ══════════════ Харагдацын туслах ══════════════ */
 
-/** Хуудасны ажлуудыг ЭЦЭГ БҮЛГЭЭР нь — бүлэг бүрийн доторх ажил (бүлэг биш мөр), хуудасны дарааллаар */
-export type Section = { id: NodeId | null; items: NodeId[] };
-export function sectionsOf(g: Pick<WorkGraph, 'bySheet' | 'nodes'>, p: string): Section[] {
-  const out: Section[] = [];
-  const at = new Map<string, Section>();
-  for (const id of g.bySheet.get(p) ?? []) {
-    const n = g.nodes.get(id)!;
-    if (n.group) continue;
-    const key = n.parent ?? '';
-    let s = at.get(key);
-    if (!s) { s = { id: n.parent, items: [] }; at.set(key, s); out.push(s); }
-    s.items.push(id);
-  }
-  return out;
-}
-
 /**
  * ХОЛБОЖ БОЛОХ МӨРҮҮД (2026-11-13, хэрэглэгч: «багцын хамаарлыг мөн 3-р давхрын бүлгүүдээр FS/SS-тэй холбоно») —
  * Хуваарийн төлөвлөх дүрэмтэй ИЖИЛ (`huvaari/util.manualPlannable`): 3-р давхрын бүлэг; 3-р давхрын бүлэг доторх мөр ба
@@ -448,22 +404,6 @@ export function linkableIds(g: Pick<WorkGraph, 'bySheet' | 'nodes'>, p: string):
     for (let a = n.parent; a && !inUnit; a = g.nodes.get(a)?.parent ?? null) inUnit = isUnit(g.nodes.get(a)!);
     if (inUnit || above.has(id)) continue;
     out.add(id);
-  }
-  return out;
-}
-
-/** Холбож болох мөрүүд эцэг бүлгээр нь хэсэглэсэн (`linkableIds`) — сонгогчид */
-export function linkSectionsOf(g: Pick<WorkGraph, 'bySheet' | 'nodes'>, p: string): Section[] {
-  const ok = linkableIds(g, p);
-  const out: Section[] = [];
-  const at = new Map<string, Section>();
-  for (const id of g.bySheet.get(p) ?? []) {
-    if (!ok.has(id)) continue;
-    const n = g.nodes.get(id)!;
-    const key = n.parent ?? '';
-    let s = at.get(key);
-    if (!s) { s = { id: n.parent, items: [] }; at.set(key, s); out.push(s); }
-    s.items.push(id);
   }
   return out;
 }

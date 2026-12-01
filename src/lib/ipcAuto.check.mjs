@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import {
   dayOf, isAuto, autoDay, autoId, findAutoRow,
-  autoInsert, autoUpdate, planAuto, contractCodeOf, AUTO_PREFIX, contractFor, pickContract,
+  autoInsert, autoUpdate, planAuto, AUTO_PREFIX, contractFor, pickContract,
   sheetsVerdict,
 } from './ipcAuto.ts';
 import { LINK_FIELDS } from './ipcLink.ts';
@@ -159,23 +159,23 @@ const P = HO_IPC.payFields;
   /* 2026-11-06: гэрээгүй блокгүй багцыг хувиар л бөглөсөн — бичих дүнгүй тул алдаа биш, бүртгэл хүлээгдэж үлдэхгүй */
   assert.equal(planAuto([], { pkg: 'Багц-3.3', code: '', day: '2026-09-09', obyem: null, une: null }).why, 'no-data');
 
-  /* contractCodeOf — БАЙГАА мөрөөс код олно */
+  /* contractFor(…).code — БАЙГАА мөрөөс код олно */
   const rows = [
     { [P.id]: 'ХО-0015', [C.pkg]: 'Багц-3.3', [C.code]: 'Багц-3.3' },
     { [P.id]: 'ХО-0045', [C.pkg]: '', [C.code]: '' },
   ];
-  assert.equal(contractCodeOf(rows, 'БАГЦ33'), 'Багц-3.3');
-  assert.equal(contractCodeOf(rows, 'БАГЦ99'), '', 'олдохгүй бол хоосон');
-  assert.equal(contractCodeOf(rows, ''), '', 'багцгүй');
+  assert.equal(contractFor(rows, 'БАГЦ33').code, 'Багц-3.3');
+  assert.equal(contractFor(rows, 'БАГЦ99').code, '', 'олдохгүй бол хоосон');
+  assert.equal(contractFor(rows, '').code, '', 'багцгүй');
 
   const empty = [{ [P.id]: 'ХО-0045', [C.pkg]: 'Багц-9', [C.code]: '' }];
-  assert.equal(contractCodeOf(empty, pkgKeyOf('Багц-9')), '',
+  assert.equal(contractFor(empty, pkgKeyOf('Багц-9')).code, '',
     '⚠️ кодгүй мөрөөс код авахгүй');
 
   const autoOnly = [{
     [P.id]: autoId('БАГЦ33', '2026-09-01'), [C.pkg]: 'Багц-3.3', [C.code]: 'БУРУУ',
   }];
-  assert.equal(contractCodeOf(autoOnly, 'БАГЦ33'), '',
+  assert.equal(contractFor(autoOnly, 'БАГЦ33').code, '',
     '⚠️ автомат мөрөөс код авбал алдаа мөнхөрнө');
 
   const multi = [
@@ -183,7 +183,7 @@ const P = HO_IPC.payFields;
     { [P.id]: 'ХО-0002', [C.pkg]: 'Багц-7', [C.code]: 'Багц-7', [C.workType]: 'Барилга угсралт', [P.kind]: 'Урьдчилгаа төлбөр' },
   ];
   assert.deepEqual(contractFor(multi, 'БАГЦ7'), { code: 'Багц-7', warn: null }, 'барилга угсралт давамгайлна');
-  assert.equal(contractCodeOf(multi, 'БАГЦ7'), 'Багц-7');
+  assert.equal(contractFor(multi, 'БАГЦ7').code, 'Багц-7');
   const two = [
     { [P.id]: 'ХО-0003', [C.pkg]: 'Багц-5', [C.code]: 'Багц-5Б', [C.workType]: 'Барилга угсралт', [P.kind]: 'Урьдчилгаа төлбөр' },
     { [P.id]: 'ХО-0004', [C.pkg]: 'Багц-5', [C.code]: 'Багц-5А', [C.workType]: 'Барилга угсралт', [P.kind]: 'Гүйцэтгэл' },

@@ -136,11 +136,6 @@ export function useCalendar<T extends { oid: number }>({ plan, drag, zoom, visib
       noteCenter();
     });
   }, [recalcWin, noteCenter]);
-  const goToday = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollLeft = Math.max(0, Math.round(((now - from) / DAY) * px - calView(el) / 2));
-  }, [now, from, px]);
   useEffect(() => () => { if (winTick.current) cancelAnimationFrame(winTick.current); }, []);
   /* Мөр/шүүлт/эвхэлт солигдоход цонхыг шинэчилнэ */
   useEffect(() => {
@@ -166,8 +161,8 @@ export function useCalendar<T extends { oid: number }>({ plan, drag, zoom, visib
   const { ticks, months } = useMemo(() => calTicks(from, total, zoom, px), [from, total, zoom, px]);
 
   return {
-    now, from, to, px, total, W, xOf, dayAt, msAt,
-    trackRef, scrollRef, onScroll, winFrom, winTo, slice, ticks, months, goToday,
+    now, from, to, px, W, xOf, dayAt, msAt,
+    trackRef, scrollRef, onScroll, winFrom, winTo, slice, ticks, months,
   };
 }
 

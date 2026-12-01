@@ -142,13 +142,6 @@ const SEARCH_NUM = 100;
 /** Жагсаалтын дээд хязгаар — эвдэрсэн `nextStart` мөнхийн давталт үүсгэхгүй */
 export const ENT_LIST_MAX = 2000;
 
-/**
- * Энэ системийн тагтай, хэрэглэгчид харагдах бүх PDF item (сүүлд өөрчлөгдсөн нь эхэнд).
- */
-export async function entListPdfs(): Promise<EntPdf[]> {
-  return entSearch(`type:"PDF" AND tags:"${ENT_TAG}"`);
-}
-
 /** Порталын item хайлт — хуудаслалттай (`q` порталын хайлтын хэллэг), сүүлд өөрчлөгдсөн нь эхэнд, ≤ `ENT_LIST_MAX` */
 export async function entSearch(q: string): Promise<EntPdf[]> {
   const s = need();

@@ -140,7 +140,7 @@ const WM_SR = SpatialReference.WebMercator;
 const wmCellOf = (fd: FloodData): number =>
   (fd.meta.extent.xmax - fd.meta.extent.xmin) / fd.meta.width;
 
-function hazardPolygon(fd: FloodData): { poly: Polygon; rings: number[][][] } | null {
+function hazardPolygon(fd: FloodData): { poly: Polygon } | null {
   const rings = simplifyRings(floodFootprint(fd), { tol: wmCellOf(fd) * 0.25, budget: FOOTPRINT_BUDGET });
   if (!rings.length) return null;
   const raw = new Polygon({ rings, spatialReference: { wkid: fd.meta.wkid } });
@@ -150,7 +150,7 @@ function hazardPolygon(fd: FloodData): { poly: Polygon; rings: number[][][] } | 
   } catch {
     poly = raw;
   }
-  return { poly, rings };
+  return { poly };
 }
 
 /**
@@ -444,7 +444,6 @@ type Result = {
  * ТҮВШНҮҮДИЙН ХАРЬЦУУЛАЛТЫН мөр (2026-10-01, «хэрэглэгч: бүгдийг зас»).
  */
 type CmpRow = {
-  level: LevelKey;
   /** Бүх хугацаанд усанд автсан талбай (га) — `meta.totalWetHa` */
   wetHa: number;
   /** Дээд гүн (м) — `meta.peakDepthM` */
@@ -455,8 +454,6 @@ type CmpRow = {
   cost: number | null;
   /** Өртөг тодорхойгүй давхаргын тоо (нийтэд ороогүй) */
   unknown: number;
-  /** Татагдаагүй давхаргын тоо */
-  failed: number;
 };
 
 /**
@@ -1008,7 +1005,6 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
     busy: LevelKey | null;
     pct: number;
     err: string | null;
-    src: Result['src'];
   } | null>(null);
   const cmpSeq = useRef(0);
   const cmpAbort = useRef<AbortController | null>(null);
@@ -1042,8 +1038,8 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
     const seq = ++cmpSeq.current;
     cmpAbort.current?.abort();
     const aKey = areaKey(area);
-    const { ids, src } = activeIds();
-    setCmp({ key: aKey, rows: {}, busy: 1, pct: 0, err: null, src });
+    const { ids } = activeIds();
+    setCmp({ key: aKey, rows: {}, busy: 1, pct: 0, err: null });
     try {
       for (const lv of [1, 2, 3] as LevelKey[]) {
         if (seq !== cmpSeq.current) return;
@@ -1068,10 +1064,10 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
           failedN = r.failed.length;
         }
         const row: CmpRow = {
-          level: lv, wetHa: fd.meta.totalWetHa, peakM: fd.meta.peakDepthM,
+          wetHa: fd.meta.totalWetHa, peakM: fd.meta.peakDepthM,
           n: hp && failedN && !n ? null : n,
           cost: hp && failedN && !n ? null : cost,
-          unknown, failed: failedN,
+          unknown,
         };
         setCmp((c) => (c ? { ...c, rows: { ...c.rows, [lv]: row } } : c));
       }

@@ -27,7 +27,7 @@ import {
 } from '@/lib/gdash';
 import {
   CASHFLOW_NEW, HO_IPC, pkgKeyOf, cfMonthAxis, hoAmount, hoPayDate,
-  CF_WORK_WHERE, CF_MONTH, bagtsKey,
+  CF_WORK_WHERE, bagtsKey,
 } from '@/lib/services';
 import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { MAP_PKG_ALIAS } from '@/lib/pkgAlias';
@@ -49,9 +49,6 @@ import {
 } from '@/lib/caps';
 import { useAuth } from '@/components/AuthGate';
 import { IpcTable } from '@/modules/IpcTable';
-import {
-  SRC_HUVAARI, type MonthlyMoney,
-} from '@/lib/monthlyMoney';
 import type { LiveProgress, ProjectPlan } from '@/lib/projectPlanInputs';
 import { inPackage, isAddedWork, moneySums, noMoney, noTime, packageProgress, packagesAverage, pkgSwitchOwn, planPkgKey, type MoneySums, type PlanNode, type PlanStoredRow, type PlanValues, type BlockStatus } from '@/lib/projectPlan';
 import {
@@ -564,11 +561,6 @@ const loadCashflowNewRows = cached(
   LIVE_TTL,
   ['CASHFLOW_NEW'],
 );
-/**
- * САРЫН ЗАДАРГАА — S-муруйн төлөвлөгөө (`Cashflow_final`-ийн доторх мөрүүд).
- */
-/* 2026-11-17 (хэрэглэгч): гараар сарын мөр хүснэгтэд байхгүй — сарын задаргаа зөвхөн Хуваариас тооцоолсон (`huvMonthRows`) */
-const loadCfMonthRows = async (): Promise<Row[]> => [];
 
 /**
  * ХУВААРИЙН МУРУЙН МОДУЛ-ТҮВШНИЙ КЭШ — `lagOf` СИНХРОН тул үүнээс уншина.
@@ -892,17 +884,6 @@ type FinTables = {
    * «Дахин оролдох» нь кэшийг хаяна.
    */
   fieldsError: boolean;
-  /**
-   * САРЫН ЗАДАРГАА — `Cashflow_final`-ийн доторх нэмэлт мөрүүд.
-   */
-  cfMonths: Row[];
-  /**
-   * Сарын задаргаа УНШИГДСАНГҮЙ (2026-09-29 аудит 10). Урьд нь алдаа `[]`
-   * болж «сар огт үүсээгүй»-тэй ялгагдахгүй байв — хугацаа засахад БҮХ сар
-   * дахин нэмэгдэж давхардан, S-муруй хоёр дахин тоологддог. `publish` энэ үед
-   * сарын нийцүүлэлтийг зогсооно; «Cashflow хувиарлах» «уншигдсангүй» гэж хэлнэ.
-   */
-  cfMonthsError: boolean;
 };
 
 /**
@@ -925,15 +906,14 @@ async function loadFields(url: string): Promise<FieldDef[]> {
 }
 
 const loadFinRegister = cached(loadFinRegisterRaw, LIVE_TTL, ['HO_IPC', 'CASHFLOW_NEW'],
-  (v) => !v.fieldsError && !v.cfMonthsError);
+  (v) => !v.fieldsError);
 
 async function loadFinRegisterRaw(): Promise<FinTables> {
-  const [cfFields, ipcFields, cashflow, ipc, cfMonths] = await Promise.all([
+  const [cfFields, ipcFields, cashflow, ipc] = await Promise.all([
     loadFields(CASHFLOW_NEW.url).catch((e) => { console.warn('[selbe] cf fields:', e); return null; }),
     loadFields(HO_IPC.url).catch((e) => { console.warn('[selbe] ipc fields:', e); return null; }),
     loadCashflowNewRows(),
     loadHoRows(),
-    loadCfMonthRows().catch((e) => { console.warn('[selbe] cf months:', e); return null; }),
   ]);
   return {
     cashflow: cashflow.filter((r) => !finXlRowHidden(r)),
@@ -941,8 +921,6 @@ async function loadFinRegisterRaw(): Promise<FinTables> {
     cfFields: cfFields ?? [],
     ipcFields: ipcFields ?? [],
     fieldsError: cfFields == null || ipcFields == null,
-    cfMonths: cfMonths ?? [],
-    cfMonthsError: cfMonths == null,
   };
 }
 
@@ -1089,22 +1067,6 @@ export function lagSeriesOf(months: MonthPt[]): LagPoint[] {
   return out;
 }
 
-/**
- * `lagOf` `null` БУЦААСАН ШАЛТГААН — хоцрогдол тодорхой бол `'ok'`.
- *   · `'no-phys'`    — биет хэмжилт алга;
- *   · `'no-curve'`   — хуваарийн муруй уншигдаагүй (`planCurveMissing`);
- *   · `'not-started'`— муруй уншигдсан ч энэ багцад хуваарь алга эсвэл хэмжилтийн өдөр
- *                      хараахан эхлээгүй (`planned <= 0`).
- */
-export function lagReasonOf(months: MonthPt[]): 'ok' | 'no-phys' | 'no-curve' | 'not-started' {
-  const nowYm = monthKey();
-  if (!months.some((m) => m.label <= nowYm && m.phys != null)) return 'no-phys';
-  if (lagOf(months)) return 'ok';
-  const key = months.find((m) => m.pkg)?.pkg;
-  if (!planCurveCache || planCurveMissing(key)) return 'no-curve';
-  return 'not-started';
-}
-
 /** Хоцрогдлын зэрэглэл: ≥10% улаан, 5–10% шар, бусад нь alert биш */
 export const lagLevel = (gap: number): 'red' | 'yellow' | null =>
   gap >= 10 ? 'red' : gap >= 5 ? 'yellow' : null;
@@ -1118,43 +1080,6 @@ export const lagJudged = (lag: { coverage?: number | null } | null | undefined):
 /** `lagLevel` — ЗӨВХӨН дүгнэж болох хоцрогдолд (`lagJudged`), эс бөгөөс `null` (2026-10-22) */
 export const lagLevelOf = (lag: { gap: number; coverage?: number | null } | null | undefined): 'red' | 'yellow' | null =>
   (lag && lagJudged(lag) ? lagLevel(lag.gap) : null);
-
-/* ═══ САРЫН МӨНГӨНИЙ ЭХ — «Гараар» / «Хуваарь» (2026-10-26, `monthlyMoney`-ийн толгой) ═══ */
-
-/** Тооцоолсон ('huvaari') сарын СИНТЕТИК мөрийн тэмдэг — OID-гүй, засагдахгүй */
-const HUV_ROW = '__huv';
-
-/**
- * 5-р түвшний сарын дэд мөрд утгаа харуулах багана мөн эсэх (`cashflow_*`).
- */
-export const isCfMonthCol = (name: string): boolean => name.toLowerCase().startsWith('cashflow_');
-
-/**
- * Тооцоолсон сарын мөнгө → 5-р түвшний синтетик сарын мөр (гараар мөрийн талбарын нэрээр).
- * `Cashflow_huwi` = дүн ÷ ХО дүн × 100 (0–100, гараар мөрийн нэгж); ХО дүнгүй бол null («—», 0 биш).
- * `start`/`end` — тэр сарын 1 ба сүүлийн өдрийн UTC үд дунд (`publish`-ийн бичилтийн конвенц).
- */
-export function huvMonthRows(money: MonthlyMoney | null | undefined): Map<number, Row[]> {
-  const out = new Map<number, Row[]>();
-  if (!money) return out;
-  for (const c of money.contracts.values()) {
-    if (c.source !== SRC_HUVAARI) continue;
-    out.set(c.id, [...c.months.keys()].sort().map((k) => {
-      const [y, mo] = k.split('-').map(Number);
-      const amount = c.months.get(k)!;
-      return {
-        [HUV_ROW]: true,
-        [CF_MONTH.id]: c.id,
-        [CF_MONTH.start]: Date.UTC(y, mo - 1, 1, 12),
-        [CF_MONTH.end]: Date.UTC(y, mo, 0, 12),
-        [CF_MONTH.pct]: c.cost != null ? (amount / c.cost) * 100 : null,
-        [CF_MONTH.amount]: amount,
-      };
-    }));
-  }
-  return out;
-}
-
 
 /* ═══════════════════════════════════════════════════════════
    ТӨСӨЛ ТӨЛӨВЛӨГӨӨ БИЕЛЭЛТ — Excel (261007 V3)-ийн үндсэн хуудас (2026-10-26) */

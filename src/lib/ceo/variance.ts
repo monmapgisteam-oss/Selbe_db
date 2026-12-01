@@ -29,7 +29,7 @@ export function varianceLevel(
   return v.totalMnt >= VAR_BAD_MNT ? 'bad' : 'warn';
 }
 
-/** Хэтэрсэн ажлуудын хүснэгтийн нэг мөр — багана `WORK_COLS`-той ЯГ таарна */
+/** Хэтэрсэн ажлуудын хүснэгтийн нэг мөр — багана `workCols`-той ЯГ таарна */
 function workRow(w: VarianceWork): Cell[] {
   return [
     cell(w.pkg),

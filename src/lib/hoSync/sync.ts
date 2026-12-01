@@ -84,7 +84,6 @@ const DISABLE_MS = 10 * 60_000;
 let disabled: string | null = null;
 let disabledUntil = 0;
 let last: HoSyncResult | null = null;
-export const hoSyncLast = (): HoSyncResult | null => last;
 const watchers = new Set<() => void>();
 export const subscribeHoSync = (cb: () => void): (() => void) => { watchers.add(cb); return () => { watchers.delete(cb); }; };
 /** Гэрээний мөрт оноогдоогүй төлбөрүүд — `useSyncExternalStore`-ийн тогтвортой утга */

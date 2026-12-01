@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import {
-  buildLandStatus, isClearedStatus, statusKey, parcelAltAreaWhere,
+  buildLandStatus, isClearedStatus, statusKey,
 } from './land.ts';
 import { PARCEL_CLEARED, PARCEL_LEFT } from './services.ts';
 
@@ -82,10 +82,6 @@ assert.equal(ls2.byStatus.find((x) => x.label === PARCEL_CLEARED).areaM2, 1_050)
 assert.equal(ls2.byStatus.filter((x) => isClearedStatus(x.label)).length, 1);
 assert.equal(ls2.byStatus.find((x) => x.label === 'маргаантай').n, 0, 'нөхөлт мөрийн тоо НЭМЭХГҮЙ');
 assert.equal(ls2.total, 12);
-assert.equal(
-  parcelAltAreaWhere(),
-  `${PARCEL_LEFT.fields.area} IS NULL AND ${PARCEL_LEFT.fields.areaAlt} IS NOT NULL`,
-);
 console.log('✅ талбайн нөхөлт: нийт ба төлөв бүрд, давхар тоололгүй');
 
 /* ══════════════ 4. Хоосон эх ══════════════ */

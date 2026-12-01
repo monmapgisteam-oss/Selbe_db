@@ -31,15 +31,6 @@ import type { XlsxCell, XlsxSheet } from './xlsx';
 
 export const DAY = 86_400_000;
 
-/**
- * Орон нутгийн (ХӨТЧИЙН) хуанлийн өдөр → тэр өдрийн UTC шөнө дунд (ms). 2026-11-27 (засвар): «өнөөдөр»-т ХЭРЭГЛЭХГҮЙ —
- * 6 түвшний хуваарийн өнөөдөр нь `ubToday` (Улаанбаатарын өдөр, бусад бүх дэлгэцтэй ижил).
- */
-export function dayOfLocal(ms: number): number {
-  const d = new Date(ms);
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
 /** UTC сарын дугаар (жил×12 + сар) */
 export const monthIdx = (ms: number): number => {
   const d = new Date(ms);

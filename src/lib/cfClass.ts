@@ -83,7 +83,6 @@ export function cfClassMap(tree: PlanTree): Map<number, CfClass> {
  *   tuvshin   = цэгийн тоо («6.2.1» → 2; үе шат = 0)
  *   uy_shat   = эхний хэсэгтэй тэнцүү Д/Д-тэй мөрийн нэр («6…» → «Барилга угсралт»)
  */
-export const CF_DERIVED_FIELDS = ['etseg_kod', 'tuvshin', 'uy_shat'] as const;
 export type CfDerived = { etseg_kod: string | null; tuvshin: number | null; uy_shat: string | null };
 export function cfDerive(ddKod: unknown, phaseNames: ReadonlyMap<string, string>): CfDerived {
   const code = String(ddKod ?? '').trim();
@@ -170,11 +169,6 @@ function cfTreeFromRows(rows: readonly Record<string, unknown>[]): PlanTree {
     } satisfies PlanStoredRow))
     .filter((r) => r.dd_kod);
   return buildTree(orderPlanRows(stored, cmpKod));
-}
-
-/** Түүхий мөрүүдээс (`CF_CLASS_SOURCE_FIELDS`) ангиллын зураглал */
-export function cfClassFromRows(rows: readonly Record<string, unknown>[]): Map<number, CfClass> {
-  return cfClassMap(cfTreeFromRows(rows));
 }
 
 /** Мөрүүдэд ангиллын 6 утга ба Д/Д-ээс гардаг 3 утгыг залгана (байрандаа); ангилалгүй мөрд `null` */

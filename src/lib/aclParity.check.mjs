@@ -279,32 +279,12 @@ console.log('✅ UserAdmin.add() — 4 ACL-ийн өнчин мөр бүгд ш�
 {
   const f = 'src/lib/aclOps.ts';
   const src = readCode(f);
-  const i = src.indexOf('export function addPkgOp(');
-  assert.ok(i > 0, `${f}: addPkgOp олдсонгүй`);
-  const body = src.slice(i, src.indexOf('export function', i + 10));
 
-  /* (а) Хуучин үржвэрийн логик буцаж ирээгүй */
-  assert.doesNotMatch(body, /cur\?\.roles|cur\.roles/,
-    `${f}: addPkgOp нь хуучин \`roles[]\` уншиж байна — grants ашиглах ёстой`);
-  assert.match(body, /\.grants\b/,
-    `${f}: addPkgOp нь grants-аар ажиллах ёстой`);
-
-  /* (б) ЗӨВХӨН тухайн үүргийн grant хөндөгдөнө — бусад нь хэвээр */
-  assert.match(body, /grants\.find\(\(g\) => g\.role === role\)/,
-    `${f}: addPkgOp нь ТУХАЙН үүргийн grant-ыг олж хөндөх ёстой`);
-
-  /* (в) ХҮРЭЭ ТЭЛЭХГҮЙ: ALL_BAGTS-тай grant-д багц нэмбэл хүрээ нь
-     бүх багцаас ганц багц руу ХУМИГДАНА — тиймээс шалгаж алгасна. */
-  assert.match(body, /!mine\.bagts\.includes\(ALL_BAGTS\)|!scopeHas\(mine\.bagts, /,
-    `${f}: ALL_BAGTS-тай grant-д багц нэмбэл хүрээ хумигдана — шалгах ёстой`);
-  assert.match(body, /\.trim\(\)\.toLowerCase\(\)/,
-    `${f}: addPkgOp нь нэрийг trim().toLowerCase() хийх ёстой`);
-
-  /* (г) 2026-10-09 (аудит №6): гэрээ `removePkgOp`-оос `scopedCellOp` руу шилжсэн (хуучин op устсан).
+  /* 2026-10-09 (аудит №6): гэрээ `removePkgOp`-оос `scopedCellOp` руу шилжсэн (хуучин op устсан).
      ALL_BAGTS-тай хүнийг нэг нүднээс хасахад гацахгүй: `aclGrid.planGrantRemove` → `narrow`
      (бусад багцын ил жагсаалт, асууна), дэд бүтцэд асуухгүй; сүүлийн grant → `drop`. */
   /* (`setRoleAllOp` · `dropRoleOp` · `flowStageOp` нь `aclE2E` шалгуурын бэлтгэлд үлдсэн — aclOps) */
-  for (const dead of ['removePkgOp', 'qaqcAddOp', 'qaqcRemoveOp', 'flowAddOp', 'flowRemoveOp', 'flowAllOp', 'flowChipOp']) {
+  for (const dead of ['addPkgOp', 'removePkgOp', 'qaqcAddOp', 'qaqcRemoveOp', 'flowAddOp', 'flowRemoveOp', 'flowAllOp', 'flowChipOp']) {
     assert.ok(!src.includes(`export function ${dead}(`), `${f}: үхмэл op «${dead}» буцаж ирэв — нүд бүр *CellOp-оор`);
   }
   assert.ok(!src.includes('export function removeAllMsg('), `${f}: removeAllMsg экспортгүй байх ёстой (дуудагч зөвхөн энд)`);
@@ -755,13 +735,6 @@ console.log('✅ capText — 9 урсгалын хуудас · эрх бүр н
   assert.ok(drop.includes('run: run(true),'), 'flowDropOp: мэдэгдэх аккаунтад revoke=true байх ёстой');
   assert.ok(drop.includes('if (isCleanup(u)) return { user: u, run: run(false) };'), 'flowDropOp: устгагдсан аккаунтад revoke=false байх ёстой');
   assert.ok(drop.includes('.filter((a) => !stage || a.stage === stage)'), 'flowDropOp: шат өгвөл зөвхөн тэр шатны мөр');
-
-  /* ── addPkgOp — «Бүх багц» (2026-10-09, аудит №6: `removePkgOp` устсан — хасах гэрээ доорх `scopedCellOp`-д) ── */
-  HV._syncRemoteHuvaari([{ user: 'h_all', grants: [{ role: 'author', bagts: ['*'] }, { role: 'approver', bagts: [G0] }] }]);
-  assert.equal(OPS.addPkgOp('huvaari', 'h_all', 'author', G1), null, 'addPkgOp: ALL-д нэмбэл хумигдана → null');
-  const hadd = OPS.addPkgOp('huvaari', 'h_new', 'approver', G1);
-  hadd.run();
-  assert.deepEqual(HV.listHuvaariAssigns().find((a) => a.user === 'h_new').grants, [{ role: 'approver', bagts: [G1] }]);
 
   /* Дэд бүтэц: ALL → бусад багц, асуулгагүй (`scopedCellOp`, порталд байгаа аккаунт `b_all`) */
   const P = BUTETS_PACKS.map((p) => p.key);

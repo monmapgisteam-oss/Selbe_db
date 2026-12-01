@@ -141,7 +141,7 @@ export function RegisterAddDialog({ onClose }: { onClose: () => void }) {
   const [seqHint, setSeqHint] = useState<{ name: string; value: string } | null>(null);
   const [gid, setGid] = useState(newGlobalId);
   /** Өмнөх амжилтгүй илгээлт — `lost` = хариу алдагдсан (сервер дээр СУУСАН байж болзошгүй) */
-  const [prior, setPrior] = useState<{ sig: string; vals: Record<string, string>; lost: boolean } | null>(null);
+  const [prior, setPrior] = useState<{ sig: string; lost: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const ent = useEntSession();
@@ -210,7 +210,7 @@ export function RegisterAddDialog({ onClose }: { onClose: () => void }) {
     } catch (ex) {
       /* Хариу алдагдсан бол дараагийн илгээлтийн хамгаалалтыг (`lost`) өмнөх төлөвөөс ч хадгална */
       /* 2026-11-23 (хяналт): upsert/дахин оролдлого энгийн алдаагаар унасан ч анхны илгээлт сервер дээр байж болох тул `lost` хэвээр */
-      setPrior({ sig, vals, lost: ex instanceof HabeaLostWrite || prior?.lost === true });
+      setPrior({ sig, lost: ex instanceof HabeaLostWrite || prior?.lost === true });
       setErr(errText(ex));
     } finally {
       setBusy(false);

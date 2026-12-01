@@ -41,7 +41,7 @@ export const pkgOf = (v: unknown): string => pkgKeyOf(v) || txt(v);
 
 const perfFactor = (r: Rates): number => 1 + r.vat + r.norm + r.tech + r.author;
 const contractFactor = (r: Rates): number => perfFactor(r) + r.contingency;
-/** Урьдчилгаанаас суутгах захиалагчийн хяналтын хувь — `ipcDoc.ADVANCE_TECH`-тэй ижил томьёо */
+/** Урьдчилгаанаас суутгах захиалагчийн хяналтын хувь — 2 / 115.18 */
 const advTech = (r: Rates): number => r.tech / contractFactor(r);
 
 /* ─────────────────────── ДҮН ─────────────────────── */
@@ -693,9 +693,6 @@ export function unlockedDocs(pays: readonly Row[], recs: readonly IpcRec[]): Ipc
   return recs.filter((x) => x.src === 'doc' && !x.advance && x.no != null && x.status === S.created
     && !perf.some((r) => r.ipcNo === x.no && (!x.pkg || pkgOf(r.pkg) === pkgOf(x.pkg))));
 }
-
-/** Гэрээ цуцлах боломжгүй — 238-д тэр гэрээний баримт байна */
-export const docsBlockCancel = (docs: readonly Row[]): boolean => docs.length > 0;
 
 /* ─────────────────────── ТЭНЦЭЛ ─────────────────────── */
 

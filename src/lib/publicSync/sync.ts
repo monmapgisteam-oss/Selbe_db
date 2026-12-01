@@ -236,10 +236,6 @@ let inflight: Promise<PublicSyncResult> | null = null;
 let again = false;
 /** Эрхгүй (403) — энэ сешнд дахин оролдохгүй */
 let disabled: string | null = null;
-let last: PublicSyncResult | null = null;
-
-export const publicSyncLast = (): PublicSyncResult | null => last;
-export const publicSyncDisabled = (): string | null => disabled;
 
 const isForbidden = (e: unknown): boolean => /\b(403|499|498)\b|эрхгүй|permission|not authorized|token required|invalid token/i.test(e instanceof Error ? e.message : String(e));
 /** 2026-11-30 (аудит): токены хугацаа дууссан (498/499) нь ЭРХГҮЙ биш — энэ удаагийн бичилтийг зогсооно, сешний турш унтраахгүй
@@ -253,7 +249,7 @@ export function runPublicSync(): Promise<PublicSyncResult> {
     const now = Date.now();
     const res: PublicSyncResult = { at: now, tables: {}, failed: [] };
     if (disabled) { res.failed.push(`disabled: ${disabled}`); return res; }
-    if (!canAutoSync(currentUser())) { res.failed.push('no-cap'); last = res; return res; }
+    if (!canAutoSync(currentUser())) { res.failed.push('no-cap'); return res; }
     try {
       /* 2026-11-11 (аудит): энэ хөтчийн хуучин кэшээр өөр хэрэглэгчийн шинэ тоог дарж бичихгүй — шинээр уншина */
       dropCaches();
@@ -275,7 +271,6 @@ export function runPublicSync(): Promise<PublicSyncResult> {
     } catch (e) {
       res.failed.push(`sync: ${e instanceof Error ? e.message : String(e)}`);
     }
-    last = res;
     if (res.failed.length) console.warn('[selbe_public] синк:', res.failed.join(' · '));
     return res;
   }).finally(() => {

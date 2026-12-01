@@ -99,8 +99,6 @@ export function useColWidths(mult: ColMult) {
     });
   }, []);
 
-  const widthOf = useCallback((k: ColKey) => w[k] ?? SPEC[k].def, [w]);
-
   /** Хуанлид `TL_MIN`-ээс илүү үлдэх зай (px) — хэмжих боломжгүй бол хязгааргүй (толгой) */
   const roomOf = useCallback((): number => {
     const side = el.current;
@@ -189,8 +187,6 @@ export function useColWidths(mult: ColMult) {
     elRef,
     /** `.gSide`-ийн style-д нийлүүлнэ (зөвхөн хэрэглэгчийн өөрчилсөн багана) */
     style: style as React.CSSProperties,
-    dragging,
-    widthOf,
     grip: (k: ColKey) => ({
       onPointerDown: (e: PointerEvent<HTMLElement>) => onPointerDown(k, e),
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(k, e),

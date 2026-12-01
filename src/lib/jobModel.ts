@@ -351,7 +351,6 @@ export const findDef = (defs: readonly JobDef[], key: Role | null | undefined): 
 /** Хадгалсан өөрчлөлт — JSON болгож болно, албан үүргийн түлхүүрээр. `admin` ба `key` солигдохгүй. */
 export type JobOverride = Partial<Pick<JobDef,
   'label' | 'stage' | 'stageViewOnly' | 'pkgRoles' | 'caps' | 'views' | 'docs' | 'huvaariView' | 'home' | 'scope'>>;
-export type StoredDefs = Partial<Record<Role, JobOverride>>;
 
 /**
  * Хүснэгтээс ирсэн (итгэлгүй) өөрчлөлтийг шүүнэ: танигдахгүй талбар · буруу утга хаягдана (суурь утга хэвээр),
@@ -645,7 +644,7 @@ function decompileAs(user: string, act: Rights, jobKey: Role | null, defs: reado
 
 /**
  * БОДИТ МӨРҮҮД → ХҮН. Албан үүрэг нь мөрийн `role` ХЭВЭЭР (хүнийг чимээгүй өөр ангилалд шилжүүлэхгүй — санал болгох нь
- * `suggestJob`). Тэр үүргээр ялгааны тоог хамгийн бага болгох багцын жагсаалтыг сонгож, үлдсэнийг ЯГ ялгаагаар бичнэ.
+ * `jobFit`). Тэр үүргээр ялгааны тоог хамгийн бага болгох багцын жагсаалтыг сонгож, үлдсэнийг ЯГ ялгаагаар бичнэ.
  * Баталгаа: `compile(decompile(u, x)) = normRights(x)`.
  */
 export function decompile(user: string, actual: RightsInput, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog = CATALOG): Person {
@@ -696,11 +695,6 @@ export function jobFit(actual: RightsInput, defs: readonly JobDef[] = JOB_DEFS, 
     .sort((a, b) => a.work - b.work || a.other - b.other
       || Number(b.def.key === act.role) - Number(a.def.key === act.role) || a.i - b.i)
     .map(({ def, person, work, other }) => ({ def, person, work, other }));
-}
-
-/** Хамгийн бага ялгаатай албан үүрэг (`jobFit`-ийн эхнийх) — тодорхойлолтгүй бол `null` */
-export function suggestJob(actual: RightsInput, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog = CATALOG): JobDef | null {
-  return jobFit(actual, defs, cat)[0]?.def ?? null;
 }
 
 /** АЖИЛ ХҮЛЭЭЛЦЭХ — ижил албан үүрэг · багц · ялгаа өөр аккаунтад */

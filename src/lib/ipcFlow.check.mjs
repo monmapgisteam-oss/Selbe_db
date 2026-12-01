@@ -211,39 +211,25 @@ assert.equal(contractWhy({ ...one, items: one.items.map((i) => ({ ...i, advance:
   assert.ok(Number.isNaN(parseMoney('1,250')), 'мянгатын уу, аравтын уу тодорхойгүй');
 }
 
-/* 2026-11-06: цуцлагдсан гэрээний дугаар дахин авахгүй; хагас цуцлагдсан гэрээг дахин оролдоно; зэрэг авсан дугаар илэрнэ */
+/* 2026-11-06: цуцлагдсан гэрээний дугаар дахин авахгүй; хагас цуцлагдсан гэрээг дахин оролдоно */
 {
-  const { dupDocNos } = await import('./ipcFlow.ts');
   const row = { objectid: 1, ho_dungiin_tailbar: null };
   const nc = { no: 'Н/9', contractor: '', date: '', items: [{ row, amount: 5, advance: null }] };
   assert.equal(contractWhy(nc, []), null);
   assert.equal(contractWhy(nc, [], [{ objectid: 2, geree_dugaar: 'Н/9', ipc_tuluv: 'Цуцлагдсан' }]), 'dup-number');
   assert.equal(contractCancelWhy([{ objectid: 1, murun_id: 'AUTO|Х|2026-01-01', ipc_tuluv: 'Цуцлагдсан' }]), null, 'хагас цуцлагдсан');
   assert.equal(contractCancelWhy([{ objectid: 1, murun_id: 'AUTO|Х|2026-01-01', ipc_tuluv: 'IPC үүссэн' }]), 'has-ipc');
-  const doc = (oid, id, no) => ({ objectid: oid, murun_id: id, ipc_dugaar: no });
-  assert.deepEqual(dupDocNos([doc(1, 'IPC|Х|3', 3), doc(2, 'IPC|Х|4', 4)]), []);
-  assert.deepEqual(dupDocNos([doc(1, 'IPC|Х|3', 3), doc(2, 'IPC|Х|3', 3)]), [3]);
 }
 
-/* 2026-11-23 (аудит): давхар дугаарын буцаалт — дүнгээр нотлогдсон үед л миний мөрийг чөлөөлнө */
+/* 2026-11-23 (аудит): урьдчилгаа давхардахгүй */
 {
-  const { rollbackFree, advanceMissing } = await import('./ipcFlow.ts');
-  const d = (oid, no, total) => ({ objectid: oid, murun_id: `IPC|Багц-2|${no}`, geree_kod: 'Багц-2', bagts: 'Багц 2', tulult_turul: 'Гүйцэтгэл', guits_une: total, ipc_dugaar: no });
-  const p3 = (oid, une) => auto({ oid, day: `2026-10-${10 + oid}`, une, no: 3 });
-  /* Нөгөө баримт (10) = мөр 3 (100); миний (11) = мөр 4 (120) → минийх тусдаа: чөлөөлнө */
-  assert.deepEqual(rollbackFree([d(10, 3, 100), d(11, 3, 120), p3(3, 100), p3(4, 120)], 3, 11, [4]), { free: [4], sure: true });
-  /* Миний сонгосон мөр 3 нөгөө баримтынх (бүх дүн = нөгөөгийн дүн) → чөлөөлөхгүй (урьд нь чөлөөлж давхар төлбөрт оруулдаг байв) */
-  assert.deepEqual(rollbackFree([d(10, 3, 100), d(11, 3, 100), p3(3, 100)], 3, 11, [3]), { free: [], sure: true });
-  /* Хэсэгчлэн давхцсан — нотлогдохгүй: юу ч чөлөөлөхгүй, sure=false */
-  assert.deepEqual(rollbackFree([d(10, 3, 150), d(11, 3, 120), p3(3, 100), p3(4, 120)], 3, 11, [4]), { free: [], sure: false });
-  /* Үлдсэн баримт нэгээс олон — sure=false */
-  assert.deepEqual(rollbackFree([d(10, 3, 100), d(12, 3, 100), d(11, 3, 120), p3(4, 120)], 3, 11, [4]), { free: [], sure: false });
+  const { advanceMissing } = await import('./ipcFlow.ts');
   /* Урьдчилгаа давхардахгүй: цуцлагдаагүй урьдчилгаатай багц алгасагдана, бусад нь үлдэнэ */
   const a2 = { objectid: 20, ...createAdvance('Багц-2', 'Багц 2', 50, 1, '2026-11-04') };
   const items = [{ row: { bagts: 'Багц 2' } }, { row: { bagts: 'Багц 3' } }];
   assert.deepEqual(advanceMissing([a2], items, (i) => i.row.bagts).map((i) => i.row.bagts), ['Багц 3']);
   assert.equal(advanceMissing([], items, (i) => i.row.bagts).length, 2);
-  console.log('✅ IPC давхар дугаарын буцаалт · урьдчилгаа давхардахгүй');
+  console.log('✅ урьдчилгаа давхардахгүй');
 }
 
 /* 2026-11-23 (аудит №15): өмнөх «Хадгалах» бичигдсэн ч хариу алдагдсан — сервер дээрх мөрүүд энэ гэрээгээр бичигдсэн бол хадгалагдсан гэж үзнэ */

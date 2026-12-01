@@ -1,10 +1,9 @@
 /**
- * «ТӨСӨЛ ТӨЛӨВЛӨГӨӨ БИЕЛЭЛТ» таб (Finance.tsx) ба «Хуваарь» эхтэй гэрээний 5-р түвшний сарууд — Node дээр,
+ * «ТӨСӨЛ ТӨЛӨВЛӨГӨӨ БИЕЛЭЛТ» таб (Finance.tsx) — Node дээр,
  * сүлжээгүй (2026-10-26).
  *   node --experimental-transform-types --import./tools/ts-alias.mjs src/modules/financeProjectPlan.ui.check.mjs
  *
  * Шалгана:
- *   §1 `huvMonthRows` — тооцоолсон сар → OID-гүй синтетик мөр; `cashflow_huwi` 0–100, ХО дүнгүй бол null (0 биш)
  *   §2 `ProjectPlanTable` — Excel-ийн толгой, модны байрлалын Д/Д, null → «—», эвхэлт (түвшин 2),
  *      мөнгөний мөрийн «Гараар/Хуваарь» тэмдэг, `canSwitch`-тэй үед л «Хуваарь руу шилжүүлэх»
  *   §3 эх кодын хамгаалалт — `publish` 'huvaari' гэрээний сарыг нэмэх/устгахгүй
@@ -60,45 +59,11 @@ for (const fn of ['setInterval', 'setTimeout']) {
 
 const React = (await import('react')).default;
 const { renderToStaticMarkup } = await import('react-dom/server');
-const { huvMonthRows, ProjectPlanTable, ComboChart, isCfMonthCol, ppCalcVal } = await import('@/modules/Finance');
+const { ProjectPlanTable, ComboChart, ppCalcVal } = await import('@/modules/Finance');
 const { assemblePlan } = await import('@/lib/projectPlanInputs');
-const { SRC_HUVAARI, SRC_MANUAL } = await import('@/lib/monthlyMoney');
 
 let n = 0;
 const check = (name, fn) => { fn(); n += 1; void name; };
-
-/* ══════════ §1 huvMonthRows ══════════ */
-check('huvMonthRows', () => {
-  const money = {
-    contracts: new Map([
-      [7, { id: 7, source: SRC_HUVAARI, pkg: 'БАГЦ1', cost: 1000, months: new Map([['2026-03', 250], ['2026-01', 100]]), state: 'ok', share: 1 }],
-      [8, { id: 8, source: SRC_HUVAARI, pkg: 'БАГЦ2', cost: null, months: new Map([['2026-02', 40]]), state: 'ok', share: 1 }],
-      [9, { id: 9, source: SRC_MANUAL, pkg: 'БАГЦ3', cost: 500, months: new Map([['2026-02', 40]]), state: 'manual', share: null }],
-    ]),
-    pkgs: new Map(), rows: [], issues: [],
-  };
-  const m = huvMonthRows(money);
-  assert.deepEqual([...m.keys()].sort(), [7, 8], "'garaar' гэрээ синтетик мөргүй");
-  const r7 = m.get(7);
-  assert.equal(r7.length, 2);
-  assert.equal(r7[0].cashflow_start, Date.UTC(2026, 0, 1, 12), 'сараар эрэмбэлэгдсэн, UTC үд дунд');
-  assert.equal(r7[0].cashflow_end, Date.UTC(2026, 1, 0, 12));
-  assert.equal(r7[1].cashflow_huwi, 25, 'дүн ÷ ХО дүн × 100 (0–100)');
-  assert.equal(r7[1].cashflow_dun, 250);
-  assert.equal(r7[0].objectid, undefined, 'OID-гүй — засагдахгүй');
-  assert.equal(m.get(8)[0].cashflow_huwi, null, 'ХО дүнгүй → null (0 биш)');
-  assert.equal(huvMonthRows(null).size, 0);
-});
-
-check('isCfMonthCol — сарын мөрийн нүд жижиг үсгийн талбарт утгатай', () => {
-  const r = huvMonthRows({ contracts: new Map([[7, { id: 7, source: SRC_HUVAARI, cost: 1000, months: new Map([['2026-03', 250]]) }]]) }).get(7)[0];
-  const shown = Object.keys(r).filter(isCfMonthCol).sort();
-  assert.deepEqual(shown, ['cashflow_dun', 'cashflow_end', 'cashflow_huwi', 'cashflow_id', 'cashflow_start']);
-  assert.equal(isCfMonthCol('Cashflow_huwi'), true, 'хуучин AGOL нэр ч таарна');
-  assert.equal(isCfMonthCol('ho_dun_geree'), false, 'эцгийн мөнгө давтагдахгүй');
-  const src = readFileSync(new URL('./Finance.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /startsWith('Cashflow_')/, 'том үсгийн угтвар шалгалт буцаж ирсэнгүй');
-});
 
 /* ══════════ §2 ProjectPlanTable ══════════ */
 const D = (y, m, d) => Date.UTC(y, m - 1, d);

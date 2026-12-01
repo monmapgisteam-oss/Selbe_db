@@ -401,7 +401,7 @@ console.log('✅ бөглөх бүдүүвч (fill) — obyem→obyem_sum · act
  */
 {
   const { resolveSchema } = await import('./bagts.pkg.ts');
-  const { extraCols, extraNum, extraVal, fullExtraCols, readExtraPref, writeExtraPref, extraPrefKey } = await import('./fill/extraCols.ts');
+  const { extraCols, extraNum, extraVal, fullExtraCols } = await import('./fill/extraCols.ts');
   const F = (name, type = 'esriFieldTypeDouble') => ({ name, type });
   const base = [F('objectid', 'esriFieldTypeOID'), F('globalid', 'esriFieldTypeGlobalID'), F('f_', 'esriFieldTypeString'),
     F('Ажил', 'esriFieldTypeString'), F('Обьём'), F('мөнгөн_дүн')];
@@ -471,19 +471,7 @@ console.log('✅ бөглөх бүдүүвч (fill) — obyem→obyem_sum · act
     assert.equal(extraNum(at6('мөнгөн_дүн__шинэ'), { raw: raw6 }), 14228954139, 'Excel-д тоон утга');
     assert.equal(extraNum(at6('f68'), { raw: raw6 }), null, 'огноо тоон нүд биш');
   }
-
-  /* Сонголт — localStorage алга/шидэх үед анхдагч АСААЛТТАЙ, унахгүй */
-  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
-  assert.equal(readExtraPref(extraPrefKey('a')), true, 'хаалттай localStorage — анхдагч true');
-  writeExtraPref(extraPrefKey('a'), false); // шидэхгүй
-  const m = new Map();
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } });
-  writeExtraPref(extraPrefKey('a'), false);
-  assert.equal(readExtraPref(extraPrefKey('a')), false, 'хэрэглэгч А нуусан');
-  assert.equal(readExtraPref(extraPrefKey('b')), true, 'хэрэглэгч Б — өөрийн (анхдагч) сонголт');
-  if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
 }
-console.log('✅ «Бусад талбар» — мөрийн түвшний бүх талбар · блокийн нэр таарахгүй · null ≠ 0 · хувь 0–1 · сонголт хэрэглэгч тус бүрд');
+console.log('✅ «Бусад талбар» — мөрийн түвшний бүх талбар · блокийн нэр таарахгүй · null ≠ 0 · хувь 0–1');
 
 console.log('\nblokgui.check: ok — блокгүй багц ажиллана, блоктой нь хөндөгдөөгүй');

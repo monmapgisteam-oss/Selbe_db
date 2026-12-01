@@ -55,14 +55,6 @@ export function epochOf(v: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/**
- * «Өнөөдөр» — `now`-ийн Улаанбаатарын өдөр, `YYYY-MM-DD`.
- */
-export function todayOf(now: number): string {
-  /* 2026-11-24 (аудит): хөтчийн биш, Улаанбаатарын хуанлийн өдөр */
-  return dayKey(now);
-}
-
 /* ══════════════ Цэвэр тооцоо ══════════════ */
 
 /**
@@ -77,8 +69,6 @@ export type IpcSummary = HoTotals & {
   unlinked: number;
   /** Багцад холбогдоогүй төлбөрийн дүн — амьдаар 5.97 тэрбум ₮ */
   unlinkedPaid: number | null;
-  /** `tulult_turul` хоосон мөрийн тоо (амьдаар 2) */
-  noKind: number;
 };
 
 export function summarize(rows: readonly Row[]): IpcSummary {
@@ -97,10 +87,6 @@ export function summarize(rows: readonly Row[]): IpcSummary {
     noCode: cs.filter((c) => !hoCodeOf(c)).length,
     unlinked: un.length,
     unlinkedPaid,
-    noKind: rows.filter((r) => {
-      const k = r[P.kind];
-      return k !== HO_IPC.kinds.advance && k !== HO_IPC.kinds.work;
-    }).length,
   };
 }
 

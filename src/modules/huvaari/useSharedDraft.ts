@@ -1141,9 +1141,9 @@ export function useSharedDraft({
           || ((hdSt.st === 'big' || hdSt.st === 'local') && dirtyN > 0);
 
   return {
-    hdSt, hdUsers, hdLabel, hdReadyKey, hdReady, hdLastSeenAt, hdFlushRef, hdClearRef, hdMetaView,
-    hdTimerRef: hdTimer, hdSkipUnlockOnceRef: hdSkipUnlockOnce, hdMapsRef, hdMeta, meRef, hdKeyRef, hdWritableRef, canEditRef,
-    askSwitch, hdClear, hdResetRestore, hdRetryRestore,
+    hdSt, hdUsers, hdLabel, hdReadyKey, hdFlushRef, hdClearRef, hdMetaView,
+    hdTimerRef: hdTimer, hdSkipUnlockOnceRef: hdSkipUnlockOnce, hdMapsRef, hdMeta, meRef, hdKeyRef,
+    askSwitch, hdResetRestore, hdRetryRestore,
     hdOrphan,
     /* 2026-10-04 аудит: илгээх · хаях · хадгалагдаагүй төлөв */
     hdSubmitBegin, hdSubmitEnd, hdDiscard, hdUnsynced,

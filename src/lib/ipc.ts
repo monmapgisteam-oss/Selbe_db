@@ -246,21 +246,6 @@ export function groupHo(rows: readonly Row[]): HoContract[] {
 /* ─────────────────────── БАГЦААР ЗАДЛАХ ─────────────────────── */
 
 /**
- * БАГЦЫН ТҮЛХҮҮР → олгосон нийт ₮.
- */
-export function paidByPkg(rows: readonly Row[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const r of rows) {
-    const v = hoAmount(r);
-    if (v == null) continue;
-    const k = pkgKeyOf(r[C.pkg]);
-    if (!k) continue;
-    m.set(k, (m.get(k) ?? 0) + v);
-  }
-  return m;
-}
-
-/**
  * Багцад ХОЛБОГДООГҮЙ төлбөрийн мөрүүд — диапазон/хоосон `bagts`.
  */
 export function unlinkedPays(rows: readonly Row[]): Row[] {
@@ -332,14 +317,6 @@ export function ipcNumbers(pays: readonly Row[]): number[] {
     if (n != null) s.add(n);
   }
   return [...s].sort((a, b) => a - b);
-}
-
-/**
- * IPC дугаар 1-ээс эхэлж ЦООРХОЙГҮЙ үргэлжилж байна уу?
- */
-export function ipcSeqOk(pays: readonly Row[]): boolean {
-  const ns = ipcNumbers(pays);
-  return ns.every((n, i) => n === i + 1);
 }
 
 /** Дугаарын цоорхой — «1,2,4» → `[3]`. Цоорхойгүй бол хоосон массив. */

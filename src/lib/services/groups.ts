@@ -1,6 +1,5 @@
 import { PLAN2D_LAYERS } from '../plan2d';
 import { t as tr } from '@/lib/i18nCore';
-import { ZONE_FIELD } from './layerDef';
 import { CATALOG_REPLACED_HIDDEN, INFRA_SYS_ORDER, INFRA_TABLE, PKG_BY_FAMILY, PKG_ROWS, pkgIds } from './pkg';
 import type { InfraSystem } from './pkg';
 import { LAYERS, LAYER_BY_ID, REFERENCE_IDS } from './layers';
@@ -389,30 +388,6 @@ export const IRGED_LAYER_IDS: string[] = [
   IRGED_TOILET.id,
   ...(PKG_BY_FAMILY.soc ?? []),
 ].filter((id) => LAYER_BY_ID[id]);
-
-/**
- * ТӨЛӨВЛӨСӨН НИЙГМИЙН БАРИЛГЫН ХҮЧИН ЧАДАЛ — `PKG_BY_FAMILY.soc` давхаргуудын
- * атрибут (`data`/[0,1,2,3,4,9,10,11,12,22]).
- */
-export const IRGED_SOC = {
-  fields: {
-    capacity: "huchin_chadal",
-    floorArea: 'барилгын_нийт_талбай_m2',
-    purpose: "zoriulalt",
-    parking: "parking",
-    zone: ZONE_FIELD,
-  },
-  /**
-   * ДАВХРЫН ТАЛБАР — ДАВХАРГА БҮРД ИЖИЛ БИШ.
-   */
-  floorFields: ['давхрын_тоо_max', 'давхрын_тоо_min'] as const,
-  /**
-   * Зориулалтаар БҮЛЭГЛЭХ — `zoriulalt` талбарын АМЬД утга (2026-09-06-нд
-   * хэмжсэн: «Сургуулийн барилга» ×3 · «Цэцэрлэгийн барилга» ×5 ·
-   * «Хүүхдийн урлан бүтээх төв» ×2 · «Төрийн үйлчилгээ» ×1).
-   */
-  groupField: "zoriulalt",
-} as const;
 
 /**
  * Сэдвийн бүлгийг жагсаалтын ТЭРГҮҮНД гаргана.

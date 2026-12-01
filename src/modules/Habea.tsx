@@ -90,7 +90,7 @@ const C = HABEA.crane.fields;
 const CATALOG_IDS = CATALOG_LAYER_IDS;
 
 type HabeaData = {
-  labor: Row[]; incident: Row[]; crane: Row[]; fetchedAt: number; failed: string[];
+  labor: Row[]; incident: Row[]; crane: Row[]; failed: string[];
   laborFailed: boolean; incFailed: boolean; craneFailed: boolean;
   /** Ослын давхаргын codedValue домэйн (төрөл · шалтгааны төрөл) — код → нэр; мета унавал `{}` (код хэвээр) */
   incDom: CodedMaps;
@@ -109,9 +109,7 @@ const loadHabea = cached(async (): Promise<HabeaData> => {
   if (bad.length === res.length) throw (res[0] as PromiseRejectedResult).reason;
   for (const i of bad) console.warn(`[selbe] ХАБЭА · «${names[i]}» татагдсангүй:`, (res[i] as PromiseRejectedResult).reason);
   const val = (i: number): Row[] => (res[i].status === 'fulfilled' ? (res[i] as PromiseFulfilledResult<Row[]>).value : []);
-  // «Осолгүй хоног» render дотор Date.now() дуудаж болохгүй (react-hooks/purity)
-  // тул лавлах цэг нь ӨГӨГДӨЛ ТАТСАН мөч — дахин ачаалахад шинэчлэгдэнэ.
-  return { labor: val(0), incident: val(1), crane: val(2), fetchedAt: Date.now(), failed: bad.map((i) => names[i]), laborFailed: bad.includes(0), incFailed: bad.includes(1), craneFailed: bad.includes(2), incDom };
+  return { labor: val(0), incident: val(1), crane: val(2), failed: bad.map((i) => names[i]), laborFailed: bad.includes(0), incFailed: bad.includes(1), craneFailed: bad.includes(2), incDom };
 },
   HABEA_TTL_MS, ['HABEA']);
 
@@ -233,19 +231,15 @@ type Crane = {
    * 2026-11-30: `oid` нөөц нь өөр краны `orig_oid`-той давхцвал 0 (холбоосгүй) — `craneLinks`
    */
   link: number;
-  dugaar: string; blok: string; bagtsRaw: string; bagtsK: string;
-  undur: number; sunUrt: number; tuluv: string;
+  bagtsRaw: string; bagtsK: string;
+  tuluv: string;
 };
 
 const normCrane = (r: Row, links: ReadonlyMap<number, number>): Crane => ({
   oid: nn(r[C.oid]),
   link: links.get(nn(r[C.oid])) ?? 0,
-  dugaar: text(r[C.dugaar], '—'),
-  blok: text(r[C.blok], '—'),
   bagtsRaw: text(r[C.bagts], '—'),
   bagtsK: habeaPkgKey(r[C.bagts]),
-  undur: nn(r[C.undur]),
-  sunUrt: nn(r[C.sunUrt]),
   tuluv: text(r[C.tuluv], '—'),
 });
 

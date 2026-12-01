@@ -40,5 +40,3 @@ export async function preloadDynamic() {
   }
   return errors;
 }
-
-export const __registry = registry;

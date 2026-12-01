@@ -27,8 +27,8 @@
 import assert from 'node:assert/strict';
 import { contractKeyer } from './hoSync/compute.ts';
 import {
-  groupHo, hoTotals, paidByPkg, unlinkedPays, hoCodeOf, sameContractRows,
-  sumPaid, sumPaidByKind, ipcNumbers, ipcSeqOk, ipcGaps,
+  groupHo, hoTotals, unlinkedPays, hoCodeOf, sameContractRows,
+  sumPaid, sumPaidByKind, ipcNumbers, ipcGaps,
 } from './ipc.ts';
 import { HO_IPC, hoAmount, hoPayCode, hoSaving, num } from './services.ts';
 import { contractCancelFresh, contractCancelWhy } from './ipcFlow.ts';
@@ -77,18 +77,10 @@ const pay = (oid, code, pkg, kind, dun, extra = {}) => row(oid, {
     pay(2, 'Багц-1-4', 'Багц-1-4', work, 876_465_164),
     pay(3, 'олон', 'БАГЦ-10,  БАГЦ-11, БАГЦ-13, БАГЦ-15', work, 5_094_952_269),
   ];
-  const m = paidByPkg(rows);
-  assert.equal(m.get('БАГЦ14'), 1000,
-    '⚠️ Диапазон мөр Багц 14-т НААЛДААГҮЙ байх ёстой (pkgKeyOf, bagtsKey БИШ)');
-  assert.equal(m.size, 1, 'диапазон 2 мөр Map-д ОГТ орохгүй');
-
   const un = unlinkedPays(rows);
   assert.equal(un.length, 2, 'холбогдоогүй 2 мөр ИЛ гарна');
 
-  const byPkgSum = [...m.values()].reduce((a, v) => a + v, 0);
   assert.equal(hoTotals(rows).paid, 5_971_418_433);
-  assert.notEqual(byPkgSum, hoTotals(rows).paid,
-    '⚠️ Багцын Map-ыг нийлүүлж төслийн нийт ГАРГАЖ БОЛОХГҮЙ');
 }
 
 /* ══ 3. `null ≠ 0` — ХОЁР ТАЛ ══ */
@@ -203,19 +195,15 @@ const pay = (oid, code, pkg, kind, dun, extra = {}) => row(oid, {
   // Амьд хэв маяг: 1..n цоорхойгүй + урьдчилгаа (дугааргүй)
   assert.deepEqual(ipcNumbers(seq(null, 1, 2, 3)), [1, 2, 3],
     '⚠️ урьдчилгаа дугаарын цуваанд ОРОХГҮЙ');
-  assert.equal(ipcSeqOk(seq(null, 1, 2, 3)), true);
   assert.deepEqual(ipcGaps(seq(null, 1, 2, 3)), []);
 
   // Цоорхой = өгөгдөл дутуугийн ДОХИО
-  assert.equal(ipcSeqOk(seq(1, 2, 4)), false);
   assert.deepEqual(ipcGaps(seq(1, 2, 4)), [3]);
 
   // 1-ээс эхлээгүй нь ч цоорхой
-  assert.equal(ipcSeqOk(seq(2, 3)), false);
   assert.deepEqual(ipcGaps(seq(2, 3)), [1]);
 
   // Дугаар ОГТ байхгүй (зөвхөн урьдчилгаа) — шалгах зүйл алга
-  assert.equal(ipcSeqOk(seq(null, null)), true);
   assert.deepEqual(ipcGaps(seq(null, null)), []);
 }
 

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MIR_ID_LEN, TOLOV, guidKey, mirIdIssue, nootsSummary, planSync, receiptsOf, statusFixes, tolovOf } from './materialNoots.ts';
+import { MIR_ID_LEN, TOLOV, guidKey, mirIdIssue, nootsSummary, planSync, receiptsOf, tolovOf } from './materialNoots.ts';
 import { formatMats, parseMats } from './materialAjil.ts';
 
 const ma = (o) => ({ oid: 1, respNo: 'SLB-REP-MA-1', verdict: 'A', material: 'Арматур', works: [], ...o });
@@ -59,8 +59,6 @@ assert.equal(arm.n, 2);
 assert.equal(sums.find((x) => x.name === 'Бетон').inSum, null, 'бүх тоо null бол нийлбэр null');
 const used = [row({ usedQty: 6 }), row({ oid: 2, inQty: 5, usedQty: 9, mirId: 'b', status: TOLOV.open })];
 assert.equal(nootsSummary(used)[0].status, TOLOV.done, '15 ирсэн, 15 ашигласан → дууссан');
-assert.deepEqual(statusFixes(used).map((x) => x.oid), [1, 2], 'нэг материалын БҮХ мөр «Дууссан»');
-assert.deepEqual(statusFixes([row()]), [], 'төлөв зөв бол бичихгүй');
 
 /* Different units must never produce a scalar total or automatic status write. */
 for (const units of [['kg', 'ton'], ['kg', '']]) {
@@ -72,7 +70,6 @@ for (const units of [['kg', 'ton'], ['kg', '']]) {
   assert.equal(s.rest, null);
   assert.equal(s.status, null, 'incomparable quantities cannot establish completion');
   assert.equal(s.unitConflict, true);
-  assert.deepEqual(statusFixes(mixed), [], 'do not overwrite server status from mixed units');
 }
 const sameUnits = nootsSummary([row({ unit: ' kg ', inQty: 100, usedQty: 50 }),
   row({ oid: 2, unit: 'KG', inQty: 2, usedQty: 1 })])[0];
@@ -106,8 +103,6 @@ assert.equal(part.rest, null, 'нийлбэр дутуу бол үлдэгдэл
 assert.equal(part.status, TOLOV.open, 'тоогүй ачаатай бол «Дууссан» гэж дүгнэхгүй');
 assert.equal(tolovOf(10, 10, true), TOLOV.open);
 assert.equal(nootsSummary(used)[0].inUnknown, 0, 'бүгд мэдэгдэх бол 0');
-assert.deepEqual(statusFixes([row({ usedQty: 10, status: TOLOV.done }), row({ oid: 2, inQty: null, mirId: 'b', status: TOLOV.done })]).map((x) => x.oid), [1, 2],
-  'буруу «Дууссан» төлөв бүх мөрөнд засагдана');
 
 /* 8. Эх кодын дүрэм — таб солих хамгаалалт · бичилтгүй бол хүчингүй болгохгүй · эрх lib-д */
 const here = fileURLToPath(new URL('.', import.meta.url));

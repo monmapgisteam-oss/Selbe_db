@@ -3999,7 +3999,7 @@ export function Huvaari({
   const rowFor = useCallback((r: PlanRow, b: number): HvPdfRow => {
     const x = r.group ? effRow(r) : r;
     const sp0 = b === blk ? rowSpanAt(r) : blockSpan(plan, r, b);
-    /* 2026-11-20 (аудит): урвуу муж (дуусах < эхлэх) — хуваарьгүй гэж үзнэ (`coverageOf` · `planAt`-тэй ижил); урьд нь тайланд
+    /* 2026-11-20 (аудит): урвуу муж (дуусах < эхлэх) — хуваарьгүй гэж үзнэ (`planAt`-тэй ижил); урьд нь тайланд
        «хуваарьтай · дууссан · −116 хоног» гэж гардаг байв */
     const sp = sp0 && sp0.end >= sp0.start ? sp0 : null;
     const need = sp && r.deps.length && kind === 'plan'

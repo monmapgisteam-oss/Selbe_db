@@ -21,7 +21,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DAY, dayOfLocal, monthIdx, daysInMonth, fmtDay, fmtMonth, cleanSpan,
+  DAY, monthIdx, daysInMonth, fmtDay, fmtMonth, cleanSpan,
   barStatus, milestoneStatus, BEHIND_PP, spanOf, plannedOf,
   packagesOf, phaseIndex, worksNode, ownKey,
   increments, dailyRate, sumDays, linearShare, sumAll, weekCols, dayCols,
@@ -40,8 +40,6 @@ const near = (a, b, tol, msg) => {
 
 /* ══════════ 1. Өдөр · сар · баганууд ══════════ */
 {
-  const local = new Date(2026, 9, 26, 3, 0, 0).getTime(); // орон нутгийн 10-26 03:00
-  assert.equal(dayOfLocal(local), D('2026-10-26'), 'орон нутгийн өдөр → UTC шөнө дунд');
   assert.equal(daysInMonth(D('2026-02-10')), 28);
   assert.equal(monthIdx(D('2026-10-31')) - monthIdx(D('2026-01-01')), 9);
   assert.equal(fmtDay(D('2026-10-21')), '2026.10.21');
@@ -57,7 +55,6 @@ const near = (a, b, tol, msg) => {
   assert.equal(wk[1].from - wk[0].from, 7 * DAY);
   assert.equal(weekCols(D('2026-10-19'), 1)[0].from, D('2026-10-19'), 'Даваа гараг өөрөө — 7 хоног хойшлохгүй');
   assert.equal(weekCols(D('2026-10-25'), 1)[0].from, D('2026-10-19'), 'Ням гараг — тэр 7 хоногийн Даваа');
-  assert.equal(weekCols(dayOfLocal(new Date(2026, 9, 21, 23, 30).getTime()), 1)[0].from, D('2026-10-19'), 'орон нутгийн 23:30');
   const dc = dayCols(D('2026-10-21'), 14);
   assert.equal(dc.length, 14);
   assert.equal(dc[0].from, D('2026-10-21'));

@@ -699,7 +699,7 @@ console.log('✅ loadPendingBoth — хямд · хоёр төрөл · strict')
   assert.equal(M.planStatusLabel('xyz'), 'xyz');
   assert.equal(M.planStatusLabel(null), '');
   assert.equal(M.displayReason(null), '');
-  assert.equal(M.displayReason(`${M.STUCK_PREFIX_SRC}\nшалтгаан`), `${M.STUCK_PREFIX()}\nшалтгаан`);
+  assert.equal(M.displayReason(`${M.STUCK_PREFIX_SRC}\nшалтгаан`), `${M.STUCK_PREFIX_SRC}\nшалтгаан`);
   assert.equal(M.displayReason(`засна уу\n${M.BLIND_NOTE_SRC}`).split('\n')[0], 'засна уу', 'хэрэглэгчийн текст хэвээр');
   assert.ok(!M.STUCK_PREFIX_SRC.includes('Partially'), 'эх текст монгол');
   /* (г) `renewPlanClaim` — нэргүй бол сүлжээнээс өмнө; хүснэгтгүйд зөв шалтгаан */
