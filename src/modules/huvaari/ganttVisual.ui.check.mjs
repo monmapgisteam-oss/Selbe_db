@@ -86,14 +86,9 @@ assert.match(HV, /<span className=\{h\.tlNow\} style=\{\{ left: xOf\(now\) \}\}/
 assert.match(HV, /<span className=\{h\.plNowMark\} style=\{\{ left: xOf\(now\) \}\}/, 'толгойд өнөөдрийн тэмдэг');
 assert.match(rule('.plNowMark'), /z-index: -1;/, 'толгойн тэмдэг огнооны шошгын ДООР — өнөөдрийн тоог дарахгүй');
 assert.match(rule('.plHead'), /z-index: 3;/, '.plHead өөрийн давхаргатай — тэмдгийн −1 дэвсгэрийн доор орохгүй');
-const bi = HV.indexOf('${h.tlZoomB} ${h.nowBtn}');
-assert.ok(bi > 0, '«Өнөөдөр» товч байх ёстой');
-const BTN = HV.slice(bi, HV.indexOf('</button>', bi));
-assert.match(BTN, /disabled=\{!\(now >= from && now <= to\)\}/, 'өнөөдөр зурагдсан хүрээнээс гадуур бол идэвхгүй');
-assert.match(BTN, /el\.scrollLeft = Math\.max\(0, xOf\(now\) - /, 'товч ЗӨВХӨН хэвтээ гүйлгэнэ');
-assert.ok(!BTN.includes('scrollTop') && !BTN.includes('jumpedRef'), 'босоо гүйлгээ · эхний гүйлгээний тугийг хөндөхгүй');
 assert.match(strip(read('src/modules/huvaari/useCalendar.ts')), /scrollRef\.current\.scrollLeft = Math\.max\(0, xOf\(now\) - 120\);/, 'эхний гүйлгээний байрлал ХЭВЭЭР');
-ok('V13: «Өнөөдөр» товч хэвтээ гүйлгэнэ · шугам + толгойн тэмдэг · эхний гүйлгээ хэвээр');
+assert.ok(!HV.includes('h.nowBtn'), '«Өнөөдөр» товч хасагдсан (2026-12-01, хэрэглэгч: «огт хэрэггүй»)');
+ok('V13: өнөөдрийн шугам + толгойн тэмдэг · «Өнөөдөр» товчгүй · эхний гүйлгээ хэвээр');
 
 /* ── V14. Хоосон «—» бүдэг ── */
 assert.match(CSS, /\.row \.rowNil:not\(:hover\):not\(:focus-visible\) \{ color: [^;]+; font-weight: 400; \}/, '.rowNil нь зөвхөн өнгө · жин');

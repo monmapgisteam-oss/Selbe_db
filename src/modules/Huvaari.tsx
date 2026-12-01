@@ -495,6 +495,21 @@ export function Huvaari({
     try { localStorage.setItem('selbe-huvaari-hide', JSON.stringify([...n])); } catch { /* хаалттай орчин */ }
     return n;
   });
+  /** НЭГ ТОВЧООР БҮХ БАГАНЫГ ХУРААХ (2026-12-01, хэрэглэгч: «төлөвлөлт хийхэд дэлгэц ихэнх нь багана»). «Ажил»-аас бусад
+   *  бүх бүлэг нуугдаж хуанли дэлгэц дүүрнэ; дахин дарахад ӨМНӨХ сонголт (хураахаас өмнө нуусан байсан нь) сэргэнэ. */
+  const ALL_COLS = ['des', 'g', 'p', 'a', 'r', 'h'];
+  const allColsHidden = ALL_COLS.every((k) => hideCols.has(k));
+  const toggleAllCols = () => setHideCols((s0) => {
+    const all = ALL_COLS.every((k) => s0.has(k));
+    let n: Set<string>;
+    try {
+      if (all) n = new Set(JSON.parse(localStorage.getItem('selbe-huvaari-hide-prev') ?? '[]') as string[]);
+      else { localStorage.setItem('selbe-huvaari-hide-prev', JSON.stringify([...s0])); n = new Set(ALL_COLS); }
+    } catch { n = all ? new Set() : new Set(ALL_COLS); }
+    if (all && ALL_COLS.every((k) => n.has(k))) n = new Set();
+    try { localStorage.setItem('selbe-huvaari-hide', JSON.stringify([...n])); } catch { /* хаалттай орчин */ }
+    return n;
+  });
   /** Зүүн хүснэгтийн өргөн — харагдаж буй баганын нийлбэр (нуусан багана зай эзлэхгүй) */
   const sideBasis = (() => {
     /* 2026-12-01 (V9): «Ажил» баганын суурь өргөн тогтмол 320px байсныг өргөн дэлгэцэд 420px хүртэл тэлдэг болгов —
@@ -4682,23 +4697,6 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                   { value: 'year', label: tr('жил') },
                 ]}
               />
-              {/* 2026-12-01 (V13): хуанлийг ХЭВТЭЭ гүйлгэж өнөөдрийн шугамыг харагдах хэсэгт авчирна. Эхний гүйлгээг
-                  (`useCalendar`) ХӨНДӨХГҮЙ; өнөөдөр зурагдсан хүрээнээс гадуур бол идэвхгүй. */}
-              <button type="button" className={`${h.tlZoomB} ${h.nowBtn}`}
-                disabled={!(now >= from && now <= to)}
-                title={now >= from && now <= to
-                  ? tr('Хуанлийг өнөөдрийн огноо руу гүйлгэнэ ({0})', msToDay(now))
-                  : tr('Өнөөдөр хуанлийн зурагдсан хүрээнд алга')}
-                onClick={() => {
-                  const el = scrollRef.current;
-                  if (!el) return;
-                  /* Зүүн жагсаалт наалдмал тул хуанлийн ХАРАГДАХ өргөн = хайрцаг − жагсаалт; өнөөдрийг түүний зүүн гуравны нэгд тавина */
-                  const view = el.clientWidth - ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
-                  el.scrollLeft = Math.max(0, xOf(now) - Math.max(0, Math.min(120, Math.round(view / 3))));
-                }}>
-                <span className={h.legNow} aria-hidden />
-                {tr('Өнөөдөр')}
-              </button>
               <span className={h.tbSep} aria-hidden />
   
               {/*
@@ -4719,6 +4717,15 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                     ))}
                 </div>
               </details>
+              <button
+                type="button"
+                className={h.colAllBtn}
+                aria-pressed={allColsHidden}
+                title={allColsHidden ? tr('Нуусан багануудыг буцааж харуулна') : tr('«Ажил»-аас бусад бүх баганыг нууж хуанлийг өргөсгөнө')}
+                onClick={toggleAllCols}
+              >
+                {allColsHidden ? tr('Багана дэлгэх') : tr('Багана хураах')}
+              </button>
               {lvls.length > 1 && (
                 <span className={h.lvBar}>
                   <span className={h.lvLbl}>{tr('Түвшин')}</span>

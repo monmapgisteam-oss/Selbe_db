@@ -432,13 +432,8 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
                 <th>{tr('Төлөв')}</th>
                 <th>{tr('Д/Д')}</th>
                 <th>{tr('Багц')}</th>
-                <th>{tr('Гэрээ №')}</th>
-                <th>{tr('Гэрээ')}</th>
                 <th>{tr('Бичиг баримтын нэр')}</th>
                 <th>{tr('Ажлын үнэ, ₮')}</th>
-                <th>{tr('Хянах ажилтан')}</th>
-                <th>{tr('ХБХСГ-аар батлагдсан')}</th>
-                <th>{tr('Зураг зохиогч')}</th>
                 <th>{tr('Магадлал')}</th>
                 <th>{tr('Давтан магадлал')}</th>
                 <th>{tr('Давтан магадлал шаардлагатай эсэх')}</th>
@@ -447,6 +442,11 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
                 <th>{tr('Гүйцэтгэгчид хүлээлгэж өгсөн')}</th>
                 <th>{tr('Гүйцэтгэгчид хүлээлгэж өгсөн акт')}</th>
                 <th>{tr('Барилгын ажлын зөвшөөрлийн гэрчилгээ')}</th>
+                <th>{tr('ХБХСГ-аар батлагдсан')}</th>
+                <th>{tr('Гэрээ №')}</th>
+                <th>{tr('Гэрээ')}</th>
+                <th>{tr('Хянах ажилтан')}</th>
+                <th>{tr('Зураг зохиогч')}</th>
                 <th>{tr('REV')}</th>
                 <th>{tr('Зураг төслийн бүрдэл')}</th>
                 <th>{tr('Зургийн формат')}</th>
@@ -503,8 +503,6 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
                             </td>
                             <td className={s.code}>{ddOf.get(r.oid) ?? ''}</td>
                             <td className={s.pkg}>{ed ? (pkgOpts && edit ? pkgSel(edit.v.bagts ?? '', (v) => setEdit({ ...edit, v: { ...edit.v, bagts: v } }), 110) : inp('bagts', tr('Багц'), 90)) : r.bagts}</td>
-                            <td className={s.zCell} title={r.gereeDugaar || undefined}>{ed ? inp('gereeDugaar', tr('Гэрээ №')) : r.gereeDugaar}</td>
-                            <td className={s.zCell}>{ed ? inp('gereeNer', tr('Гэрээ'), 180) : r.gereeUrl ? <a className={s.zLink} href={r.gereeUrl} target="_blank" rel="noopener noreferrer">{r.gereeNer || tr('Нээх')}</a> : r.gereeNer}</td>
                             <td className={s.zNm}>
                               {ed ? (
                                 <>
@@ -522,9 +520,6 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
                               )}
                             </td>
                             <td className={s.r}>{ed ? inp('une', tr('Ажлын үнэ, ₮')) : r.ajliinUne == null ? '' : money2(r.ajliinUne)}</td>
-                            <td className={s.zCell} title={r.hyanah || undefined}>{ed ? inp('hyanah', tr('Хянах ажилтан')) : r.hyanah}</td>
-                            <td>{ed ? inp('batlagdsan', tr('ХБХСГ-аар батлагдсан')) : ymd(r.dates.batlagdsan_ognoo) || '—'}</td>
-                            <td className={s.zCell} title={r.zohiogch || undefined}>{ed ? inp('zohiogch', tr('Зураг зохиогч')) : r.zohiogch}</td>
                             <td>{ed ? inp('magadlal', tr('Магадлал')) : ymd(r.dates.magadlal_ognoo) || '—'}</td>
                             <td>{ed ? inp('davtan', tr('Давтан магадлал')) : ymd(r.dates.davtan_magadlal_ognoo) || '—'}</td>
                             <td className={s.zCell} title={r.davtanShaardlaga || undefined}>{ed ? inp('davtanShaardlaga', tr('Давтан магадлал шаардлагатай эсэх')) : r.davtanShaardlaga}</td>
@@ -533,6 +528,11 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
                             <td>{ed ? inp('ogson', tr('Гүйцэтгэгчид хүлээлгэж өгсөн')) : ymd(r.dates.guitsetgegchid_ogson_ognoo) || '—'}</td>
                             <td className={s.zCell}>{ed ? inp('ogsonAkt', tr('Гүйцэтгэгчид хүлээлгэж өгсөн акт')) : r.ogsonAktUrl ? <a className={s.zLink} href={r.ogsonAktUrl} target="_blank" rel="noopener noreferrer">{r.ogsonAkt || tr('Нээх')}</a> : r.ogsonAkt}</td>
                             <td className={s.zCell} title={r.zovshoorol || undefined}>{ed ? inp('zovshoorol', tr('Барилгын ажлын зөвшөөрлийн гэрчилгээ')) : r.zovshoorol}</td>
+                            <td>{ed ? inp('batlagdsan', tr('ХБХСГ-аар батлагдсан')) : ymd(r.dates.batlagdsan_ognoo) || '—'}</td>
+                            <td className={s.zCell} title={r.gereeDugaar || undefined}>{ed ? inp('gereeDugaar', tr('Гэрээ №')) : r.gereeDugaar}</td>
+                            <td className={s.zCell}>{ed ? inp('gereeNer', tr('Гэрээ'), 180) : r.gereeUrl ? <a className={s.zLink} href={r.gereeUrl} target="_blank" rel="noopener noreferrer">{r.gereeNer || tr('Нээх')}</a> : r.gereeNer}</td>
+                            <td className={s.zCell} title={r.hyanah || undefined}>{ed ? inp('hyanah', tr('Хянах ажилтан')) : r.hyanah}</td>
+                            <td className={s.zCell} title={r.zohiogch || undefined}>{ed ? inp('zohiogch', tr('Зураг зохиогч')) : r.zohiogch}</td>
                             <td>{ed ? inp('rev', tr('REV'), 80) : r.rev || '—'}</td>
                             <td className={s.zCell} title={r.burdel || undefined}>{ed ? inp('burdel', tr('Зураг төслийн бүрдэл')) : r.burdel}</td>
                             <td className={s.zCell} title={r.format || undefined}>{ed ? inp('format', tr('Зургийн формат'), 80) : r.format}</td>

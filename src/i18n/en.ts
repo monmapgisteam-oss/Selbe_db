@@ -8510,8 +8510,6 @@ const en: Record<string, string> = {
   "Гэрээний хоног": "Contract days",
   "Төлөвлөгөөт хоног": "Planned days",
   "жишээ: {0}": "e.g. {0}",
-  "Хуанлийг өнөөдрийн огноо руу гүйлгэнэ ({0})": "Scroll the calendar to today's date ({0})",
-  "Өнөөдөр хуанлийн зурагдсан хүрээнд алга": "Today is outside the drawn calendar range",
   "Зурвасны өнгөний тайлбар": "Bar colour legend",
   "Гүйцэтгэл 100%": "Progress 100%",
   "Гүйцэтгэл эхэлсэн, зурвасны дуусах огноо болоогүй": "Progress started, bar end date not yet reached",
@@ -8526,7 +8524,11 @@ const en: Record<string, string> = {
   "уялдааны зөрчил": "dependency violation",
   "Улаан цул хүрээ — эгзэгтэй замын ажил": "Red solid outline — work on the critical path",
   "эгзэгтэй зам": "critical path",
-  "өнөөдөр": "today"
+  "өнөөдөр": "today",
+  "Нуусан багануудыг буцааж харуулна": "Show the hidden columns again",
+  "«Ажил»-аас бусад бүх баганыг нууж хуанлийг өргөсгөнө": "Hide every column except “Work” to widen the calendar",
+  "Багана дэлгэх": "Expand columns",
+  "Багана хураах": "Collapse columns"
 };
 
 export default en;
