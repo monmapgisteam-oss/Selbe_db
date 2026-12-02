@@ -149,16 +149,120 @@ console.log('✅ хавсралтын мета — keywords урвуу · цэв
 {
   const { chainOf, ipcReady } = await import('@/lib/ma.ts');
   const st = (c) => c.map((x) => `${x.key}:${x.state}`).join(' ');
-  assert.equal(st(chainOf(null)), 'MA:pending MIR:locked FIC:locked MAKT:locked');
-  assert.equal(st(chainOf('R')), 'MA:rejected MIR:locked FIC:locked MAKT:locked');
-  assert.equal(st(chainOf('A')), 'MA:done MIR:next FIC:locked MAKT:locked', 'MIR холбогдоогүй — хүлээгдэж буй');
-  assert.equal(st(chainOf('AN', { MIR: 'A' })), 'MA:done MIR:done FIC:next MAKT:locked');
-  assert.equal(st(chainOf('A', { MIR: 'R', FIC: 'A' })), 'MA:done MIR:rejected FIC:locked MAKT:locked', 'MIR R → FIC хаалттай (батлагдсан ч)');
-  assert.equal(st(chainOf('A', { MIR: 'A', FIC: null })), 'MA:done MIR:done FIC:pending MAKT:locked');
-  assert.equal(ipcReady(chainOf('A', { MIR: 'A', FIC: 'A', MAKT: 'AN' })), true);
-  assert.equal(ipcReady(chainOf('A', { MIR: 'A', FIC: 'A' })), false, 'М-акт гараагүй → IPC олгохгүй');
+  assert.equal(st(chainOf(null, 'ok')), 'MA:pending MIR:locked FIC:locked MAKT:locked');
+  assert.equal(st(chainOf('R', 'ok')), 'MA:rejected MIR:locked FIC:locked MAKT:locked');
+  assert.equal(st(chainOf('A', 'ok')), 'MA:done MIR:next FIC:locked MAKT:locked', 'MIR холбогдоогүй — хүлээгдэж буй');
+  assert.equal(st(chainOf('AN', 'ok', { MIR: 'A' })), 'MA:done MIR:done FIC:next MAKT:locked');
+  assert.equal(st(chainOf('A', 'ok', { MIR: 'R', FIC: 'A' })), 'MA:done MIR:rejected FIC:locked MAKT:locked', 'MIR R → FIC хаалттай (батлагдсан ч)');
+  assert.equal(st(chainOf('A', 'ok', { MIR: 'A', FIC: null })), 'MA:done MIR:done FIC:pending MAKT:locked');
+  assert.equal(ipcReady(chainOf('A', 'ok', { MIR: 'A', FIC: 'A', MAKT: 'AN' })), true);
+  assert.equal(ipcReady(chainOf('A', 'ok', { MIR: 'A', FIC: 'A' })), false, 'М-акт гараагүй → IPC олгохгүй');
 }
 console.log('✅ chainOf — MA → MIR → FIC → М-акт хатуу дараалал · IPC = 4 шат батлагдсан');
+
+/* 5б. 2026-12-01 (хэрэглэгчийн эцсийн шийдвэр): MA = шийдвэр A/AN БА хоёр PDF — `submittal` (гүйцэтгэгчийн MA хүсэлт) ба
+   `response` (хариу бичгийн эх скан). Урьд нь зөвхөн шийдвэрээр «Батлагдсан» болдог байв. `doc_items` юуг ч хаахгүй. */
+{
+  const { chainOf, ipcReady, maDocsMissing, maDocsState, maAttsIn, maDocKey, stageStateLabel, MA_REQ_DOCS, ATT_TYPES, attTypeLabel } = await import('@/lib/ma.ts');
+  const { groupDocsByKey, DOC_TAG } = await import('@/lib/chanarDocs.ts');
+  const st = (c) => c.map((x) => `${x.key}:${x.state}`).join(' ');
+  const att = (type) => ({ meta: { type } });
+  const next = { MIR: 'A', FIC: 'A', MAKT: 'A' };
+  assert.deepEqual([...MA_REQ_DOCS], ['submittal', 'response']);
+
+  /* A + хоёр PDF → батлагдсан (нэмэлт хавсралт саад болохгүй) */
+  const full = [att('response'), att('conf'), att('submittal')];
+  assert.deepEqual(maDocsMissing(full), []);
+  assert.equal(maDocsState(full), 'ok');
+  assert.equal(st(chainOf('A', maDocsState(full), next)), 'MA:done MIR:done FIC:done MAKT:done');
+  assert.equal(st(chainOf('AN', maDocsState(full))), 'MA:done MIR:next FIC:locked MAKT:locked');
+
+  /* A + зөвхөн MA хүсэлт → 'docs', MIR-ээс хойш хаалттай (батлагдсан ч), IPC олгохгүй */
+  const onlySub = [att('submittal')];
+  assert.deepEqual(maDocsMissing(onlySub), ['response']);
+  assert.equal(st(chainOf('A', maDocsState(onlySub), next)), 'MA:docs MIR:locked FIC:locked MAKT:locked');
+  assert.equal(ipcReady(chainOf('A', maDocsState(onlySub), next)), false);
+  /* A + зөвхөн хариу бичиг → 'docs' */
+  const onlyResp = [att('response'), att('response')];
+  assert.deepEqual(maDocsMissing(onlyResp), ['submittal']);
+  assert.equal(st(chainOf('AN', maDocsState(onlyResp), next)), 'MA:docs MIR:locked FIC:locked MAKT:locked');
+  /* A + зөвхөн БУСАД төрөл (бүх бусад төрөл байсан ч) → 'docs': өөр төрөл орлохгүй */
+  const others = ATT_TYPES.filter((t) => !MA_REQ_DOCS.includes(t)).map(att);
+  assert.equal(others.length, 8);
+  assert.deepEqual(maDocsMissing(others), ['submittal', 'response']);
+  assert.equal(st(chainOf('A', maDocsState(others), next)), 'MA:docs MIR:locked FIC:locked MAKT:locked');
+  /* хавсралтгүй → хоёулаа дутуу; «шаардлагагүй» гэсэн тойруу зам байхгүй (`doc_items` хоосон ч) */
+  assert.deepEqual(maDocsMissing([]), ['submittal', 'response']);
+  assert.equal(st(chainOf('A', maDocsState([]))), 'MA:docs MIR:locked FIC:locked MAKT:locked');
+  assert.equal(stageStateLabel('docs'), 'Баримт дутуу');
+
+  /* хавсралт уншигдаагүй (нэвтрээгүй · ачаалж буй · алдаа) → батлагдсан гэж ХАРУУЛАХГҮЙ */
+  assert.equal(maDocsState(null), 'unknown');
+  assert.equal(maDocsState(undefined), 'unknown');
+  assert.equal(st(chainOf('A', 'unknown', next)), 'MA:unknown MIR:locked FIC:locked MAKT:locked');
+  assert.equal(ipcReady(chainOf('A', 'unknown', next)), false);
+
+  /* R · шийдвэргүй — PDF-ийн бүрдэл нөлөөгүй (хуучнаараа) */
+  for (const d of ['ok', 'missing', 'unknown']) {
+    assert.equal(st(chainOf('R', d, next)), 'MA:rejected MIR:locked FIC:locked MAKT:locked');
+    assert.equal(st(chainOf(null, d, next)), 'MA:pending MIR:locked FIC:locked MAKT:locked');
+  }
+
+  /* хавсралтын төрөл хуучнаараа 10 (маягтын `doc_items`-ийн кодууд НЭМЭГДЭЭГҮЙ); `maker`-ийн утга өөрчлөгдөөгүй */
+  assert.deepEqual([...ATT_TYPES], ['response', 'submittal', 'conf', 'lab', 'qual', 'spec', 'maker', 'photo', 'transl', 'other']);
+  assert.equal(attTypeLabel('maker'), 'Үйлдвэрлэгчийн бүртгэл, зөвшөөрөл');
+  assert.equal(attTypeLabel('submittal'), 'Гүйцэтгэгчийн MA хүсэлт');
+  assert.equal(attTypeLabel('response'), 'Хариу бичгийн эх скан');
+
+  /* БҮХ MA-гийн хавсралт нэг хайлтаас — `ma:<түлхүүр>` тагаар бүлэглэнэ; түлхүүр = `maDocKey` (том/жижиг үсэг · зай ялгахгүй,
+     дугааргүй MA → `oid-<objectid>`) */
+  const item = (id, tags, t) => ({ id, title: id, owner: 'u', modified: 1, size: 1, access: 'org', tags, description: `t=${t}`, type: 'PDF', name: `${id}.pdf` });
+  const ma = rowOf(attrs({ resp_no: ' SLB-REP-MA-P0100-0015-00 ' }));
+  const noNo = rowOf(attrs({ objectid: 77, resp_no: null }));
+  const key = maDocKey(ma);
+  assert.equal(key, 'ma:slb-rep-ma-p0100-0015-00');
+  assert.equal(maDocKey(noNo), 'ma:oid-77');
+  const by = groupDocsByKey([
+    item('s1', [DOC_TAG, 'ma:slb-rep-ma-p0100-0015-00', 't:submittal'], 'submittal'),
+    item('r1', [DOC_TAG, ' MA:SLB-REP-MA-P0100-0015-00 '], 'response'),
+    item('o1', [DOC_TAG, 'ma:OID-77'], 'submittal'),
+    item('o2', [DOC_TAG, 'ma:oid-7'], 'response'),
+    item('m1', [DOC_TAG, 'mir:slb-rep-ma-p0100-0015-00'], 'response'),
+    item('x1', ['ma:oid-77'], 'response'),
+  ], 'ma');
+  const idx = { by, truncated: false };
+  assert.deepEqual(maAttsIn(ma, idx).map((d) => d.id), ['s1', 'r1'], 'том үсэг · захын зайтай таг ижил MA-д');
+  assert.equal(st(chainOf('A', maDocsState(maAttsIn(ma, idx)))), 'MA:done MIR:next FIC:locked MAKT:locked');
+  assert.deepEqual(maAttsIn(noNo, idx).map((d) => d.id), ['o1'], 'oid-77 ≠ oid-7; чанарын таггүй x1 · MIR-ийн m1 орохгүй');
+  assert.deepEqual(maDocsMissing(maAttsIn(noNo, idx)), ['response']);
+  assert.deepEqual(maAttsIn(rowOf(attrs({ resp_no: 'ӨӨР-1' })), idx), [], 'хавсралтгүй = хоосон (тодорхой) → дутуу');
+  /* хайлт хязгаартаа тасарсан: дутуу гарвал «тодорхойгүй» (null), бүрэн олдсон бол үнэн */
+  assert.equal(maAttsIn(noNo, { by, truncated: true }), null, 'тасарсан + дутуу → тодорхойгүй');
+  assert.equal(maAttsIn(ma, { by, truncated: true }).length, 2, 'тасарсан ч бүрэн олдсон нь үнэн');
+  assert.equal(maDocsState(maAttsIn(noNo, { by, truncated: true })), 'unknown');
+
+  /* дүрэм нь PDF: шаардлагатай төрлөөр хавсаргасан ЗУРАГ тоологдохгүй; `addMaAtt` тэр төрөлд зургийг оруулахгүй */
+  const img = (type) => ({ meta: { type }, contentType: 'image/*' });
+  const pdfAtt = (type) => ({ meta: { type }, contentType: 'application/pdf' });
+  assert.deepEqual(maDocsMissing([img('submittal'), img('response')]), ['submittal', 'response'], 'JPG/PNG — PDF биш');
+  assert.deepEqual(maDocsMissing([img('submittal'), pdfAtt('submittal'), pdfAtt('response')]), []);
+  assert.equal(st(chainOf('A', maDocsState([pdfAtt('submittal'), img('response')]), next)), 'MA:docs MIR:locked FIC:locked MAKT:locked');
+  const { addMaAtt } = await import('@/lib/ma.ts');
+  for (const t of MA_REQ_DOCS) {
+    await assert.rejects(addMaAtt(ma, { name: 'scan.png', type: 'image/png' }, { type: t }), /төрөлд зөвхөн PDF файл хавсаргана/);
+  }
+
+  /* порталын хайлтын индекс хоцордог: саяхан нэмсэн · устгасныг индексээс уншихдаа засна (дэлгэц · цэсний тэмдэг · хаалга ижил) */
+  const { noteDocAdded, noteDocRemoved } = await import('@/lib/chanarDocs.ts');
+  noteDocAdded(maDocKey(noNo), { id: 'o9', name: 'r.pdf', size: 1, contentType: 'application/pdf', meta: { type: 'response' }, owner: 'u', modified: 1 });
+  assert.deepEqual(maAttsIn(noNo, idx).map((d) => d.id), ['o9', 'o1'], 'хоцорсон индекст байхгүй шинэ PDF');
+  assert.equal(maDocsState(maAttsIn(noNo, idx)), 'ok');
+  assert.equal(maAttsIn(noNo, { by, truncated: true }).length, 2, 'тасарсан индекс ч саяын нэмэлтээр бүрэн болвол үнэн');
+  noteDocRemoved('s1');
+  assert.deepEqual(maDocsMissing(maAttsIn(ma, idx)), ['submittal'], 'саяхан устгасан PDF хоцорсон индексээс буцаж ирэхгүй');
+  noteDocRemoved('o9');
+}
+console.log('✅ MA хоёр PDF — A/AN + submittal + response = батлагдсан · дутуу = docs · бусад төрөл орлохгүй · тодорхойгүй · R хэвээр · тагаар бүлэглэлт');
 
 /* 6. MIR — мөр задлах · MA-аар бүлэглэх · MIR шат (олон ачаа: нэг A хангалттай, бүгд R = R) */
 {
@@ -179,8 +283,8 @@ console.log('✅ chainOf — MA → MIR → FIC → М-акт хатуу дар�
   assert.equal(mirVerdictFor(undefined), undefined);
   assert.equal(mirVerdictFor(map.get('SLB-REP-MA-P1')), 'A', 'нэг ачаа A → шат нээгдэнэ');
   assert.equal(mirVerdictFor(map.get('SLB-REP-MA-P2')), 'R', 'бүгд R → R');
-  assert.equal(chainOf('A', { MIR: mirVerdictFor(map.get('SLB-REP-MA-P2')) })[1].state, 'rejected');
-  assert.equal(chainOf('A', { MIR: mirVerdictFor(map.get('SLB-REP-MA-P1')) })[2].state, 'next', 'MIR A → FIC хүлээгдэж буй');
+  assert.equal(chainOf('A', 'ok', { MIR: mirVerdictFor(map.get('SLB-REP-MA-P2')) })[1].state, 'rejected');
+  assert.equal(chainOf('A', 'ok', { MIR: mirVerdictFor(map.get('SLB-REP-MA-P1')) })[2].state, 'next', 'MIR A → FIC хүлээгдэж буй');
 }
 console.log('✅ MIR — мөр · MA-аар бүлэглэх · олон ачааны шат');
 
@@ -200,8 +304,8 @@ console.log('✅ MIR — мөр · MA-аар бүлэглэх · олон ача
   assert.equal(fmVerdictFor([f({ status: 'R' })]), 'R');
   assert.equal(fmVerdictFor([f({ status: 'R' }), f({ status: 'AN' })]), 'A');
   /* бүх гинж: MA A → MIR A → FIC A → М-акт A = IPC */
-  assert.equal(ipcReady(chainOf('A', { MIR: 'A', FIC: fmVerdictFor([f({ status: 'A' })]), MAKT: fmVerdictFor(e.MAKT) })), true);
-  assert.equal(chainOf('A', { MIR: 'R', FIC: 'A', MAKT: 'A' })[3].state, 'locked', 'MIR R → FIC/М-акт батлагдсан ч хаалттай');
+  assert.equal(ipcReady(chainOf('A', 'ok', { MIR: 'A', FIC: fmVerdictFor([f({ status: 'A' })]), MAKT: fmVerdictFor(e.MAKT) })), true);
+  assert.equal(chainOf('A', 'ok', { MIR: 'R', FIC: 'A', MAKT: 'A' })[3].state, 'locked', 'MIR R → FIC/М-акт батлагдсан ч хаалттай');
 }
 console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · бүтэн гинж = IPC');
 
@@ -217,6 +321,10 @@ console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · б
   assert.ok(/stage\.state === 'locked'\) \{\s*throw new Error/.test(fn.slice(chain, fresh)), 'decideFm: locked шатанд шиддэггүй');
   const add = L.slice(L.indexOf('export async function addFm('), L.indexOf('export async function decideFm('));
   assert.ok(/stage\.state === 'locked'/.test(add), 'addFm: locked шалгалт алга (хуучин дүрэм)');
+  /* 2026-12-01: хоёулаа MA-гийн хоёр PDF-ийн хаалгыг (`maDocsGate`) гинжээс ӨМНӨ, бичилтээс өмнө дуудна */
+  const gate = fn.indexOf('await maDocsGate(ma)');
+  assert.ok(gate > 0 && gate < chain, 'decideFm: MA-гийн PDF-ийн хаалга алга');
+  assert.ok(add.indexOf('await maDocsGate(ma)') > 0 && add.indexOf('await maDocsGate(ma)') < add.indexOf('entUploadPdf('), 'addFm: баримтын хаалга PDF оруулахаас өмнө биш');
   console.log('✅ 2026-10-12 — decideFm гинжийн locked шалгалт');
 }
 
@@ -242,7 +350,7 @@ console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · б
   const reset = (row = original()) => Object.assign(state, {
     rows: [row], requests: [], writes: 0, fallback: 0, barrier: null, deleted: [],
     metadata: { supportsCalculate: true, fields: fields.map((name) => ({ name })) },
-    response: undefined, failure: null, beforeCalculate: null,
+    response: undefined, failure: null, beforeCalculate: null, missingDocs: [], uploads: 0,
   });
   const json = (value) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
   // Preserve quoted strings while converting the fake server's UTC date literals
@@ -278,10 +386,11 @@ console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · б
     const dependencies = {
       '@/lib/i18nCore': { t: tr },
       '@/lib/entDocs': { ENT_PORTAL: 'https://fm.test/portal', entSession: () => ({ token: user, user }), entStamp: async () => {}, entExactUser: async () => user,
-        entUploadPdf: async () => ({ item: { id: 'ITEM1', owner: 'item_owner' } }),
+        entUploadPdf: async () => { state.uploads += 1; return { item: { id: 'ITEM1', owner: 'item_owner' } }; },
         entDeletePdf: async (id, owner) => { state.deleted.push([id, owner]); } },
       '@/lib/services/env': { ENT_HOSTED: '' },
-      '@/lib/ma': { ...ma, loadMa: async () => [rowOf(attrs({ resp_no: 'M1' }))] },
+      /* MA-гийн хавсралтын уншилт (геопортал) — стуб: `state.missingDocs` = дутуу PDF-ийн төрлүүд */
+      '@/lib/ma': { ...ma, loadMa: async () => [rowOf(attrs({ resp_no: 'M1' }))], maDocsMissingNow: async () => state.missingDocs },
       '@/lib/mir': { ...mir, loadMir: async () => [{ oid: 1, maNo: 'M1', verdict: 'A' }] },
       '@/lib/chanarAcl': {}, '@/lib/who': { currentUser: () => user, requireCap: () => {} },
       '@/lib/services': { AUTH: { appId: '' } }, '@/modules/sheet/bagts.pkg': { PKGS },
@@ -378,5 +487,20 @@ console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · б
   state.rows.push({ ...original(), objectid: 7, pdf_item: 'ITEM1' });
   await a.addFm({ kind: 'FIC', maNo: 'M1', docNo: 'D1', docDate: '', file: pdf });
   assert.deepEqual(state.deleted, [], 'хариу алдагдсан ч мөр бий — PDF устгахгүй');
+  /* 2026-12-01: MA-гийн хоёр PDF-ийн аль нэг дутуу бол FIC · М-акт оруулахгүй, шийдвэрлэхгүй — дутуу PDF-ийн нэртэй алдаа */
+  reset(); state.missingDocs = ['submittal', 'response'];
+  await assert.rejects(a.addFm({ kind: 'FIC', maNo: 'M1', docNo: 'D1', docDate: '', file: pdf }),
+    /MA M1-д PDF дутуу: «Гүйцэтгэгчийн MA хүсэлт», «Хариу бичгийн эх скан»\./);
+  assert.equal(state.uploads, 0, 'PDF дутуу MA-д FIC оруулагдахгүй');
+  state.missingDocs = ['response'];
+  await assert.rejects(a.decideFm(a.fmRowOf(state.rows[0]), 'A', ''), /M1-д PDF дутуу: «Хариу бичгийн эх скан»\./);
+  assert.equal(state.requests.length, 0, 'PDF дутуу MA-гийн баримтад шийдвэр бичигдэхгүй');
+  assert.equal(state.writes, 0);
+  state.missingDocs = [];
+  await a.decideFm(a.fmRowOf(state.rows[0]), 'A', '');
+  assert.equal(state.writes, 1, 'хоёр PDF бүрдсэний дараа шийдвэр гарна');
+  /* жинхэнэ `maDocsMissingNow`: шийдвэр A/AN биш MA-д портал руу хайлт хийхгүй (гинж өөрөө хаана) */
+  assert.deepEqual(await ma.maDocsMissingNow(rowOf(attrs({ resp_no: 'M9', verdict: 'R' }))), []);
+  assert.deepEqual(await ma.maDocsMissingNow(rowOf(attrs({ resp_no: 'M9', verdict: null }))), []);
   console.log('✅ FIC · М-акт — atomic WHERE · two race orders · guarded metadata · fail-closed · lost response · addFm цэвэрлэгээ');
 }

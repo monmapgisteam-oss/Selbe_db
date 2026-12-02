@@ -106,6 +106,15 @@ const deferred = () => {
   assert.ok(mc.includes("d.status === 'pending'") && mc.includes('isOwnUpload(d.uploadedBy, me, sess.user)') && mc.includes("st.state === 'locked'"),
     'countMaPending: decideFm-ийн шалгуур (pending · өөрийнх биш · хаалттай биш)');
   assert.ok(mc.includes('if (!sess) return null;'), 'countMaPending: Enterprise сешнгүй → null (null ≠ 0)');
+  /* 2026-12-01: MA-гийн хоёр PDF-ийн бүрдэл гинжид орно (PDF дутуу MA-гийн FIC · М-акт тоологдохгүй); хайлт зөвхөн хэрэгтэй үед */
+  assert.ok(mc.includes('ma.chainOf(m.verdict, docsOf(m), {') && mc.includes('ma.maDocsState(ma.maAttsIn(m, idx))')
+    && mc.indexOf("if (!count(() => 'ok')) return 0;") < mc.indexOf('ma.loadMaAttIndex()'),
+    'countMaPending: MA-гийн баримтын бүрдэл гинжид ороогүй');
+  /* 2026-12-01: хавсралтын индекс (хуудаслалттай том хайлт) тоолол бүрд дахин уншигдахгүй — MA · MIR-тэй ижил TTL кэш, автобусад бүртгэлтэй */
+  assert.ok(mc.includes('await maAttForBadge(`${me}|${sess.user}`, () => ma.loadMaAttIndex())') && !/await ma\.loadMaAttIndex\(\)/.test(mc),
+    'countMaPending: хавсралтын индекс TTL кэшээр биш');
+  assert.ok(/function maAttForBadge\([^]*?Date\.now\(\) - c\.at < MA_BADGE_TTL_MS\) return c\.p;/.test(N)
+    && N.includes('register(() => { maMirCache = null; maAttCache = null; }, []);'), 'maAttForBadge: TTL · автобусын бүртгэл алга');
   console.log('✅ тэмдгийн шошго · MA тоолуур');
 }
 

@@ -2,7 +2,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { ENT_PORTAL, entDeletePdf, entExactUser, entSession, entStamp, entUploadPdf } from '@/lib/entDocs';
 export const FM_TAG = 'selbe-fm';
 import { ENT_HOSTED } from '@/lib/services/env';
-import { chainOf, latestPerRespNo, loadMa, type MaRow, type Verdict } from '@/lib/ma';
+import { attTypeLabel, chainOf, latestPerRespNo, loadMa, maDocsMissingNow, type DocsState, type MaRow, type Verdict } from '@/lib/ma';
 import { loadMir, mirVerdictFor, mirsByMa } from '@/lib/mir';
 import { isAuthorFor, reviewerRolesFor } from '@/lib/chanarAcl';
 import { currentUser, requireCap } from '@/lib/who';
@@ -15,6 +15,7 @@ import { fromDateInput } from '@/modules/chanar/chanarUi';
  *   · FIC (ажлын явцын үзлэг) ба М-акт (ажил дууссаныг шалгах эцсийн акт) — PDF ХАВСАРГАЖ порталд БАТЛАНА.
  *   · PDF бүр Enterprise геопорталд ТУСДАА item (`entUploadPdf`, байгууллагад хуваалцсан) — feature service-ийн
  *     хавсралт БИШ (хэрэглэгч «attach-аар оруулах нь огт таалагдахгүй»).
+ *   · 2026-12-01: MA нь шийдвэр A/AN БА хоёр PDF (гүйцэтгэгчийн MA хүсэлт · хариу бичгийн эх скан) хавсаргагдсан үед л батлагдсан (`maDocsGate`).
  *   · Хатуу дараалал: MIR батлагдаагүй бол FIC-гүй, FIC батлагдаагүй бол М-акт-гүй (`chainOf`); 4 шат = IPC.
  *
  * ХАДГАЛАЛТ: Enterprise hosted хүснэгт `Selbe_Chanar_FIC_MAKT` (мөр бүр = нэг баримт: төрөл · MA дугаар ·
@@ -220,6 +221,21 @@ async function maOf(maNo: string): Promise<{ ma: MaRow; bagts: string }> {
   return { ma, bagts };
 }
 
+/**
+ * MA-ГИЙН ХОЁР PDF-ИЙН ХААЛГА (2026-12-01, хэрэглэгчийн шийдвэр): шийдвэр A/AN ч «Гүйцэтгэгчийн MA хүсэлт» эсвэл «Хариу бичгийн
+ * эх скан» PDF дутуу MA «Батлагдсан» биш — FIC · М-акт оруулах, шийдвэрлэхийг дутуу PDF-ийн нэртэй алдаагаар зогсооно.
+ * Хавсралтыг одоо порталаас уншина (уншиж чадаагүй бол алдаа ил — таамгаар нээхгүй). Порталын хайлтын индекс хэдэн секунд
+ * хоцордог тул энэ хөтчид саяхан нэмсэн · устгасан PDF-ийг `chanarDocs.withRecentDocs` засна — дэлгэцийн шаттай зөрөхгүй.
+ */
+async function maDocsGate(ma: MaRow): Promise<DocsState> {
+  const missing = await maDocsMissingNow(ma);
+  if (missing.length) {
+    throw new Error(tr('MA {0}-д PDF дутуу: {1}. «Материал баталгаажуулалт»-д хавсаргасны дараа FIC · М-акт үргэлжилнэ.',
+      ma.respNo, missing.map((x) => `«${attTypeLabel(x)}»`).join(', ')));
+  }
+  return 'ok';
+}
+
 const actorOf = (s: { user: string }): string => (currentUser() ?? s.user).trim().toLowerCase();
 /** Өөрийн оруулсан мөр үү — AGOL нэр, эсвэл ХУУЧИН мөрийн Enterprise нэр (2026-10-19-нөөс өмнө бичигдсэн) */
 export const isOwnUpload = (uploadedBy: string, actor: string, entUser: string): boolean => {
@@ -248,8 +264,9 @@ export async function addFm(a: { kind: FmKind; maNo: string; docNo: string; docD
   scopeDeny('author', bagts);
   const url = await tableUrl(true);
   if (!url) throw new Error(tr('FIC · М-актын хүснэгт олдсонгүй.'));
+  const docs = await maDocsGate(ma);
   const [mirs, fm] = await Promise.all([loadMir(), queryFm(url, `${F.maNo} = N'${a.maNo.replace(/'/g, "''")}'`)]);
-  const stage = chainOf(ma.verdict, {
+  const stage = chainOf(ma.verdict, docs, {
     MIR: mirVerdictFor(mirsByMa(mirs).get(a.maNo)),
     FIC: fmVerdictFor(fm.filter((r) => r.kind === 'FIC')),
     MAKT: fmVerdictFor(fm.filter((r) => r.kind === 'MAKT')),
@@ -301,8 +318,9 @@ export async function decideFm(row: FmRow, verdict: Verdict, reason: string): Pr
      доорх /calculate-ийн WHERE-ээр сервер дээр тэр төлөвийг нэг UPDATE дотор шалгана. */
   const { ma, bagts } = await maOf(row.maNo);
   scopeDeny('review', bagts);
+  const docs = await maDocsGate(ma);
   const [mirs, fmAll] = await Promise.all([loadMir(), queryFm(url, `${F.maNo} = N'${row.maNo.replace(/'/g, "''")}'`)]);
-  const stage = chainOf(ma.verdict, {
+  const stage = chainOf(ma.verdict, docs, {
     MIR: mirVerdictFor(mirsByMa(mirs).get(row.maNo)),
     FIC: fmVerdictFor(fmAll.filter((r) => r.kind === 'FIC')),
     MAKT: fmVerdictFor(fmAll.filter((r) => r.kind === 'MAKT')),

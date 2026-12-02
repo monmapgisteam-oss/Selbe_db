@@ -1,7 +1,8 @@
 import { t as tr } from '@/lib/i18nCore';
 import { queryFeatures } from '@/lib/query';
 import { CHANAR_MA_SVC } from '@/lib/services/env';
-import { addDoc, deleteDoc, docKey, listDocs, type AttMeta, type ChanarDoc } from '@/lib/chanarDocs';
+import { addDoc, attTypeLabel, deleteDoc, docKey, listAllDocs, listDocs, withRecentDocs, type AttMeta, type ChanarDoc, type DocIndex } from '@/lib/chanarDocs';
+import { entItemTypeOf } from '@/lib/entDocs';
 import { currentUser, requireCap } from '@/lib/who';
 import { AUTH } from '@/lib/services';
 import { hasCap } from '@/lib/caps';
@@ -142,15 +143,47 @@ export function maGateOf(workKey: string, rows: readonly MaRow[]): { gate: MaGat
  * уялдаанууд харагдана, тэдгээр дээр шатлалын уялдаа»). MA бүрийн картан дээр 4 шат.
  */
 export type StageKey = 'MA' | 'MIR' | 'FIC' | 'MAKT';
-export type StageState = 'done' | 'rejected' | 'pending' | 'next' | 'locked';
+/* 2026-12-01: 'docs' — шийдвэр A/AN боловч шаардлагатай хоёр PDF-ийн аль нэг дутуу; 'unknown' — шийдвэр A/AN,
+   хавсралт уншигдаагүй тул батлагдсан эсэх тодорхойгүй (зөвхөн MA шатанд) */
+export type StageState = 'done' | 'rejected' | 'pending' | 'next' | 'locked' | 'docs' | 'unknown';
 export type ChainInput = { MIR?: Verdict | null; FIC?: Verdict | null; MAKT?: Verdict | null };
 export type Stage = { key: StageKey; state: StageState };
+
+/**
+ * MA-ГИЙН ХОЁР PDF (2026-12-01, хэрэглэгчийн эцсийн шийдвэр): гараар хөтөлж байсан архивт нэг MA = гүйцэтгэгчийн НЭГ нэгтгэсэн
+ * хүсэлтийн PDF + НЭГ хариу бичгийн PDF. Тиймээс MA нь шийдвэр A/AN гарсан БА `submittal` («Гүйцэтгэгчийн MA хүсэлт») ба
+ * `response` («Хариу бичгийн эх скан») төрлийн хавсралт тус бүр ядаж нэг байгаа үед л «Батлагдсан». Урьд нь зөвхөн шийдвэрээр
+ * ногоон болдог байсан тул PDF оруулаагүй MA батлагдсан мэт харагддаг байв. Survey123-ын `doc_items` жагсаалт юуг ч ХААХГҮЙ.
+ */
+export const MA_REQ_DOCS = ['submittal', 'response'] as const;
+export type MaReqDoc = (typeof MA_REQ_DOCS)[number];
+/** 'ok' — хоёр PDF бүрэн; 'missing' — дутуу; 'unknown' — хавсралт уншигдаагүй (нэвтрээгүй · ачаалж буй · алдаа) */
+export type DocsState = 'ok' | 'missing' | 'unknown';
+type AttLike = { meta: Pick<AttMeta, 'type'>; contentType?: string };
+
+/**
+ * Шаардлагатай хоёр төрлөөс дутуу нь (`MA_REQ_DOCS`-ийн дарааллаар). Бусад төрлийн хавсралт (гэрчилгээ · лаб · бусад …) орлохгүй.
+ * 2026-12-01: дүрэм нь PDF — тэр төрлөөр хавсаргасан ЗУРАГ (JPG · PNG) тоологдохгүй («PDF 2/2» гэж худал харуулахгүй).
+ */
+export function maDocsMissing(atts: readonly AttLike[]): MaReqDoc[] {
+  const have = new Set(atts.filter((a) => !(a.contentType ?? '').toLowerCase().startsWith('image/')).map((a) => String(a.meta.type ?? '').trim()));
+  return MA_REQ_DOCS.filter((x) => !have.has(x));
+}
+
+/** `atts` нь `null` / `undefined` — хавсралт уншигдаагүй → 'unknown' (батлагдсан гэж үзэхгүй) */
+export function maDocsState(atts: readonly AttLike[] | null | undefined): DocsState {
+  if (!atts) return 'unknown';
+  return maDocsMissing(atts).length ? 'missing' : 'ok';
+}
 
 const stageState = (v: Verdict | null | undefined): StageState =>
   v === undefined ? 'next' : v == null ? 'pending' : isApproved(v) ? 'done' : 'rejected';
 
-export function chainOf(ma: Verdict | null, next: ChainInput = {}): Stage[] {
-  const out: Stage[] = [{ key: 'MA', state: ma == null ? 'pending' : isApproved(ma) ? 'done' : 'rejected' }];
+/** `docs` — MA-гийн хоёр PDF-ийн бүрдэл (`maDocsState`); шийдвэр R / шийдвэргүй үед нөлөөгүй. Дутуу / тодорхойгүй бол дараагийн шатууд хаалттай */
+export function chainOf(ma: Verdict | null, docs: DocsState, next: ChainInput = {}): Stage[] {
+  const maState: StageState = ma == null ? 'pending' : !isApproved(ma) ? 'rejected'
+    : docs === 'ok' ? 'done' : docs === 'missing' ? 'docs' : 'unknown';
+  const out: Stage[] = [{ key: 'MA', state: maState }];
   for (const key of ['MIR', 'FIC', 'MAKT'] as const) {
     const prev = out[out.length - 1].state;
     out.push({ key, state: prev === 'done' ? stageState(next[key]) : 'locked' });
@@ -162,7 +195,7 @@ export const stageLabel = (k: StageKey): string =>
   k === 'MA' ? tr('MA · Материал') : k === 'MIR' ? tr('MIR · Үзлэг') : k === 'FIC' ? tr('FIC · Явцын үзлэг') : tr('М-акт · Дууссан');
 export const stageStateLabel = (s: StageState): string =>
   s === 'done' ? tr('Батлагдсан') : s === 'rejected' ? tr('Буцаасан') : s === 'pending' ? tr('Хянагч шийднэ')
-    : s === 'next' ? tr('Гүйцэтгэгч оруулна') : tr('Хаалттай');
+    : s === 'next' ? tr('Гүйцэтгэгч оруулна') : s === 'docs' ? tr('Баримт дутуу') : s === 'unknown' ? tr('Тодорхойгүй') : tr('Хаалттай');
 
 /**
  * Нэг хариу бичгийн дугаар (`resp_no`) олон удаа илгээгдсэн бол (засвар · давхар илгээлт)
@@ -280,6 +313,43 @@ export const maDocKey = (ma: Pick<MaRow, 'respNo' | 'oid'>): string => docKey('m
 /** Нэвтэрсэн хэрэглэгчид харагдах, энэ MA-д холбогдсон item-ууд (Enterprise сешн шаардана) */
 export const listMaAtts = (ma: Pick<MaRow, 'respNo' | 'oid'>): Promise<MaAtt[]> => listDocs(maDocKey(ma));
 
+/** Бүх MA-гийн хавсралт НЭГ хайлтаар (2026-12-01) — картын жагсаалт · цэсний тэмдэгт; карт бүрд тусдаа хайлт хийхгүй */
+export type MaAttIndex = DocIndex;
+export const loadMaAttIndex = (): Promise<MaAttIndex> => listAllDocs('ma');
+/**
+ * Индексээс нэг MA-гийн хавсралтууд. `null` = тодорхойгүй: хайлт хязгаартаа тасарсан (`truncated`) БА олдсон хавсралтаар
+ * PDF дутуу гарч байвал «дутуу» гэж дүгнэхгүй (олдоогүй нь тасарсан хэсэгт байж болно). Бүрэн олдсон бол тасарсан ч үнэн.
+ */
+export function maAttsIn(ma: Pick<MaRow, 'respNo' | 'oid'>, idx: MaAttIndex): MaAtt[] | null {
+  /* Энэ хөтчид саяхан нэмсэн · устгасныг тооцно (`withRecentDocs`) — индекс (дэлгэцийн, цэсний тэмдгийн TTL кэш) хоцорсон ч зөв */
+  const key = maDocKey(ma);
+  const l = withRecentDocs(key, idx.by.get(key) ?? []);
+  return idx.truncated && maDocsMissing(l).length ? null : l;
+}
+
+/**
+ * Нэг MA-гийн дутуу PDF — ОДОО порталаас уншиж (Enterprise сешн шаардана; `ficMakt` хаалганд). Шийдвэр A/AN биш бол хайлт
+ * хийхгүй (гинж өөрөө хаана).
+ */
+export async function maDocsMissingNow(ma: Pick<MaRow, 'respNo' | 'oid' | 'verdict'>): Promise<MaReqDoc[]> {
+  if (!isApproved(ma.verdict)) return [];
+  return maDocsMissing(await listMaAtts(ma));
+}
+
+/**
+ * MA «БАТЛАГДСАН» БИШ БОЛ ШАЛТГААН (2026-12-01, хэрэглэгчийн шийдвэр: «MA батлагдаагүй бол MIR илгээж болно, гэхдээ систем дээр
+ * PDF оруулах гэх мэт нь хориотой»). Хоосон мөр = батлагдсан (шийдвэр A/AN БА хоёр PDF бүрэн). MIR-ийн хавсралтын дэлгэцийн
+ * түгжээ (`Ma.tsx`) ба бичилтийн хаалга (`mir.mirMaGate`) ХОЁУЛАА энэ нэг дүрмийг хэрэглэнэ — хоёр өөр дүрэм бичигдэхгүй.
+ * `ma` байхгүй (MIR-ийн MA дугаар аль ч MA-тай таараагүй) → батлагдаагүй. `missing` — `maDocsMissing` / `maDocsMissingNow`-ийн үр дүн.
+ */
+export function maUnapprovedWhy(ma: Pick<MaRow, 'respNo' | 'verdict'> | undefined, missing: readonly MaReqDoc[], maNo = ''): string {
+  if (!ma) return maNo ? tr('«{0}» дугаартай MA олдсонгүй.', maNo) : tr('MIR-д MA дугаар бичигдээгүй.');
+  if (ma.verdict == null) return tr('MA {0}-д шийдвэр гараагүй.', ma.respNo);
+  if (!isApproved(ma.verdict)) return tr('MA {0} буцаагдсан (R).', ma.respNo);
+  if (missing.length) return tr('MA {0}-д PDF дутуу: {1}.', ma.respNo, missing.map((x) => `«${attTypeLabel(x)}»`).join(', '));
+  return '';
+}
+
 export function requireAttachCap(): void {
   try { requireCap('chanarAuthor'); } catch {
     try { requireCap('chanarReview'); } catch {
@@ -317,6 +387,10 @@ async function requireAttachScope(oid: number): Promise<void> {
 /** Баримт нэмнэ — item оруулж байгууллагад хуваалцана; `warn` = хуваалцаж чадаагүй анхааруулга */
 export async function addMaAtt(ma: Pick<MaRow, 'respNo' | 'oid'>, file: File, meta: AttMeta): Promise<{ doc: MaAtt; warn?: string }> {
   const oid = ma.oid;
+  /* 2026-12-01: шаардлагатай хоёр төрөл зөвхөн PDF — зураг тэр төрлөөр хадгалагдвал MA-гийн бүрдэлд тоологдохгүй тул оруулахгүй */
+  if ((MA_REQ_DOCS as readonly string[]).includes(meta.type) && entItemTypeOf(file) !== 'PDF') {
+    throw new Error(tr('«{0}» төрөлд зөвхөн PDF файл хавсаргана.', attTypeLabel(meta.type)));
+  }
   requireAttachCap();
   await requireAttachScope(oid);
   return addDoc({ key: maDocKey(ma), folder: MA_DOC_FOLDER }, file, meta);

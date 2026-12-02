@@ -2,7 +2,10 @@ import { t as tr } from '@/lib/i18nCore';
 import { queryFeatures } from '@/lib/query';
 import { CHANAR_MIR_SVC } from '@/lib/services/env';
 import { entSession, entStamp } from '@/lib/entDocs';
-import { maAttachScopeDeny, requireAttachCap, splitMulti, type StageState, type Verdict } from '@/lib/ma';
+import {
+  latestPerRespNo, loadMa, maAttachScopeDeny, maDocsMissingNow, maUnapprovedWhy, requireAttachCap, splitMulti,
+  type MaReqDoc, type MaRow, type StageState, type Verdict,
+} from '@/lib/ma';
 import { addDoc, deleteDoc, docKey, listDocs, type AttMeta, type ChanarDoc } from '@/lib/chanarDocs';
 import { AUTH } from '@/lib/services';
 
@@ -195,14 +198,33 @@ async function requireMirScope(m: Pick<MirRow, 'pkg'>): Promise<void> {
   if (deny) throw new Error(deny);
 }
 
-export async function addMirAtt(m: Pick<MirRow, 'rowId' | 'oid' | 'pkg'>, file: File, meta: AttMeta): Promise<{ doc: MirAtt; warn?: string }> {
+/**
+ * MIR-ИЙН ХАВСРАЛТЫН ХААЛГА (2026-12-01, хэрэглэгчийн шийдвэр: «MA батлагдаагүй бол MIR илгээж болно, гэхдээ систем дээр PDF
+ * оруулах гэх мэт нь хориотой»). MIR-ийн MA-г дугаараар нь олж (`ficMakt.maOf`-той ижил: дугаар бүрийн сүүлийн илгээлт),
+ * FIC · М-актын хаалгатай (`ficMakt.maDocsGate`) ИЖИЛ дүрмээр шалгана: шийдвэр A/AN БА хоёр PDF бүрэн (`maDocsMissingNow` —
+ * ОДОО порталаас уншина; уншиж чадаагүй бол алдаа ил, таамгаар нээхгүй). Дугаар нь аль ч MA-тай таараагүй MIR — батлагдаагүй.
+ * Дэлгэцийн түгжээг тойрсон дуудлага ч энд зогсоно. `io` — тестэд орлуулах уншигчид.
+ */
+export async function mirMaGate(maNo: string, io: {
+  loadMa: () => Promise<MaRow[]>;
+  missingNow: (ma: MaRow) => Promise<MaReqDoc[]>;
+} = { loadMa, missingNow: maDocsMissingNow }): Promise<void> {
+  const no = maNo.trim();
+  const ma = no ? latestPerRespNo(await io.loadMa()).find((r) => r.respNo === no) : undefined;
+  const why = maUnapprovedWhy(ma, ma ? await io.missingNow(ma) : [], no);
+  if (why) throw new Error(tr('MIR-ийн хавсралтыг өөрчлөх боломжгүй — материал баталгаажуулалт батлагдаагүй: {0}', why));
+}
+
+export async function addMirAtt(m: Pick<MirRow, 'rowId' | 'oid' | 'pkg' | 'maNo'>, file: File, meta: AttMeta): Promise<{ doc: MirAtt; warn?: string }> {
   requireAttachCap();
   await requireMirScope(m);
+  await mirMaGate(m.maNo);
   return addDoc({ key: mirDocKey(m), folder: MIR_DOC_FOLDER }, file, meta);
 }
 
-export async function deleteMirAtt(m: Pick<MirRow, 'pkg'>, att: MirAtt): Promise<void> {
+export async function deleteMirAtt(m: Pick<MirRow, 'pkg' | 'maNo'>, att: MirAtt): Promise<void> {
   requireAttachCap();
   await requireMirScope(m);
+  await mirMaGate(m.maNo);
   await deleteDoc(att);
 }

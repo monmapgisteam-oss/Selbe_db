@@ -18,10 +18,10 @@ import { readParam } from '@/lib/urlState';
 import {
   ATT_TYPES, MA_URL, addMaAtt, attTypeLabel, chainOf, deleteMaAtt, ipcReady, isExpired, latestPerRespNo, listMaAtts, loadMa, type StageKey,
   maAttBlob, resubmitLinks, resubOrder, stageLabel, stageStateLabel, verdictLabel, type AttMeta, type AttType, type MaAtt, type MaRow, type Verdict,
-  type ResubLink,
+  type ResubLink, MA_REQ_DOCS, loadMaAttIndex, maAttsIn, maDocKey, maDocsMissing, maDocsState, maUnapprovedWhy, type MaAttIndex,
 } from '@/lib/ma';
 import { addFm, decideFm, fmByMa, fmVerdictFor, loadFm, FM_REASON_MAX, type FmKind, type FmRow } from '@/lib/ficMakt';
-import { entPdfBlob } from '@/lib/entDocs';
+import { ENT_SEARCH_HARD_MAX, entPdfBlob } from '@/lib/entDocs';
 import {
   addMirAtt, deleteMirAtt, listMirAtts, loadMir, loadMirPhotos, markLabel, mirCheckLabel, mirPhotoBlob, mirState, mirsByMa, mirVerdictFor,
   type MirPhoto, type MirRow,
@@ -100,6 +100,37 @@ export function Ma() {
   const fmWhy = !ent ? tr('Нэвтэрч харна') : fm.rows ? '' : fm.err ? tr('Ачаалагдсангүй') : tr('Ачаалж байна…');
   const mirWhy = mirQ.state === 'ready' ? '' : mirQ.state === 'error' ? tr('Ачаалагдсангүй') : tr('Ачаалж байна…');
 
+  /* 2026-12-01 (хэрэглэгчийн шийдвэр): MA нь шийдвэр A/AN БА хоёр PDF («Гүйцэтгэгчийн MA хүсэлт» · «Хариу бичгийн эх скан»)
+     хавсаргагдсан үед л «Батлагдсан» (`maDocsMissing`). Бүх MA-гийн хавсралтыг геопорталаас НЭГ хайлтаар уншина (карт бүрд тусдаа хайлт хийхгүй). `attOver` — картын цонхонд
+     уншсан / нэмсэн / устгасан тэр MA-гийн ШИНЭ жагсаалт — шат хуудас дахин ачаалахгүйгээр шинэчлэгдэнэ. Порталын хайлтын
+     индекс хэдэн секунд хоцордог: цонхыг дахин нээх / «Шинэчлэх» үеийн хайлтыг `chanarDocs.withRecentDocs` саяын нэмэлт ·
+     устгалтаар засдаг тул хоцорсон хайлт зөв жагсаалтыг дарж бичихгүй (FIC · М-актын хаалга ч мөн адил уншина). */
+  const [attTick, setAttTick] = useState(0);
+  const [attIdx, setAttIdx] = useState<{ idx: MaAttIndex | null; err: string }>({ idx: null, err: '' });
+  const [attOver, setAttOver] = useState<ReadonlyMap<string, MaAtt[]>>(() => new Map());
+  useEffect(() => {
+    if (!ent) return;
+    let alive = true;
+    loadMaAttIndex()
+      .then((idx) => { if (alive) setAttIdx({ idx, err: '' }); })
+      .catch((e) => { if (alive) setAttIdx({ idx: null, err: userError(e) }); });
+    return () => { alive = false; };
+  }, [ent, attTick]);
+  /* Дахин оролдоход хуучин алдааг арилгана — шатууд «Ачаалж байна…» гэж харагдана (алдааны мөр, «Ачаалагдсангүй» үлдэхгүй) */
+  const reloadAtts = useCallback(() => { setAttIdx({ idx: null, err: '' }); setAttTick((n) => n + 1); }, []);
+  const onMaAtts = useCallback((key: string, list: MaAtt[]) => {
+    setAttOver((m) => new Map(m).set(key, list));
+  }, []);
+  /** Тэр MA-гийн хавсралт; `null` = тодорхойгүй (нэвтрээгүй · ачаалж буй · алдаа · хайлт хязгаартаа тасарсан) */
+  const attsFor = (r: MaRow): MaAtt[] | null => {
+    if (!ent) return null;
+    const own = attOver.get(maDocKey(r));
+    if (own) return own;
+    return attIdx.idx ? maAttsIn(r, attIdx.idx) : null;
+  };
+  /* Индекс уншигдсан атал тодорхойгүй = хайлт порталын хязгаарт тасарсан (`maAttsIn`) — шалтгааныг нь нэрлэнэ, толгойд тайлбар */
+  const attWhy = !ent ? tr('Нэвтэрч харна') : attIdx.idx ? tr('Хайлт тасарсан') : attIdx.err ? tr('Ачаалагдсангүй') : tr('Ачаалж байна…');
+
   const rows = useMemo(() => (q.state === 'ready' ? latestPerRespNo(q.data) : []), [q]);
   const links = useMemo(() => resubmitLinks(rows), [rows]);
   /* Нэг хариу бичгийн дугаартай илгээлтийн тоо — >1 бол картан дээр анхааруулна (автомат дугаар зэрэг олгогдсон · давхар илгээлт) */
@@ -152,7 +183,8 @@ export function Ma() {
           {q.state === 'ready' && <span className={s.total}>{rows.length}</span>}
         </h1>
         <p className={s.heroSub}>
-          {tr('Survey123-аар бөглөгдсөн MA. Нэг MA = нэг материал, олон ажил. Батлагдаагүй (R эсвэл шийдвэргүй) MA-тай ажилд бөглөх хуудсанд гүйцэтгэл бичигдэхгүй.')}
+          {/* 2026-12-01: «…бөглөх хуудсанд гүйцэтгэл бичигдэхгүй» өгүүлбэр 2026-11-18-наас худал байсан (гүйцэтгэл хаагдахгүй) — зассан */}
+          {tr('Survey123-аар бөглөгдсөн MA. Нэг MA = нэг материал, олон ажил. MA нь шийдвэр A/AN гарсан БА «Гүйцэтгэгчийн MA хүсэлт», «Хариу бичгийн эх скан» хоёр PDF хавсаргагдсан үед л «Батлагдсан» болно. Батлагдаагүй (R эсвэл шийдвэргүй) MA-тай ажлын гүйцэтгэл хаагдахгүй — «Багцын гүйцэтгэл»-ийн «Материал батлагдаагүй хийгдсэн ажил» жагсаалтад гарна.')}
         </p>
         {canAttach && <WorksCsvButton />}
         {!ent && (
@@ -176,6 +208,17 @@ export function Ma() {
           <p className={s.errNote} role="alert">
             {tr('FIC · М-акт ачаалагдсангүй: {0}', fm.err)}
             <button type="button" className={s.retryBtn} onClick={reloadFm}>{tr('Дахин оролдох')}</button>
+          </p>
+        )}
+        {ent && attIdx.err && (
+          <p className={s.errNote} role="alert">
+            {tr('MA-гийн хавсралт ачаалагдсангүй: {0}', attIdx.err)}
+            <button type="button" className={s.retryBtn} onClick={reloadAtts}>{tr('Дахин оролдох')}</button>
+          </p>
+        )}
+        {ent && attIdx.idx?.truncated && (
+          <p className={s.failNote} role="status">
+            {tr('MA-гийн хавсралтын хайлт порталын хязгаарт ({0} баримт) хүрч тасарсан — зарим MA-гийн шат «Хайлт тасарсан» гэж гарна. Тэр MA-гийн шатыг дарж цонхыг нээхэд хавсралт нь тусдаа уншигдаж шат шинэчлэгдэнэ.', ENT_SEARCH_HARD_MAX)}
           </p>
         )}
       </header>
@@ -207,6 +250,7 @@ export function Ma() {
             <MaCard key={r.oid} r={r} mirs={mirMap ? mirMap.get(r.respNo) ?? [] : null}
               fm={fmMap ? fmMap.get(r.respNo) ?? { FIC: [], MAKT: [] } : null}
               link={links.get(r.oid)} mirWhy={mirWhy} fmWhy={fmWhy} dupN={dups.get(r.respNo) ?? 0}
+              atts={attsFor(r)} attWhy={attWhy} onAtts={onMaAtts}
               canAttach={attachFor(r.pkg)} canAuthor={fmAuthorFor(r.pkg)} canReview={fmReviewFor(r.pkg)}
               me={[user?.username ?? '', ent?.user ?? '']} onFmChanged={reloadFm}
               fmErr={ent ? fm.err : ''} />
@@ -270,6 +314,8 @@ type CardProps = {
   fmErr: string;
   link?: ResubLink;
   mirWhy: string; fmWhy: string;
+  /** Энэ MA-гийн хавсралт (`null` = тодорхойгүй — шалтгаан `attWhy`); `onAtts` — цонхонд уншсан шинэ жагсаалт (2026-12-01) */
+  atts: MaAtt[] | null; attWhy: string; onAtts: (key: string, list: MaAtt[]) => void;
   /** Энэ дугаартай илгээлтийн тоо (`latestPerRespNo` сүүлийнхийг л харуулдаг) */
   dupN?: number;
 };
@@ -299,15 +345,34 @@ function useFocusMa(ready: boolean) {
   }, [ready]);
 }
 
-function MaCard({ r, mirs, fm, canAttach, canAuthor, canReview, me, onFmChanged, fmErr, link, mirWhy, fmWhy, dupN = 0 }: CardProps) {
+function MaCard({ r, mirs, fm, canAttach, canAuthor, canReview, me, onFmChanged, fmErr, link, mirWhy, fmWhy, atts, attWhy, onAtts, dupN = 0 }: CardProps) {
   const [pop, setPop] = useState<PopKey | null>(null);
-  const chain = chainOf(r.verdict, {
+  const chain = chainOf(r.verdict, maDocsState(atts), {
     MIR: mirs ? mirVerdictFor(mirs) : undefined,
     FIC: fm ? fmVerdictFor(fm.FIC) : undefined,
     MAKT: fm ? fmVerdictFor(fm.MAKT) : undefined,
   });
   const ipc = ipcReady(chain);
   const unk = new Map<StageKey, string>();
+  /* 2026-12-01: шийдвэр A/AN боловч хавсралт уншигдаагүй → MA шат «Батлагдсан» гэж харуулахгүй, шалтгааныг нь; дараагийн шатууд өвлөнө */
+  if (chain[0].state === 'unknown') unk.set('MA', attWhy || tr('Ачаалагдсангүй'));
+  /** Шаардлагатай хоёр PDF-ээс хавсаргасан нь — «PDF 1/2» (хавсралт тодорхойгүй бол хоосон) */
+  const docsSum = atts ? tr('PDF {0}/{1}', MA_REQ_DOCS.length - maDocsMissing(atts).length, MA_REQ_DOCS.length) : '';
+  /* 2026-12-01: MA шийдвэр A/AN боловч PDF дутуу → FIC · М-актын цонх «өмнөх шат батлагдаагүй» гэсэн ерөнхий үгийн оронд яг юу
+     дутууг хэлнэ; шийдвэрийн товч ч гарахгүй (`decideFm` тэртээ татгалзана) */
+  const fmLockWhy = chain[0].state === 'docs' && atts
+    ? tr('MA-гийн шийдвэр {0} боловч PDF дутуу: {1}. MA шатанд хавсаргасны дараа FIC · М-акт нээгдэнэ.',
+      r.verdict ?? '—', maDocsMissing(atts).map((x) => `«${attTypeLabel(x)}»`).join(', '))
+    : '';
+  /* 2026-12-01 (хэрэглэгчийн шийдвэр: «MA батлагдаагүй бол MIR илгээж болно, гэхдээ систем дээр PDF оруулах гэх мэт нь хориотой,
+     саарал байж болно»): MA «Батлагдсан» биш бол MIR-ийн хавсралт нэмэх · устгах идэвхгүй, шалтгаан нэг мөрөөр. Дүрэм нь
+     бичилтийн хаалгатай (`mir.mirMaGate`) нэг — `maUnapprovedWhy`. Тодорхойгүй (нэвтрээгүй · ачаалж буй · алдаа) үед ч идэвхгүй. */
+  const mirLockWhy = chain[0].state === 'done' ? ''
+    : chain[0].state === 'unknown'
+      ? tr('Материал баталгаажуулалт батлагдсан эсэх тодорхойгүй ({0}) — MIR-ийн хавсралт өөрчлөх боломжгүй.', attWhy || tr('Ачаалагдсангүй'))
+      : tr('Материал баталгаажуулалт батлагдсаны дараа нээгдэнэ — {0}', maUnapprovedWhy(r, atts ? maDocsMissing(atts) : []));
+  const maKey = maDocKey(r);
+  const onList = useCallback((list: MaAtt[]) => onAtts(maKey, list), [onAtts, maKey]);
   for (let i = 1; i < chain.length; i++) {
     const prev = chain[i - 1];
     const own = chain[i].key === 'MIR' ? (mirs == null ? mirWhy : '') : (fm == null ? fmWhy : '');
@@ -358,6 +423,7 @@ function MaCard({ r, mirs, fm, canAttach, canAuthor, canReview, me, onFmChanged,
               <b>{stageLabel(st.key)}</b>
               <small>{unk.get(st.key) ?? stageStateLabel(st.state)}</small>
               <small className={s.stageSum}>{summary(st.key)}</small>
+              {st.key === 'MA' && docsSum && <small className={s.stageSum}>{docsSum}</small>}
               <small className={s.stageDate}>{day(dateOf(st.key))}</small>
             </span>
           </button>
@@ -371,13 +437,13 @@ function MaCard({ r, mirs, fm, canAttach, canAuthor, canReview, me, onFmChanged,
 
       {pop && (
         <Modal title={title(pop)} onClose={() => setPop(null)}>
-          {pop === 'MA' ? <MaPop r={r} canAttach={canAttach} />
-            : pop === 'MIR' ? <MirList mirs={mirs} canAttach={canAttach} />
+          {pop === 'MA' ? <MaPop r={r} canAttach={canAttach} atts={atts} attWhy={attWhy} onList={onList} />
+            : pop === 'MIR' ? <MirList mirs={mirs} canAttach={canAttach} lockWhy={mirLockWhy} />
               : pop === 'FIC' || pop === 'MAKT' ? (
                 <FmColumn kind={pop === 'FIC' ? 'FIC' : 'MAKT'} maNo={r.respNo}
                   state={unk.has(pop) ? 'next' : chain[pop === 'FIC' ? 2 : 3].state}
                   rows={fm ? fm[pop === 'FIC' ? 'FIC' : 'MAKT'] : null}
-                  canAuthor={canAuthor} canReview={canReview} me={me} onChanged={onFmChanged} loadErr={fmErr} />
+                  canAuthor={canAuthor} canReview={canReview} me={me} onChanged={onFmChanged} loadErr={fmErr} lockWhy={fmLockWhy} />
               ) : (
                 <p className={s.note}>{ipc ? tr('Дөрвөн шат батлагдсан — IPC олгож болно.')
                   : ipcWhy ? tr('Шатны төлөв бүрэн уншигдаагүй ({0}) — IPC олгох эсэх одоохондоо тодорхойгүй.', ipcWhy)
@@ -488,10 +554,11 @@ function DocSwitch({ info, sheet }: { info: React.ReactNode; sheet: () => Promis
 
 const logoUrl = () => `${window.location.origin}/logo.svg`;
 
-function MaPop({ r, canAttach }: { r: MaRow; canAttach: boolean }) {
+type MaDocsProps = { atts: MaAtt[] | null; attWhy: string; onList: (list: MaAtt[]) => void };
+function MaPop({ r, canAttach, ...docs }: { r: MaRow; canAttach: boolean } & MaDocsProps) {
   return (
     <DocSwitch
-      info={<MaDetail r={r} canAttach={canAttach} />}
+      info={<MaDetail r={r} canAttach={canAttach} {...docs} />}
       sheet={() => maSheetHtml(r, logoUrl())} />
   );
 }
@@ -499,10 +566,12 @@ function MaPop({ r, canAttach }: { r: MaRow; canAttach: boolean }) {
 /**
  * FIC / М-АКТ БАГАНА — баримтын жагсаалт (PDF нээх · батлах/буцаах) + PDF оруулах.
  */
-function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged, loadErr = '' }: {
+function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged, loadErr = '', lockWhy = '' }: {
   kind: FmKind; maNo: string; state: string; rows: FmRow[] | null;
   canAuthor: boolean; canReview: boolean; me: readonly string[]; onChanged: () => void;
   loadErr?: string;
+  /** Хаалттайн ТОДОРХОЙ шалтгаан — MA-гийн PDF дутуу (2026-12-01); хоосон бол ерөнхий «өмнөх шат» */
+  lockWhy?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -515,6 +584,7 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
   const [fileName, setFileName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const locked = state === 'locked';
+  const lockNote = lockWhy || tr('Өмнөх шат батлагдсаны дараа нээгдэнэ.');
   useModalLock(busy, !!(docNo.trim() || date || fileName || Object.values(reason).some((v) => v.trim())));
 
   if (rows == null && loadErr && !locked) {
@@ -525,7 +595,7 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
       </p>
     );
   }
-  if (rows == null) return <p className={s.note}>{locked ? tr('Өмнөх шат батлагдсаны дараа нээгдэнэ.') : tr('Enterprise-д нэвтэрч харна.')}</p>;
+  if (rows == null) return <p className={s.note}>{locked ? lockNote : tr('Enterprise-д нэвтэрч харна.')}</p>;
 
   const upload = async () => {
     const f = fileRef.current?.files?.[0];
@@ -574,8 +644,9 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
 
   return (
     <div className={s.block}>
+      {locked && lockWhy && rows.length > 0 && <p className={s.failNote} role="status">{lockWhy}</p>}
       {rows.length === 0 ? (
-        <p className={s.note}>{locked ? tr('Өмнөх шат батлагдсаны дараа нээгдэнэ.') : kind === 'FIC'
+        <p className={s.note}>{locked ? lockNote : kind === 'FIC'
           ? tr('Ажлын явцын үзлэг — PDF хавсаргаж батална.') : tr('Ажил дууссаныг шалгах эцсийн акт — PDF хавсаргаж батална.')}</p>
       ) : rows.map((d) => {
         const mine = me.some((x) => !!x && d.uploadedBy.toLowerCase() === x.toLowerCase());
@@ -591,7 +662,7 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
             <span className={s.cardNo}>{day(d.docDate)} · {d.uploadedBy}</span>
             {d.status !== 'pending' && <span className={s.cardNo}>{tr('Шийдвэрлэсэн: {0} · {1}', d.decidedBy, day(d.decidedAt))}</span>}
             {d.reason && <p className={s.pre}>{d.reason}</p>}
-            {d.status === 'pending' && canReview && !mine && (
+            {d.status === 'pending' && canReview && !mine && !(locked && lockWhy) && (
                 <div className={s.addForm}>
                   <input className={s.input} value={reason[d.oid] ?? ''} onChange={(e) => setReason((m) => ({ ...m, [d.oid]: e.target.value }))}
                     placeholder={tr('Санал (AN) / буцаах шалтгаан (R)')} aria-label={tr('Санал (AN) / буцаах шалтгаан (R)')}
@@ -665,7 +736,8 @@ function WorkChips({ pkg, works }: { pkg: string; works: readonly string[] }) {
   );
 }
 
-function MaDetail({ r, canAttach }: { r: MaRow; canAttach: boolean }) {
+function MaDetail({ r, canAttach, atts, attWhy, onList }: { r: MaRow; canAttach: boolean } & MaDocsProps) {
+  const missing = atts ? new Set<string>(maDocsMissing(atts)) : null;
   return (
     <div className={s.detail}>
       <dl className={s.kv}>
@@ -685,7 +757,24 @@ function MaDetail({ r, canAttach }: { r: MaRow; canAttach: boolean }) {
           <WorkChips pkg={r.pkg} works={r.works} />
         ) : <p className={s.note}>{tr('Ажил сонгогдоогүй — энэ MA ямар ч ажилд хамаарахгүй.')}</p>}
       </div>
-      <DocsPanel subject={{ kind: 'ma', ma: r }} canAttach={canAttach} />
+      {/* 2026-12-01: шаардлагатай хоёр PDF хавсаргагдсан эсэх — аль нь дутууг яг нэрээр нь (шийдвэр A/AN ч хоёулаа байж л «Батлагдсан») */}
+      <div className={s.block}>
+        <h3 className={s.h3}>{tr('Шаардлагатай PDF ({0})', MA_REQ_DOCS.length)}</h3>
+        <ul className={s.reqDocs}>
+          {MA_REQ_DOCS.map((d) => (
+            <li key={d}>
+              <span>{d === 'submittal' ? tr('Гүйцэтгэгчийн MA хүсэлт (бүтэн PDF)') : attTypeLabel(d)}</span>
+              {missing && (missing.has(d)
+                ? <span className={s.expired}>{tr('✕ дутуу — PDF хавсаргана')}</span>
+                : <span className={s.valid}>{tr('✓ хавсаргасан')}</span>)}
+            </li>
+          ))}
+        </ul>
+        {missing
+          ? missing.size > 0 && <p className={s.note}>{tr('Дутуу PDF-ийг доорх «Хавсралт»-д ТЭР төрлөөр нь хавсаргахад MA «Батлагдсан» болно (шийдвэр A/AN үед).')}</p>
+          : <p className={s.note}>{tr('Хавсаргасан эсэх тодорхойгүй ({0}).', attWhy || tr('Ачаалагдсангүй'))}</p>}
+      </div>
+      <DocsPanel subject={{ kind: 'ma', ma: r }} canAttach={canAttach} onList={onList} />
     </div>
   );
 }
@@ -695,9 +784,17 @@ function MaDetail({ r, canAttach }: { r: MaRow; canAttach: boolean }) {
  * MA ба MIR хоёуланд нэг самбар; Enterprise сешнгүй бол жагсаалт ч уншигдахгүй (item хайлт нэвтрэлт шаардана).
  */
 type DocSubject = { kind: 'ma'; ma: MaRow } | { kind: 'mir'; mir: MirRow };
-function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boolean }) {
+function DocsPanel({ subject, canAttach, onList, lockWhy = '' }: {
+  subject: DocSubject; canAttach: boolean; onList?: (list: MaAtt[]) => void;
+  /** MIR-ийн түгжээ (2026-12-01): хоосон биш бол нэмэх · устгах идэвхгүй (саарал), шалтгаан нэг мөрөөр; жагсаалт · нээх хэвээр. MA-д дамжуулахгүй */
+  lockWhy?: string;
+}) {
+  const locked = !!lockWhy;
   const sess = useEntSession();
   const [list, setList] = useState<MaAtt[] | null>(null);
+  /* 2026-12-01: жагсаалт порталаас ҮНЭХЭЭР уншигдсан эсэх — нэвтрээгүй / уншилт унасан үед хоосон жагсаалтыг «Хавсралт (0)»
+     гэж харуулахгүй, MA-гийн баримтын бүрдэлд (`onList`) ч дамжуулахгүй */
+  const [listOk, setListOk] = useState(false);
   const [warn, setWarn] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -710,7 +807,11 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
     remove: (a: MaAtt) => { const sj = subjRef.current; return sj.kind === 'ma' ? deleteMaAtt(sj.ma, a) : deleteMirAtt(sj.mir, a); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `subjectId` нь эзэн солигдсон дохио (функцууд ref-ээр уншина)
   }), [subjectId]);
-  const [type, setType] = useState<AttType>('conf');
+  /* 2026-12-01: MA-д төрлийг гараар сонгоогүй бол ДУТУУ байгаа шаардлагатай PDF-ийн төрөл урьдчилан сонгогдоно (хүсэлт → хариу
+     бичиг); хоёулаа байвал, мөн MIR-д хуучнаараа «Тохирлын гэрчилгээ». Хавсаргасны дараа сонголт цэвэрлэгдэж дараагийн дутуу руу шилжинэ. */
+  const [typeSel, setType] = useState<AttType | null>(null);
+  const need = subject.kind === 'ma' && sess && listOk && list ? maDocsMissing(list) : [];
+  const type: AttType = typeSel ?? need[0] ?? 'conf';
   const [title, setTitle] = useState('');
   const [no, setNo] = useState('');
   const [std, setStd] = useState('');
@@ -722,25 +823,30 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
   const reload = useCallback(async () => {
     setErr('');
     try {
-      setList(await api.list());
+      setList(await api.list()); setListOk(true);
     } catch (e) {
-      setList([]); setErr(userError(e));
+      setList([]); setListOk(false); setErr(userError(e));
     }
   }, [api]);
   /* Анхны ачаалт — setState зөвхөн promise-ийн дотор (`react-hooks/set-state-in-effect`); дараагийн
      шинэчлэл үйлдлийн дараа `reload`-оор. Сешнгүй бол хайлт боломжгүй — хоосон жагсаалт, тайлбар доор. */
   useEffect(() => {
     let alive = true;
-    if (!sess) { Promise.resolve().then(() => { if (alive) setList([]); }); return () => { alive = false; }; }
+    if (!sess) { Promise.resolve().then(() => { if (alive) { setList([]); setListOk(false); } }); return () => { alive = false; }; }
     api.list()
-      .then((l) => { if (alive) setList(l); })
-      .catch((e) => { if (alive) { setList([]); setErr(userError(e)); } });
+      .then((l) => { if (alive) { setList(l); setListOk(true); } })
+      .catch((e) => { if (alive) { setList([]); setListOk(false); setErr(userError(e)); } });
     return () => { alive = false; };
   }, [api, sess]);
+  /* Уншсан · нэмсэн · устгасны дараах жагсаалтыг эзэн карт руу — MA шат («PDF 1/2», «Батлагдсан») шууд шинэчлэгдэнэ */
+  useEffect(() => {
+    if (sess && listOk && list) onList?.(list);
+  }, [sess, listOk, list, onList]);
 
   const certLike = type === 'conf' || type === 'lab' || type === 'qual';
 
   const upload = async () => {
+    if (locked) return;
     const files = fileRef.current?.files ? Array.from(fileRef.current.files) : [];
     if (!files.length) { setErr(tr('Файл сонгоно уу.')); return; }
     setBusy(true); setErr(''); setWarn('');
@@ -757,7 +863,7 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
     if (warns.length) setWarn(warns.join('\n'));
     if (added.length) {
       if (fileRef.current) fileRef.current.value = '';
-      setTitle(''); setNo(''); setStd(''); setValid(''); setPicked(0);
+      setTitle(''); setNo(''); setStd(''); setValid(''); setPicked(0); setType(null);
       /* Порталын хайлтын индекс хэдэн секунд хоцордог — шинэ item-ийг шууд жагсаалтад нэмнэ (дахин хайхгүй) */
       setList((l) => [...added, ...(l ?? []).filter((x) => !added.some((a) => a.id === x.id))]);
     }
@@ -766,6 +872,7 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
   };
 
   const remove = async (a: MaAtt) => {
+    if (locked) return;
     if (!(await askConfirm(tr('«{0}» хавсралтыг устгах уу?', a.name), { danger: true, ok: tr('Устгах') }))) return;
     setBusy(true); setErr('');
     /* Устгасныг жагсаалтаас шууд хасна — индексийн хоцрогдолд устсан item хайлтад хэсэг үлддэг */
@@ -788,13 +895,14 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
   return (
     <div className={s.block}>
       <h3 className={s.h3}>
-        {tr('Хавсралт')}{list ? ` (${list.length})` : ''}
+        {tr('Хавсралт')}{sess && listOk && list ? ` (${list.length})` : ''}
         {sess && list && (
           <button type="button" className={s.retryBtn} disabled={busy} onClick={() => { void reload(); }} title={tr('Жагсаалтыг порталаас дахин уншина')}>{tr('Шинэчлэх')}</button>
         )}
       </h3>
       {list == null ? <Loading /> : list.length === 0 ? (
-        <p className={s.note}>{sess ? tr('Хавсралт алга.') : tr('Хавсралт геопорталын item тул нэвтэрсний дараа харагдана.')}</p>
+        !sess ? <p className={s.note}>{tr('Хавсралт геопорталын item тул нэвтэрсний дараа харагдана.')}</p>
+          : listOk ? <p className={s.note}>{tr('Хавсралт алга.')}</p> : null
       ) : (
         <ul className={s.attList}>
           {list.map((a) => {
@@ -814,7 +922,8 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
                   )}
                 </span>
                 {canAttach && sess && (
-                  <button type="button" className={s.chipX} disabled={busy} onClick={() => { void remove(a); }} aria-label={tr('Устгах')}>✕</button>
+                  <button type="button" className={s.chipX} disabled={busy || locked} onClick={() => { void remove(a); }} aria-label={tr('Устгах')}
+                    title={locked ? lockWhy : undefined}>✕</button>
                 )}
               </li>
             );
@@ -822,6 +931,8 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
         </ul>
       )}
 
+      {/* 2026-12-01: MIR-ийн MA батлагдаагүй — яагаад идэвхгүйг нэг мөрөөр (эрхтэй хэрэглэгчид л; бусдад нэмэх · устгах тэртээ байхгүй) */}
+      {canAttach && locked && <p className={s.failNote} role="status">{lockWhy}</p>}
       {canAttach && (
         !sess ? (
           <div className={s.signBox}>
@@ -829,26 +940,28 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
             <EntSignIn compact />
           </div>
         ) : (
-          <div className={s.addForm}>
-            <select className={s.select} value={type} onChange={(e) => setType(e.target.value as AttType)} aria-label={tr('Төрөл')} disabled={busy}>
+          <div className={`${s.addForm} ${locked ? s.addOff : ''}`}>
+            <select className={s.select} value={type} onChange={(e) => setType(e.target.value as AttType)} aria-label={tr('Төрөл')} disabled={busy || locked}>
               {ATT_TYPES.map((t) => <option key={t} value={t}>{attTypeLabel(t)}</option>)}
             </select>
-            <input className={s.input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr('Нэр / тайлбар')} disabled={busy} />
+            <input className={s.input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr('Нэр / тайлбар')} disabled={busy || locked} />
             {certLike && (
               <>
-                <input className={s.input} value={no} onChange={(e) => setNo(e.target.value)} placeholder={tr('Гэрчилгээ / протоколын №')} disabled={busy} />
-                <input className={s.input} value={std} onChange={(e) => setStd(e.target.value)} placeholder={tr('Стандарт (MNS … / GB … / EN …)')} disabled={busy} />
+                <input className={s.input} value={no} onChange={(e) => setNo(e.target.value)} placeholder={tr('Гэрчилгээ / протоколын №')} disabled={busy || locked} />
+                <input className={s.input} value={std} onChange={(e) => setStd(e.target.value)} placeholder={tr('Стандарт (MNS … / GB … / EN …)')} disabled={busy || locked} />
               </>
             )}
             {(type === 'conf' || type === 'qual') && (
               <label className={s.dateLbl}>
                 {tr('Хүчинтэй хугацаа')}
-                <input className={s.input} type="date" value={valid} onChange={(e) => setValid(e.target.value)} disabled={busy} />
+                <input className={s.input} type="date" value={valid} onChange={(e) => setValid(e.target.value)} disabled={busy || locked} />
               </label>
             )}
-            <input ref={fileRef} className={s.file} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple disabled={busy}
+            {/* 2026-12-01: MA-гийн шаардлагатай хоёр төрөлд зөвхөн PDF (`addMaAtt` ч татгалзана) — зураг «PDF 2/2»-т тоологдохгүй */}
+            <input ref={fileRef} className={s.file} type="file" multiple disabled={busy || locked}
+              accept={subject.kind === 'ma' && (MA_REQ_DOCS as readonly string[]).includes(type) ? 'application/pdf,.pdf' : 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png'}
               onChange={(e) => setPicked(e.target.files?.length ?? 0)} aria-label={tr('Файл')} />
-            <button type="button" className={s.ghostBtn} disabled={busy} onClick={() => { void upload(); }}>
+            <button type="button" className={s.ghostBtn} disabled={busy || locked} onClick={() => { void upload(); }}>
               {busy ? tr('Түр хүлээнэ үү…') : tr('Хавсаргах')}
             </button>
           </div>
@@ -863,19 +976,19 @@ function DocsPanel({ subject, canAttach }: { subject: DocSubject; canAttach: boo
 /**
  * MIR ЖАГСААЛТ — MA-гийн доор (2-р шат). MIR бүр = талбайд ирсэн нэг ачааны үзлэг.
  */
-function MirList({ mirs, canAttach }: { mirs: MirRow[] | null; canAttach: boolean }) {
+function MirList({ mirs, canAttach, lockWhy }: { mirs: MirRow[] | null; canAttach: boolean; lockWhy: string }) {
   if (mirs == null) return null;
   return (
     <div className={s.mirBox}>
       <span className={s.cardNo}>{tr('{0} ачаа', mirs.length)}</span>
       {mirs.length === 0 ? (
         <p className={s.note}>{tr('Энэ MA-д MIR бүртгэгдээгүй — материал талбайд ирэхэд Survey123-аар бөглөнө.')}</p>
-      ) : mirs.map((m) => <MirItem key={m.oid} m={m} canAttach={canAttach} />)}
+      ) : mirs.map((m) => <MirItem key={m.oid} m={m} canAttach={canAttach} lockWhy={lockWhy} />)}
     </div>
   );
 }
 
-function MirItem({ m, canAttach }: { m: MirRow; canAttach: boolean }) {
+function MirItem({ m, canAttach, lockWhy }: { m: MirRow; canAttach: boolean; lockWhy: string }) {
   const st = mirState(m);
   const sheet = async () => {
     const photos = await loadMirPhotos(m.rowId);
@@ -885,7 +998,7 @@ function MirItem({ m, canAttach }: { m: MirRow; canAttach: boolean }) {
     }
     return mirSheetHtml(m, logoUrl(), list);
   };
-  return <DocSwitch info={<MirInfo m={m} st={st} canAttach={canAttach} />} sheet={sheet} />;
+  return <DocSwitch info={<MirInfo m={m} st={st} canAttach={canAttach} lockWhy={lockWhy} />} sheet={sheet} />;
 }
 
 /* objectURL-уудыг хуудаснаас гарахад чөлөөлнө (цонх бүрийн iframe/print цонх хэрэглэсний дараа) */
@@ -893,7 +1006,7 @@ const liveUrls = new Set<string>();
 const trackUrl = (u: string) => { liveUrls.add(u); return u; };
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { for (const u of liveUrls) URL.revokeObjectURL(u); liveUrls.clear(); });
 
-function MirInfo({ m, st, canAttach }: { m: MirRow; st: string; canAttach: boolean }) {
+function MirInfo({ m, st, canAttach, lockWhy }: { m: MirRow; st: string; canAttach: boolean; lockWhy: string }) {
   return (
     <div className={`${s.mir} ${s[`st_${st}`] ?? ''}`}>
       <div className={s.mirHead}>
@@ -919,7 +1032,8 @@ function MirInfo({ m, st, canAttach }: { m: MirRow; st: string; canAttach: boole
         {[m.conQ && tr('Гүйцэтгэгчийн чанарын инженер: {0}', m.conQ), m.cliSup && tr('Хяналтын инженер: {0}', m.cliSup), m.cliQ && tr('Захиалагчийн чанарын инженер: {0}', m.cliQ)].filter(Boolean).join(' · ')}
       </p>
       <MirPhotos rowId={m.rowId} />
-      <DocsPanel subject={{ kind: 'mir', mir: m }} canAttach={canAttach} />
+      {/* 2026-12-01: MA батлагдаагүй бол хавсралт нэмэх · устгах идэвхгүй (үзэх · нээх хэвээр) — `lockWhy` */}
+      <DocsPanel subject={{ kind: 'mir', mir: m }} canAttach={canAttach} lockWhy={lockWhy} />
     </div>
   );
 }

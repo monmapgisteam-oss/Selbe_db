@@ -44,3 +44,54 @@ console.log('✅ mirsByMa · mirVerdictFor');
   assert.equal(mirRowOf(attrs({ uniquerowid: null, globalid: null })).rowId, '', 'хоёулаа хоосон');
 }
 console.log('✅ MIR — rowId = uniquerowid || globalid (2026-10-22)');
+
+/* 4. 2026-12-01 (хэрэглэгчийн шийдвэр): MA «Батлагдсан» биш бол MIR-ийн хавсралт нэмэх · устгах хориотой — бичилтийн хаалга
+      `mirMaGate` (дүрэм: `ma.maUnapprovedWhy` — шийдвэр A/AN БА хоёр PDF), дэлгэцийн түгжээ `Ma.tsx` (`lockWhy`) */
+{
+  const { readFileSync } = await import('node:fs');
+  const { mirMaGate } = await import('@/lib/mir.ts');
+  const { maUnapprovedWhy } = await import('@/lib/ma.ts');
+  const ma = (o = {}) => ({ oid: 1, respNo: 'M1', verdict: 'A', ...o });
+  let reads = 0;
+  const io = (rows, missing = []) => ({ loadMa: async () => rows, missingNow: async () => { reads += 1; return missing; } });
+
+  await assert.rejects(mirMaGate('M1', io([ma({ verdict: 'R' })])), /MIR-ийн хавсралтыг өөрчлөх боломжгүй — материал баталгаажуулалт батлагдаагүй: MA M1 буцаагдсан \(R\)\./, 'R → татгалзана');
+  await assert.rejects(mirMaGate('M1', io([ma({ verdict: null })])), /MA M1-д шийдвэр гараагүй\./, 'шийдвэргүй → татгалзана');
+  await assert.rejects(mirMaGate('M1', io([ma()], ['response'])), /MA M1-д PDF дутуу: «Хариу бичгийн эх скан»\./, 'A боловч PDF дутуу → татгалзана');
+  await assert.rejects(mirMaGate('M1', io([ma({ verdict: 'AN' })], ['submittal', 'response'])),
+    /PDF дутуу: «Гүйцэтгэгчийн MA хүсэлт», «Хариу бичгийн эх скан»\./, 'AN, хоёр PDF дутуу');
+  reads = 0;
+  await assert.rejects(mirMaGate('M404', io([ma()])), /«M404» дугаартай MA олдсонгүй\./, 'дугаар таараагүй → батлагдаагүй');
+  await assert.rejects(mirMaGate('  ', io([ma({ respNo: '' })])), /MIR-д MA дугаар бичигдээгүй\./, 'MA дугааргүй MIR дугааргүй MA-тай таарахгүй');
+  assert.equal(reads, 0, 'MA олдоогүй бол хавсралт уншихгүй');
+  await mirMaGate('M1', io([ma()]));
+  await mirMaGate(' M1 ', io([ma({ verdict: 'AN' })]));
+  /* нэг дугаартай олон илгээлт — сүүлийнх (objectid их) нь шийднэ (`ficMakt.maOf`-той ижил) */
+  await assert.rejects(mirMaGate('M1', io([ma({ oid: 1 }), ma({ oid: 2, verdict: 'R' })])), /буцаагдсан/);
+  await mirMaGate('M1', io([ma({ oid: 1, verdict: 'R' }), ma({ oid: 2 })]));
+
+  /* дүрэм нэг: дэлгэц ба бичилт хоёулаа `maUnapprovedWhy` */
+  assert.equal(maUnapprovedWhy(ma(), []), '');
+  assert.equal(maUnapprovedWhy(ma({ verdict: 'R' }), []), 'MA M1 буцаагдсан (R).');
+  assert.equal(maUnapprovedWhy(undefined, [], 'X'), '«X» дугаартай MA олдсонгүй.');
+
+  const L = readFileSync(new URL('./mir.ts', import.meta.url), 'utf8');
+  for (const fn of ['addMirAtt', 'deleteMirAtt']) {
+    const body = L.slice(L.indexOf(`export async function ${fn}(`)).split('\n}')[0];
+    assert.match(body, /requireAttachCap\(\);[\s\S]*await requireMirScope\(m\);[\s\S]*await mirMaGate\(m\.maNo\);[\s\S]*(addDoc|deleteDoc)\(/,
+      `${fn}: эрх → багцын хүрээ → MA хаалга → бичилт`);
+  }
+  assert.match(L, /maUnapprovedWhy\(ma, ma \? await io\.missingNow\(ma\) : \[\], no\)/, 'хаалга нь хуваалцсан дүрмийг дуудна');
+
+  const U = readFileSync(new URL('../modules/Ma.tsx', import.meta.url), 'utf8');
+  assert.match(U, /const mirLockWhy = chain\[0\]\.state === 'done' \? ''/, 'MA шат «Батлагдсан» үед л түгжээгүй');
+  assert.match(U, /maUnapprovedWhy\(r, atts \? maDocsMissing\(atts\) : \[\]\)/, 'дэлгэцийн шалтгаан нь бичилтийн хаалгатай нэг дүрэм');
+  assert.match(U, /<MirList mirs=\{mirs\} canAttach=\{canAttach\} lockWhy=\{mirLockWhy\} \/>/, 'MIR цонх түгжээг авна');
+  assert.match(U, /<MirItem key=\{m\.oid\} m=\{m\} canAttach=\{canAttach\} lockWhy=\{lockWhy\} \/>/);
+  assert.match(U, /<MirInfo m=\{m\} st=\{st\} canAttach=\{canAttach\} lockWhy=\{lockWhy\} \/>/);
+  assert.match(U, /<DocsPanel subject=\{\{ kind: 'mir', mir: m \}\} canAttach=\{canAttach\} lockWhy=\{lockWhy\} \/>/, 'MIR-ийн хавсралтын самбар түгжээг авна');
+  assert.doesNotMatch(U, /<DocsPanel subject=\{\{ kind: 'ma'[^\n]*lockWhy/, 'MA-гийн өөрийн хавсралт түгжигдэхгүй');
+  assert.match(U, /className=\{s\.chipX\} disabled=\{busy \|\| locked\}/, 'устгах товч идэвхгүй');
+  assert.match(U, /className=\{s\.ghostBtn\} disabled=\{busy \|\| locked\} onClick=\{\(\) => \{ void upload\(\); \}\}/, 'хавсаргах товч идэвхгүй');
+}
+console.log('✅ MIR — MA батлагдаагүй бол хавсралт нэмэх · устгах хориотой (хаалга + дэлгэцийн түгжээ, 2026-12-01)');

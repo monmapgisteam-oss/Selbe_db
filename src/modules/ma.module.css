@@ -134,6 +134,8 @@
 .chipX:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .addForm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 4px; }
+/* 2026-12-01: MIR-ийн MA батлагдаагүй — хавсаргах маягт саарал (талбарууд `disabled`; шалтгаан маягтын дээрх мөрөнд) */
+.addOff { opacity: 0.5; filter: grayscale(1); cursor: not-allowed; }
 .dateLbl { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-3); }
 .file { flex: 1 1 220px; font-size: 11.5px; }
 .signBox { display: grid; gap: 6px; }
@@ -217,6 +219,11 @@
 .st_next { border-style: dashed; border-color: var(--data); }
 .st_next .stageNo { background: color-mix(in oklab, var(--data-ink) 14%, transparent); color: var(--data-ink); }
 .st_locked { opacity: 0.55; }
+/* 2026-12-01: шийдвэр A/AN боловч шаардлагатай хоёр PDF-ийн аль нэг дутуу — батлагдсан (ногоон) БИШ, анхааруулга */
+.st_docs { border-color: color-mix(in oklab, var(--warn) 45%, transparent); background: color-mix(in oklab, var(--warn) var(--tint), var(--surface)); }
+.st_docs .stageNo { background: var(--warn); color: var(--bg); }
+.reqDocs { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.reqDocs li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 
 /* works.csv татах мөр */
 .toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }

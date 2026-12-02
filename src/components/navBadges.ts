@@ -5,7 +5,7 @@ import type { ViewKey } from '@/lib/services';
 import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { register } from '@/lib/dataBus';
-import type { MaRow } from '@/lib/ma';
+import type { MaAttIndex, MaRow } from '@/lib/ma';
 import type { MirRow } from '@/lib/mir';
 import type { NavBadges } from './ViewRail';
 
@@ -34,7 +34,19 @@ async function countReviewWithStage(username: string | null): Promise<number | n
 
 const MA_BADGE_TTL_MS = 60_000;
 let maMirCache: { key: string; at: number; p: Promise<[MaRows, MirRows]> } | null = null;
-register(() => { maMirCache = null; }, []);
+/* 2026-12-01: MA-гийн хавсралтын индекс ч ижил TTL-ээр — бүх чанарын баримтын хуудаслалттай хайлт (100-аар) тул тэмдэг дахин
+   тоологдох бүрд дахин уншихгүй. Энэ хөтчийн саяын нэмэлт · устгалтыг `ma.maAttsIn` (`withRecentDocs`) уншихдаа засна. */
+let maAttCache: { key: string; at: number; p: Promise<MaAttIndex> } | null = null;
+register(() => { maMirCache = null; maAttCache = null; }, []);
+function maAttForBadge(key: string, load: () => Promise<MaAttIndex>): Promise<MaAttIndex> {
+  const c = maAttCache;
+  if (c && c.key === key && Date.now() - c.at < MA_BADGE_TTL_MS) return c.p;
+  const p = load();
+  const slot = { key, at: Date.now(), p };
+  maAttCache = slot;
+  p.catch(() => { if (maAttCache === slot) maAttCache = null; });
+  return p;
+}
 type MaRows = MaRow[];
 type MirRows = MirRow[];
 function maMirForBadge(key: string, loadMa: () => Promise<MaRows>, loadMir: () => Promise<MirRows>): Promise<[MaRows, MirRows]> {
@@ -63,25 +75,34 @@ async function countMaPending(username: string | null): Promise<number | null> {
   if (!fms.length) return 0;
   const mirBy = mir.mirsByMa(mirs);
   const fmBy = fm.fmByMa(fms);
-  let n = 0;
-  for (const m of ma.latestPerRespNo(mas)) {
-    const docs = m.respNo ? fmBy.get(m.respNo) : undefined;
-    if (!docs) continue;
-    const bagts = PKGS.find((p) => p.key === m.pkg)?.group;
-    if (!bagts) continue;
-    if (AUTH.appId && acl.reviewerRolesFor(me, bagts).length === 0) continue;
-    const chain = ma.chainOf(m.verdict, {
-      MIR: mir.mirVerdictFor(mirBy.get(m.respNo)),
-      FIC: fm.fmVerdictFor(docs.FIC),
-      MAKT: fm.fmVerdictFor(docs.MAKT),
-    });
-    for (const kind of ['FIC', 'MAKT'] as const) {
-      const st = chain.find((x) => x.key === kind);
-      if (!st || st.state === 'locked') continue;
-      n += docs[kind].filter((d) => d.status === 'pending' && !fm.isOwnUpload(d.uploadedBy, me, sess.user)).length;
+  /* 2026-12-01: MA нь хоёр PDF (MA хүсэлт · хариу бичгийн скан) хавсаргагдсан үед л батлагдсан (`decideFm`-ийн `maDocsGate`-тэй
+     ижил дүрэм) — PDF дутуу MA-гийн FIC · М-акт «таны шийдвэр хүлээж буй»-д тоологдохгүй. Хавсралтын хайлтыг (нэг хайлт, бүх MA)
+     зөвхөн тоологдох зүйл байгаа үед хийнэ; хайлт унавал шидэж тэмдэг `null` (өмнөх тоо хэвээр). */
+  type MaLike = (typeof mas)[number];
+  const count = (docsOf: (m: MaLike) => ReturnType<typeof ma.maDocsState>): number => {
+    let n = 0;
+    for (const m of ma.latestPerRespNo(mas)) {
+      const docs = m.respNo ? fmBy.get(m.respNo) : undefined;
+      if (!docs) continue;
+      const bagts = PKGS.find((p) => p.key === m.pkg)?.group;
+      if (!bagts) continue;
+      if (AUTH.appId && acl.reviewerRolesFor(me, bagts).length === 0) continue;
+      const chain = ma.chainOf(m.verdict, docsOf(m), {
+        MIR: mir.mirVerdictFor(mirBy.get(m.respNo)),
+        FIC: fm.fmVerdictFor(docs.FIC),
+        MAKT: fm.fmVerdictFor(docs.MAKT),
+      });
+      for (const kind of ['FIC', 'MAKT'] as const) {
+        const st = chain.find((x) => x.key === kind);
+        if (!st || st.state === 'locked') continue;
+        n += docs[kind].filter((d) => d.status === 'pending' && !fm.isOwnUpload(d.uploadedBy, me, sess.user)).length;
+      }
     }
-  }
-  return n;
+    return n;
+  };
+  if (!count(() => 'ok')) return 0;
+  const idx = await maAttForBadge(`${me}|${sess.user}`, () => ma.loadMaAttIndex());
+  return count((m) => ma.maDocsState(ma.maAttsIn(m, idx)));
 }
 
 /**

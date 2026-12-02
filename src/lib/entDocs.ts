@@ -141,12 +141,15 @@ const toPdf = (x: ItemJson): EntPdf => ({
 const SEARCH_NUM = 100;
 /** Жагсаалтын дээд хязгаар — эвдэрсэн `nextStart` мөнхийн давталт үүсгэхгүй */
 export const ENT_LIST_MAX = 2000;
+/** Порталын хайлтын ХАТУУ хязгаар (`start + num` ≤ 10 000) — бүх чанарын баримтыг нэг дор уншихад (`chanarDocs.listAllDocs`, 2026-12-01) */
+export const ENT_SEARCH_HARD_MAX = 10_000;
 
-/** Порталын item хайлт — хуудаслалттай (`q` порталын хайлтын хэллэг), сүүлд өөрчлөгдсөн нь эхэнд, ≤ `ENT_LIST_MAX` */
-export async function entSearch(q: string): Promise<EntPdf[]> {
+/** Порталын item хайлт — хуудаслалттай (`q` порталын хайлтын хэллэг), сүүлд өөрчлөгдсөн нь эхэнд, ≤ `max` (анхдагч `ENT_LIST_MAX`).
+ * Үр дүн `max`-д хүрсэн бол ТАСАРСАН байж болно — дуудагч `length >= max`-аар шалгана. */
+export async function entSearch(q: string, max: number = ENT_LIST_MAX): Promise<EntPdf[]> {
   const s = need();
   const out: EntPdf[] = [];
-  for (let start = 1; out.length < ENT_LIST_MAX;) {
+  for (let start = 1; out.length < max;) {
     const j = await post<{ results?: ItemJson[]; nextStart?: number }>('search', new URLSearchParams({
       q, sortField: 'modified', sortOrder: 'desc',
       start: String(start), num: String(SEARCH_NUM), f: 'json', token: s.token,
@@ -157,7 +160,7 @@ export async function entSearch(q: string): Promise<EntPdf[]> {
     if (!page.length || !Number.isFinite(next) || next <= start) break;
     start = next;
   }
-  return out.slice(0, ENT_LIST_MAX);
+  return out.slice(0, max);
 }
 
 /**
