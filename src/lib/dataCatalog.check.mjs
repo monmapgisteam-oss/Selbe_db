@@ -95,7 +95,7 @@ for (const [id, layer] of [['ajil-batlah', '189'], ['huvaari-batlah', '192'], ['
   assert.ok(!/createService|хайж олно/.test(e.note ?? ''), `${id}: хуучин тэмдэглэл`);
 }
 /* 2026-11-06: ХАБЭА-ын 10 эх — «Хяналт» уншдаг; «ерөнхий төлөвлөгөөний давхарга» биш */
-for (const id of ['habea:action', 'habea:uzGmn', 'habea:uzEnv', 'habea:uzCold', 'habea:uzFire', 'habea:uzHazard', 'habea:uzAutocrane', 'habea:uzPump', 'habea:uzHoist', 'habea:uzTower']) {
+for (const id of ['habea:action', 'habea:uzGmn', 'habea:uzEnv', 'habea:uzCold', 'habea:uzFire', 'habea:uzHazard', 'habea:uzAutocrane', 'habea:uzPump', 'habea:uzHoist', 'habea:uzBuildHoist', 'habea:uzTower']) {
   const e = cat.find((x) => x.id === `lyr:${id}`);
   assert.ok(e, `${id} каталогт алга`);
   assert.ok(e.views.includes('habea'), `${id}: ХАБЭА харагдац алга`);

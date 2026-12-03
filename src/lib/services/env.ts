@@ -78,6 +78,9 @@ export const HABEA_SVC = {
   /** Дүүжинт өргүүрийн асуумж (`hse_gondola_hoist`, 2026-11-30) — дүүжинт өргүүр (g01–g19) ба барилгын өргүүр
       (h01–h21) хоёр хэсэгтэй; нийтлэг талбарууд бусад үзлэгтэй ижил. */
   uzHoist: `${ENT_HOSTED}/service_1654c6b3be4f4f16b09713227fca1741`,
+  /** Барилгын өргүүрийн асуумж (`hse_construction_hoist`, 2026-12-03) — барилгын өргүүр (h01–h21) нэг хэсэгтэй;
+      нийтлэг талбарууд бусад үзлэгтэй ижил. */
+  uzBuildHoist: `${ENT_HOSTED}/service_edb7417c4a72406893d6f81f6b22eaec`,
   uzTower: `${ENT_HOSTED}/service_c802687a7d1e4cc781a79cfcaf9d7812`,
 } as const;
 

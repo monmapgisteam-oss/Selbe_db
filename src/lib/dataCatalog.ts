@@ -281,6 +281,7 @@ const EXTRA_VIEWS: Record<string, ViewKey[]> = {
   'habea:uzAutocrane': ['habea'],
   'habea:uzPump': ['habea'],
   'habea:uzHoist': ['habea'],
+  'habea:uzBuildHoist': ['habea'],
   'habea:uzTower': ['habea'],
   'habea:action': ['habea'],
   'irged:toilet': ['irged'],

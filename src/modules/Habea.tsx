@@ -640,6 +640,7 @@ const FOCUS_CHIPS: {
   { key: 'autocrane', label: UZLEG_SHORT.autocrane, count: () => null },
   { key: 'pump', label: UZLEG_SHORT.pump, count: () => null },
   { key: 'hoist', label: UZLEG_SHORT.hoist, count: () => null },
+  { key: 'buildHoist', label: UZLEG_SHORT.buildHoist, count: () => null },
   { key: 'tower', label: UZLEG_SHORT.tower, count: () => null },
   { key: 'action', label: () => tr('Үл нийцлийн мэдээлэл'), count: () => null },
 ];

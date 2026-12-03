@@ -296,7 +296,7 @@ export const HABEA_LAYER_IDS: string[] = ["habea:osol", "habea:crane", "habea:bu
 export const HABEA_UZLEG_LAYER_ID = {
   v11: "habea:uzV11", guitsetgegch: "habea:uzG", guitsetgegchMn: "habea:uzGmn", zahialagch: "habea:uzZ",
   env: "habea:uzEnv", cold: "habea:uzCold", fire: "habea:uzFire", hazard: "habea:uzHazard",
-  autocrane: "habea:uzAutocrane", pump: "habea:uzPump", hoist: "habea:uzHoist", tower: "habea:uzTower",
+  autocrane: "habea:uzAutocrane", pump: "habea:uzPump", hoist: "habea:uzHoist", buildHoist: "habea:uzBuildHoist", tower: "habea:uzTower",
 } as const;
 
 /** Каталогт харуулах бүлгүүд — харагдацаас хамаарна */

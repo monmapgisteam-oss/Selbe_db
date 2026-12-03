@@ -455,6 +455,10 @@ export const HABEA = {
       get title() { return tr('Дүүжинт өргүүрийн асуумж'); },
       url: `${HABEA_SVC.uzHoist}/FeatureServer/0`,
     },
+    buildHoist: {
+      get title() { return tr('Барилгын өргүүрийн асуумж'); },
+      url: `${HABEA_SVC.uzBuildHoist}/FeatureServer/0`,
+    },
     tower: {
       get title() { return tr('ХАБЭАБО-н Барилгын цамхагт кран шалгалт'); },
       url: `${HABEA_SVC.uzTower}/FeatureServer/0`,

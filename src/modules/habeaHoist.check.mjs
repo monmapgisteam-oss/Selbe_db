@@ -1,8 +1,10 @@
 /**
- * «ДҮҮЖИНТ ӨРГҮҮРИЙН АСУУМЖ» (2026-12-03, хэрэглэгч: «ХАБЭА хуудасны Мэдээлэл хэсэгт шинээр нэмээд, тайлан нь татагддаг»).
+ * ӨРГҮҮРИЙН ХОЁР АСУУМЖ (2026-12-03, хэрэглэгч: «ХАБЭА хуудасны Мэдээлэл хэсэгт шинээр нэмээд, тайлан нь татагддаг»).
  *
- * Эх: `service_1654c6b3be4f4f16b09713227fca1741` (`hse_gondola_hoist`, layer 0). Бусад үзлэгийн маягттай нэг механизм —
- * `UzlegKind` 'hoist': «Мэдээлэл» цэс, үзлэгийн самбар, газрын зургийн давхарга, «Тайлан татах»-ын асуумжийн жагсаалт.
+ *   'hoist'      — «Дүүжинт өргүүрийн асуумж»  `service_1654c6b3be4f4f16b09713227fca1741` (`hse_gondola_hoist`)
+ *   'buildHoist' — «Барилгын өргүүрийн асуумж» `service_edb7417c4a72406893d6f81f6b22eaec` (`hse_construction_hoist`)
+ *
+ * Бусад үзлэгийн маягттай нэг механизм: «Мэдээлэл» цэс, үзлэгийн самбар, газрын зургийн давхарга, «Тайлан татах».
  *
  * Ажиллуулах: node --experimental-transform-types --import ./tools/ts-alias.mjs src/modules/habeaHoist.check.mjs
  */
@@ -10,47 +12,52 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HABEA, HABEA_UZLEG_LAYER_ID, LAYER_BY_ID } from '../lib/services.ts';
 
-const SVC = 'service_1654c6b3be4f4f16b09713227fca1741';
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const uz = src('./habeaUzleg.tsx');
+const hab = src('./Habea.tsx');
+const ex = src('./UzlegExport.tsx');
 
-/* Эх үйлчилгээ ба гарчиг — ArcGIS-ийн маягтын нэр */
-assert.ok(HABEA.uzleg.hoist.url.endsWith(`/${SVC}/FeatureServer/0`), `хаяг: ${HABEA.uzleg.hoist.url}`);
-assert.equal(HABEA.uzleg.hoist.title, 'Дүүжинт өргүүрийн асуумж');
+const FORMS = [
+  { kind: 'hoist', svc: 'service_1654c6b3be4f4f16b09713227fca1741', title: 'Дүүжинт өргүүрийн асуумж', layer: 'habea:uzHoist' },
+  { kind: 'buildHoist', svc: 'service_edb7417c4a72406893d6f81f6b22eaec', title: 'Барилгын өргүүрийн асуумж', layer: 'habea:uzBuildHoist' },
+];
+
+for (const f of FORMS) {
+  /* Эх үйлчилгээ ба гарчиг — ArcGIS-ийн маягтын нэр */
+  const def = HABEA.uzleg[f.kind];
+  assert.ok(def?.url.endsWith(`/${f.svc}/FeatureServer/0`), `${f.kind} хаяг: ${def?.url}`);
+  assert.equal(def.title, f.title);
+
+  /* Газрын зургийн давхарга — бусад үзлэгийн давхаргатай ижил хэв, өөр өнгө */
+  assert.equal(HABEA_UZLEG_LAYER_ID[f.kind], f.layer);
+  const L = LAYER_BY_ID[f.layer];
+  assert.ok(L, `${f.layer} давхарга алга`);
+  assert.equal(L.url, def.url, `${f.kind}: давхарга ба самбар нэг эх`);
+  assert.ok(L.auth && L.noZone && L.geom === 'point', `${f.kind}: нэвтэрсэн хэрэглэгчид, бүсгүй цэг`);
+  const hues = Object.values(HABEA_UZLEG_LAYER_ID).filter((x) => x !== f.layer).map((x) => LAYER_BY_ID[x]?.hue);
+  assert.ok(!hues.includes(L.hue), `${f.kind}: өнгө бусад үзлэгээс ялгаатай (${L.hue})`);
+
+  /* Самбар: богино нэр, ачаалагч */
+  assert.ok(uz.includes(`${f.kind}: () => tr('${f.title}')`), `${f.kind}: богино нэр`);
+  assert.ok(uz.includes(`${f.kind}: cached(() => loadPrivate(HABEA.uzleg.${f.kind}.url)`), `${f.kind}: ачаалагч`);
+
+  /* «Тайлан татах» — файлын нэр */
+  assert.ok(ex.includes(`${f.kind}: '${f.title}',`), `${f.kind}: файлын нэр`);
+}
+
+/* Төрөл ба жагсаалтууд — автопомпын дараа, цамхагт краны өмнө */
+assert.match(uz, /\| 'pump' \| 'hoist' \| 'buildHoist' \| 'tower'/, 'UzlegKind');
+assert.match(ex, /'pump', 'hoist', 'buildHoist', 'tower',\s*\];/, 'тайлангийн асуумжид');
+const at = (k) => hab.indexOf(`{ key: '${k}', label: UZLEG_SHORT.${k}`);
+assert.ok(at('pump') > 0 && at('pump') < at('hoist') && at('hoist') < at('buildHoist') && at('buildHoist') < at('tower'), '«Мэдээлэл»-ийн дараалал');
+
 /* 2026-12-03 (хэрэглэгч): хуучин «Люльк (дүүжинт өргүүр) шалгалт» (`service_0cf2eaedd0374eca8cca2f59cb22b95e`)-ийн
    мэдээллийг бүрэн хассан — «Мэдээлэл», газрын зураг, тайлан, каталог */
 assert.equal(HABEA.uzleg.gondola, undefined, 'хуучин люльк шалгалт хасагдсан');
 assert.equal(HABEA_UZLEG_LAYER_ID.gondola, undefined, 'хуучин давхаргын холбоос хасагдсан');
 assert.equal(LAYER_BY_ID['habea:uzGondola'], undefined, 'хуучин давхарга хасагдсан');
 for (const p of ['./habeaUzleg.tsx', './Habea.tsx', './UzlegExport.tsx', '../lib/services/env.ts', '../lib/services/layers.ts', '../lib/dataCatalog.ts']) {
-  const s = src(p);
-  assert.ok(!/\bgondola\b|uzGondola|0cf2eaedd0374eca8cca2f59cb22b95e|Люльк/i.test(s), `${p}: хуучин люльк шалгалтын үлдэгдэл`);
+  assert.ok(!/\bgondola\b|uzGondola|0cf2eaedd0374eca8cca2f59cb22b95e|Люльк/i.test(src(p)), `${p}: хуучин люльк шалгалтын үлдэгдэл`);
 }
 
-/* Газрын зургийн давхарга — бусад үзлэгийн давхаргатай ижил хэв */
-const id = HABEA_UZLEG_LAYER_ID.hoist;
-assert.equal(id, 'habea:uzHoist');
-const L = LAYER_BY_ID[id];
-assert.ok(L, 'давхарга алга');
-assert.equal(L.url, HABEA.uzleg.hoist.url, 'давхарга ба самбар нэг эх');
-assert.ok(L.auth && L.noZone && L.geom === 'point', 'нэвтэрсэн хэрэглэгчид, бүсгүй цэг');
-const hues = Object.values(HABEA_UZLEG_LAYER_ID).filter((x) => x !== id).map((x) => LAYER_BY_ID[x]?.hue);
-assert.ok(!hues.includes(L.hue), `өнгө бусад үзлэгээс ялгаатай: ${L.hue}`);
-
-/* Самбар: төрөл, богино нэр, ачаалагч */
-const uz = src('./habeaUzleg.tsx');
-assert.match(uz, /\| 'pump' \| 'hoist' \| 'tower'/, 'UzlegKind-д hoist');
-assert.match(uz, /hoist: \(\) => tr\('Дүүжинт өргүүрийн асуумж'\)/, 'богино нэр');
-assert.match(uz, /hoist: cached\(\(\) => loadPrivate\(HABEA\.uzleg\.hoist\.url\)/, 'ачаалагч');
-
-/* «Мэдээлэл» цэс — автопомпын дараа, цамхагт краны өмнө */
-const hab = src('./Habea.tsx');
-const gi = hab.indexOf("{ key: 'pump', label: UZLEG_SHORT.pump");
-const hi = hab.indexOf("{ key: 'hoist', label: UZLEG_SHORT.hoist");
-assert.ok(gi > 0 && hi > gi && hi < hab.indexOf("{ key: 'tower', label: UZLEG_SHORT.tower"), '«Мэдээлэл»-ийн мөр');
-
-/* «Тайлан татах» — асуумжийн жагсаалт ба файлын нэр */
-const ex = src('./UzlegExport.tsx');
-assert.match(ex, /'pump', 'hoist', 'tower',\s*\];/, 'тайлангийн асуумжид');
-assert.match(ex, /hoist: 'Дүүжинт өргүүрийн асуумж',/, 'файлын нэр');
-
-console.log('✓ habeaHoist: эх, давхарга, «Мэдээлэл», тайлан');
+console.log('✓ habeaHoist: өргүүрийн 2 асуумж — эх, давхарга, «Мэдээлэл», тайлан · люльк шалгалт хасагдсан');

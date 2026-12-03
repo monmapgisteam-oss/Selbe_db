@@ -30,7 +30,7 @@ import x from './uzlegExport.module.css';
 
 const KINDS: UzlegKind[] = [
   'zahialagch', 'v11', 'guitsetgegch', 'guitsetgegchMn',
-  'env', 'cold', 'fire', 'hazard', 'autocrane', 'pump', 'hoist', 'tower',
+  'env', 'cold', 'fire', 'hazard', 'autocrane', 'pump', 'hoist', 'buildHoist', 'tower',
 ];
 /** Файлын нэр ба Excel-ийн хуудасны гарчигт — «Морин сувд - Захиалагчийн үзлэг 2026-09-29» */
 const FORM_SHORT: Record<UzlegKind, string> = {
@@ -45,6 +45,7 @@ const FORM_SHORT: Record<UzlegKind, string> = {
   autocrane: 'Автокран шалгалт',
   pump: 'Автопомп шалгалт',
   hoist: 'Дүүжинт өргүүрийн асуумж',
+  buildHoist: 'Барилгын өргүүрийн асуумж',
   tower: 'Цамхагт кран шалгалт',
 };
 
