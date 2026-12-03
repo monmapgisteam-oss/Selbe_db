@@ -40,7 +40,7 @@ export const CEO_KPIS: CeoKpiDef[] = [
   { key: 'permits', get title() { return tr('Зөвшөөрөл'); }, icon: 'frame', view: 'zovshoorol', load: loadPermitsKpiSafe },
   { key: 'land', get title() { return tr('Газар чөлөөлөлт'); }, icon: 'polygon', view: 'gazar', load: loadLandKpi, heavy: true },
   { key: 'schedule', get title() { return tr('Хуваарийн хоцрогдол'); }, icon: 'calendar', view: 'pkgProg', load: loadScheduleKpi },
-  { key: 'variance', get title() { return tr('Обьёмын зөрүү'); }, icon: 'chart', view: 'guitsetgel', load: loadVarianceKpi, heavy: true },
+  { key: 'variance', get title() { return tr('Төлөвлөснөөс илүү бөглөсөн обьём'); }, icon: 'chart', view: 'guitsetgel', load: loadVarianceKpi, heavy: true },
   { key: 'iot', get title() { return tr('IoT — босго хэтрэлт'); }, icon: 'radio', view: 'iot', load: loadIotKpiSafe },
   { key: 'workforce', get title() { return tr('Хүн · техник'); }, icon: 'users', view: 'habea', load: loadWorkforceKpi },
   { key: 'safety', get title() { return tr('ХАБЭА — осол, зөрчил'); }, icon: 'shield', view: 'habea', load: loadSafetyKpi },

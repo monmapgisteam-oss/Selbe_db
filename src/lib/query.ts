@@ -17,7 +17,7 @@ import { fixImportStamps } from '@/lib/editTrack';
  */
 
 export type Stat = {
-  statisticType: 'count' | 'sum' | 'avg';
+  statisticType: 'count' | 'sum' | 'avg' | 'max';
   onStatisticField: string;
   outStatisticFieldName: string;
 };
@@ -25,6 +25,7 @@ export type Stat = {
 export const count = (f: string, as = 'c'): Stat => ({ statisticType: 'count', onStatisticField: f, outStatisticFieldName: as });
 export const sum = (f: string, as = 's'): Stat => ({ statisticType: 'sum', onStatisticField: f, outStatisticFieldName: as });
 export const avg = (f: string, as = 'a'): Stat => ({ statisticType: 'avg', onStatisticField: f, outStatisticFieldName: as });
+export const max = (f: string, as = 'm'): Stat => ({ statisticType: 'max', onStatisticField: f, outStatisticFieldName: as });
 
 export class ArcGISError extends Error {
   constructor(

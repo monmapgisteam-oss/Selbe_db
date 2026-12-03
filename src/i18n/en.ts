@@ -857,7 +857,7 @@ const en: Record<string, string> = {
   "Яаралтай": "Urgent",
   "Хэмжээ": "Scale",
   "Өгөгдөл алга": "No data",
-  "Обьёмын зөрүү": "Volume variance",
+  "Төлөвлөснөөс илүү бөглөсөн обьём": "Volume filled above plan",
   "ХАБЭА — осол, зөрчил": "HSE — incidents and violations",
   "далд =": "underground =",
   "Далд зогсоол": "Underground parking",
@@ -3064,13 +3064,15 @@ const en: Record<string, string> = {
   "Хасагдсан ажил": "Cancelled works",
   "{0} · {1} — {2} хоног өнгөрсөн, гэрээгүй": "{0} · {1} — {2} days past, no contract",
   "багц тодорхойгүй": "package unspecified",
-  "{0} ажил хэтэрсэн": "{0} works exceeded",
+  "{0} ажил төлөвлөснөөс илүү бөглөгдсөн": "{0} works filled above plan",
+  "Төлөвлөсөн обьём": "Planned volume",
+  "Илүү": "Above plan",
   "Бөглөсөн": "Filled",
-  "Зөрүү ₮": "Gap ₮",
+  "Илүү ₮": "Above plan ₮",
   "{0} багцын хуудас уншигдсангүй — дүн дутуу": "{0} package sheets failed to load — total incomplete",
   "{0} багцын бөглөх хуудас": "{0} package fill sheets",
-  "зөрүү": "variance",
-  "Хэтэрсэн ажлууд": "Exceeded works",
+  "илүү бөглөсөн": "filled above plan",
+  "Төлөвлөснөөс илүү бөглөсөн ажлууд": "Works filled above plan",
   "хүн ажиллаж байна": "people on site",
   "{0} хүн өмнөх тайлангаас": "{0} people vs previous report",
   "{0} хүн өмнөх тайлангаас ({1})": "{0} people vs previous report ({1})",
@@ -8550,7 +8552,12 @@ const en: Record<string, string> = {
   "MA {0}-д PDF дутуу: {1}.": "MA {0} is missing PDF: {1}.",
   "MIR-ийн хавсралтыг өөрчлөх боломжгүй — материал баталгаажуулалт батлагдаагүй: {0}": "MIR attachments cannot be changed — the material approval is not approved: {0}",
   "Материал баталгаажуулалт батлагдсан эсэх тодорхойгүй ({0}) — MIR-ийн хавсралт өөрчлөх боломжгүй.": "It is unknown whether the material approval is approved ({0}) — MIR attachments cannot be changed.",
-  "Материал баталгаажуулалт батлагдсаны дараа нээгдэнэ — {0}": "Opens after the material approval is approved — {0}"
+  "Материал баталгаажуулалт батлагдсаны дараа нээгдэнэ — {0}": "Opens after the material approval is approved — {0}",
+  "Сүүлд автоматаар шинэчилсэн": "Last auto-updated",
+  "«Нэгтгэл гүйцэтгэл»": "«Consolidated progress»",
+  "Нийтийн вэб": "Public web",
+  "шинэчлэгдээгүй": "not updated yet",
+  "«Нэгтгэл гүйцэтгэл» ба нийтийн вэбийн хүснэгтүүд энэ хүснэгтээс автоматаар шинэчлэгдэнэ": "«Consolidated progress» and the public web tables update automatically from this table"
 };
 
 export default en;

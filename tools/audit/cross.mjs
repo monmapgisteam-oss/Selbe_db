@@ -420,7 +420,7 @@ async function ceoGaps() {
   const gap = computeContractGap(cf);
   const un = computeUncontracted(cf, Date.now());
   const rows = [
-    ...v.all.map((w) => ({ төрөл: 'обьём хэтэрсэн', багц: w.pkg, хуудас: w.sheet, '№': w.no, ажил: w.work, обьём: round(w.vol, 2), бөглөсөн: round(w.sum, 2), хэтрэлт: round(w.over, 2), зөрүү: round(w.mnt, 0) })),
+    ...v.all.map((w) => ({ төрөл: 'төлөвлөснөөс илүү бөглөсөн обьём', багц: w.pkg, хуудас: w.sheet, '№': w.no, ажил: w.work, обьём: round(w.vol, 2), бөглөсөн: round(w.sum, 2), хэтрэлт: round(w.over, 2), зөрүү: round(w.mnt, 0) })),
     ...gap.rows.filter((r) => r.diff != null && r.diff > 0).map((r) => ({ төрөл: 'гэрээ төсвөөс их', багц: r.pkg, ажил: r.work, гүйцэтгэгч: r.contractor, төсөв: r.budget, гэрээ: r.contract, зөрүү: r.diff })),
     ...gap.rows.filter((r) => r.contract == null).map((r) => ({ төрөл: 'гэрээтэй, дүнгүй', багц: r.pkg, ажил: r.work, гүйцэтгэгч: r.contractor })),
     ...flatTables(un, 'гэрээгүй'),

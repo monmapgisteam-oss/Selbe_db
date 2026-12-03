@@ -1,16 +1,16 @@
 /**
- * CEO ҮЗҮҮЛЭЛТ «ОБЬЁМЫН ЗӨРҮҮ» — гэрээлсэн обьёмоос ХЭТЭРЧ бөглөгдсөн
- * гүйцэтгэлийн мөнгөн дүн, ₮.
+ * CEO ҮЗҮҮЛЭЛТ «ТӨЛӨВЛӨСНӨӨС ИЛҮҮ БӨГЛӨСӨН ОБЬЁМ» — бөглөх хүснэгтийн «Обьём»
+ * (гүйцэтгэлийн төлөвлөгөө)-оос илүү бөглөгдсөн обьёмын мөнгөн дүн, ₮.
  *
  * Эх сурвалж: `loadVariance` (`execTriage.ts`) — 10 багцын бөглөх хуудасны
  * навч мөр бүрд «блокуудад бөглөсөн нийлбэр − төлөвлөгдсөн Обьём» × нэгж
- * өртөг. ЗӨВХӨН хэтэрсэн (нийлбэр > Обьём) мөр зөрчил; дутуу нь хэвийн явц.
+ * өртөг. 2026-12-03 (CLAUDE.md 8): төлөвлөснөөс илүү байх нь хэвийн тул ЗӨВХӨН мэдээлэл —
+ * шар/улаан түвшингүй (`neutral`); уншигдаагүй багц л анхааруулга.
  */
 import { t as tr } from '@/lib/i18nCore';
 import { cached, SESSION_TTL_MS } from '@/lib/live';
 import { fixCyr, mnt, money2, num } from '@/lib/format';
 import { loadVariance, type Variance, type VarianceWork } from '@/lib/execTriage';
-import { VAR_BAD_MNT } from '@/lib/kpiLevels';
 import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { cell, kpiComplete, table, type Cell, type KpiResult, type Level } from './kpi';
 
@@ -25,11 +25,11 @@ export function varianceLevel(
   /* Хэмжигдэх багц огт байхгүй (бүгд блокгүй) — «зөрүүгүй» гэж хэлж болохгүй. */
   if (n === 0 && v.measurable != null) return 'unknown';
   if (n > 0 && v.failedPkgs >= n) return 'unknown';
-  if (v.works === 0) return v.failedPkgs > 0 ? 'warn' : 'good';
-  return v.totalMnt >= VAR_BAD_MNT ? 'bad' : 'warn';
+  /* CLAUDE.md 8: илүү бөглөсөн обьём алдаа биш — мэдээлэл */
+  return v.failedPkgs > 0 ? 'warn' : 'neutral';
 }
 
-/** Хэтэрсэн ажлуудын хүснэгтийн нэг мөр — багана `workCols`-той ЯГ таарна */
+/** Төлөвлөснөөс илүү бөглөсөн ажлуудын хүснэгтийн нэг мөр — багана `workCols`-той ЯГ таарна */
 function workRow(w: VarianceWork): Cell[] {
   return [
     cell(w.pkg),
@@ -54,22 +54,22 @@ function workRow(w: VarianceWork): Cell[] {
 export function computeVariance(v: Variance, pkgCount: number = PKGS.length): KpiResult {
   const level = varianceLevel(v, pkgCount);
   const allFailed = level === 'unknown';
-  /* Хэтэрсэн ажилтай ЯЛГААТАЙ багцын тоо (давхрын хувилбар бүр тусдаа багц) */
+  /* Илүү бөглөсөн ажилтай ЯЛГААТАЙ багцын тоо (давхрын хувилбар бүр тусдаа багц) */
   const pkgN = new Set(v.all.map((w) => w.pkg)).size;
 
   /* ── facts: ЗӨВХӨН тоо бүхий хэсгүүд ── */
   const facts: string[] = [];
   if (!allFailed) {
-    facts.push(tr('{0} ажил хэтэрсэн', num(v.works)));
+    facts.push(tr('{0} ажил төлөвлөснөөс илүү бөглөгдсөн', num(v.works)));
     if (pkgN > 0) facts.push(tr('{0} багц', num(pkgN)));
   }
   if (v.failedPkgs > 0) facts.push(tr('{0} багц уншигдаагүй', num(v.failedPkgs)));
 
-  /* ── tables[0]: БҮХ хэтэрсэн ажил, зөрүүгийн ₮-өөр буурах эрэмбээр ── */
+  /* ── tables[0]: БҮХ илүү бөглөсөн ажил, зөрүүгийн ₮-өөр буурах эрэмбээр ── */
   const works = [...v.all].sort((a, b) => b.mnt - a.mnt);
   const workCols = [
-    tr('Багц'), tr('Бөглөх хуудас'), tr('№'), tr('Ажил'), tr('Обьём'), tr('Бөглөсөн'),
-    tr('Хэтрэлт'), tr('Нэгж өртөг'), tr('Зөрүү ₮'),
+    tr('Багц'), tr('Бөглөх хуудас'), tr('№'), tr('Ажил'), tr('Төлөвлөсөн обьём'), tr('Бөглөсөн'),
+    tr('Илүү'), tr('Нэгж өртөг'), tr('Илүү ₮'),
   ];
 
   /* ── tables[1]: багцаар — ажлын тоо ба зөрүүгийн нийлбэр ── */
@@ -96,12 +96,12 @@ export function computeVariance(v: Variance, pkgCount: number = PKGS.length): Kp
 
   return {
     value: allFailed ? '—' : v.works === 0 && v.failedPkgs === 0 ? `${money2(0)} ₮` : mnt(v.totalMnt),
-    unit: tr('зөрүү'),
+    unit: tr('илүү бөглөсөн'),
     facts,
     level,
     tables: [
-      table(tr('Хэтэрсэн ажлууд'), workCols, works.map(workRow)),
-      table(tr('Багцаар'), [tr('Багц'), tr('Ажил'), tr('Зөрүү ₮')], pkgRows),
+      table(tr('Төлөвлөснөөс илүү бөглөсөн ажлууд'), workCols, works.map(workRow)),
+      table(tr('Багцаар'), [tr('Багц'), tr('Ажил'), tr('Илүү ₮')], pkgRows),
     ],
     issues,
     /* `loadVariance` огноо гаргадаггүй (asOf/fillDate татдаг ч буцаадаггүй) */

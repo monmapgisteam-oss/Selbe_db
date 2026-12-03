@@ -37,7 +37,7 @@ import {
   finXlRowHidden, finXlChartCat,
 } from '@/lib/finExcelLayout';
 import {
-  mnt, money2, num, pct, date, monthKey, dayKey,
+  mnt, money2, num, pct, date, dateTime, monthKey, dayKey,
 } from '@/lib/format';
 import { fitLabels, textW, useChartWidth } from '@/lib/chartFit';
 import { CHART, lineSegments } from '@/lib/chartStyle';
@@ -1293,6 +1293,10 @@ export function ProjectPlanTable({
   /* 2026-11-23 (аудит №4): хадгалсан «Олгосон дүн» IPC-ээс хоцорсон бол тэмдэглэнэ (зөвхөн уншина — бичилтийг синк хийнэ) */
   const paidPendQ = useAsync(() => import('@/lib/hoSync/sync').then((m) => m.paidSyncPending()).catch(() => null), []);
   const paidPend = paidPendQ.state === 'ready' && paidPendQ.data && paidPendQ.data.rows > 0 ? paidPendQ.data : null;
+  /* 2026-12-03 (CLAUDE.md 12): «Нэгтгэл гүйцэтгэл» ба нийтийн вэб энэ хүснэгтээс автоматаар шинэчлэгддэг — сүүлийн шинэчлэлт */
+  const stampQ = useAsync(() => import('@/lib/autoSyncStamp').then((m) => m.loadAutoSyncStamps()), []);
+  const stampTxt = (v: number | null | 'unread' | undefined): string =>
+    v === 'unread' || v === undefined ? tr('уншигдсангүй') : v == null ? tr('шинэчлэгдээгүй') : dateTime(v);
   /* ── БАГАНА СОНГОХ (2026-11-17, хэрэглэгч: «checkлэсэн баганууд харагддаг хэсэг») — тэмдэглэсэн багана л харагдана;
      сонголт хөтөчид хадгалагдана (`PP_COLS_LS`). Зөвхөн «Бүрэн хүснэгт» харагдацад. ── */
   const allGroups = useMemo(() => ppGroups(), []);
@@ -1551,6 +1555,9 @@ export function ProjectPlanTable({
         <span>{tr('{0}-ний байдлаар · {1} мөр', date(result.today), num(tree.nodes.length))}</span>
         <span title={tr('1-р унтраалга асаалттай мөрүүдээр')}>{tr('Төслийн нийт гүйцэтгэл')}: <b className="num">{pct(rootV?.S ?? null, 2)}</b></span>
         <span title={tr('2-р унтраалга асаалттай мөрүүдээр — багц бүрийн гүйцэтгэлийн жигнэсэн дундаж')}>{tr('Бүх багцын гүйцэтгэл')}: <b className="num">{pct(pkgAvg.S, 2)}</b></span>
+        <span title={tr('«Нэгтгэл гүйцэтгэл» ба нийтийн вэбийн хүснэгтүүд энэ хүснэгтээс автоматаар шинэчлэгдэнэ')}>
+          {tr('Сүүлд автоматаар шинэчилсэн')}: {stampQ.state === 'loading' ? '…' : <>{tr('«Нэгтгэл гүйцэтгэл»')} <b className="num">{stampTxt(stampQ.state === 'ready' ? stampQ.data.negtgel : 'unread')}</b> · {tr('Нийтийн вэб')} <b className="num">{stampTxt(stampQ.state === 'ready' ? stampQ.data.publicWeb : 'unread')}</b></>}
+        </span>
         {paidPend && (
           <span role="status" title={tr('Олгосон дүнг «Төлбөрийн акт (IPC)»-ээс синкийн эрхтэй хэрэглэгч порталыг нээхэд шинэчилнэ.')}>
             {tr('Олгосон дүн синк хүлээгдэж буй: {0} мөр · {1} ₮', num(paidPend.rows), num(paidPend.delta))}

@@ -1,5 +1,5 @@
 /**
- * «ОБЬЁМЫН ЗӨРҮҮ» ҮЗҮҮЛЭЛТИЙН ШАЛГУУР — цэвэр тооцоо, сүлжээгүй.
+ * «ТӨЛӨВЛӨСНӨӨС ИЛҮҮ БӨГЛӨСӨН ОБЬЁМ» ҮЗҮҮЛЭЛТИЙН ШАЛГУУР — цэвэр тооцоо, сүлжээгүй.
  *   node --experimental-transform-types --import ./tools/ts-alias.mjs src/lib/ceo/variance.check.mjs
  *
  * Хамгаалж буй алдаанууд:
@@ -11,12 +11,13 @@
  *   4. МӨНГӨ ТОВЧЛОЛГҮЙ. «тэрбум»/«сая» гарвал format.ts-ийн шийдвэр зөрчигдсөн.
  *   5. (2026-10-21) ХЭМЖСЭН ТЭГ ≠ МЭДЭЭЛЭЛГҮЙ. Бүгд уншигдаж хэтрэлтгүй бол «0 ₮» ил; «—» зөвхөн
  *      мэдээлэлгүй (бүгд/хэсэгчлэн унасан). Дутуу үр дүн (`failedSources`) `kpiComplete`-ээр кэшлэгдэхгүй.
+ *   6. (2026-12-03, CLAUDE.md 8) ИЛҮҮ БӨГЛӨСӨН ОБЬЁМ АЛДАА БИШ. Түвшин `neutral` (шар/улаангүй); зөвхөн
+ *      уншигдаагүй багц `warn`.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeVariance, varianceLevel } from './variance.ts';
 import { ROW_CAP, kpiComplete } from './kpi.ts';
-import { VAR_BAD_MNT } from '../kpiLevels.ts';
 
 const PKG_N = 10;
 const w = (sheet, no, work, vol, sum, unit) => ({
@@ -30,13 +31,13 @@ const base = (all, failedPkgs = 0) => ({
   failedPkgs,
 });
 
-/* ── 1. Зөрүүгүй, бүгд уншигдсан → good, «0 ₮» ил (2026-10-21: null ≠ 0 — «—» нь мэдээлэлгүйд л) ── */
+/* ── 1. Илүү бөглөсөн ажилгүй, бүгд уншигдсан → neutral, «0 ₮» ил (2026-10-21: null ≠ 0 — «—» нь мэдээлэлгүйд л) ── */
 {
   const r = computeVariance(base([]), PKG_N);
-  assert.equal(r.level, 'good');
+  assert.equal(r.level, 'neutral');
   assert.equal(r.value, '0.00 ₮', 'бүгд уншигдаж хэтрэлтгүй → хэмжсэн тэг ИЛ, «—» (мэдээлэлгүй) биш');
   assert.equal(kpiComplete(r), true, 'бүрэн үр дүн — кэшлэгдэнэ');
-  assert.deepEqual(r.facts, ['0 ажил хэтэрсэн']);
+  assert.deepEqual(r.facts, ['0 ажил төлөвлөснөөс илүү бөглөгдсөн']);
   assert.equal(r.tables.length, 2);
   assert.equal(r.tables[0].rows.length, 0);
   assert.equal(r.tables[1].rows.length, 0);
@@ -50,7 +51,7 @@ const base = (all, failedPkgs = 0) => ({
   const r = computeVariance(base([], PKG_N), PKG_N);
   assert.equal(r.level, 'unknown', 'бүх багц унасан бол «зөрүүгүй» гэж хэлж болохгүй');
   assert.equal(r.value, '—');
-  assert.deepEqual(r.facts, ['10 багц уншигдаагүй'], '«0 ажил хэтэрсэн» гэж худал хэлэхгүй');
+  assert.deepEqual(r.facts, ['10 багц уншигдаагүй'], '«0 ажил төлөвлөснөөс илүү бөглөгдсөн» гэж худал хэлэхгүй');
   assert.equal(r.issues.length, 1);
   assert.equal(r.issues[0].tone, 'warn');
   assert.equal(r.failedSources.length, 1);
@@ -58,13 +59,13 @@ const base = (all, failedPkgs = 0) => ({
   assert.equal(varianceLevel({ works: 0, totalMnt: 0, failedPkgs: PKG_N }, PKG_N), 'unknown');
   assert.equal(varianceLevel({ works: 0, totalMnt: 0, failedPkgs: 10, measurable: 10 }, PKG_N), 'unknown', 'measurable нь pkgCount-аас эрхэм');
   assert.equal(varianceLevel({ works: 0, totalMnt: 0, failedPkgs: 3, measurable: 10 }, PKG_N), 'warn');
-  assert.equal(varianceLevel({ works: 0, totalMnt: 0, failedPkgs: 0, measurable: 10 }, PKG_N), 'good');
+  assert.equal(varianceLevel({ works: 0, totalMnt: 0, failedPkgs: 0, measurable: 10 }, PKG_N), 'neutral');
   const part = computeVariance(base([], 3), PKG_N);
   assert.equal(part.value, '—', 'хэсэгчлэн унасан үед «0 ₮» биш');
   assert.equal(kpiComplete(part), false, 'дутуу үр дүн — `kpiComplete` false → `cached` хаяна');
 }
 
-/* ── 3. Бодит мөрүүд — bad, эрэмбэ, хэтрэлт, багцын бүлэглэл ── */
+/* ── 3. Бодит мөрүүд — neutral (дүн хэдий ч их байсан), эрэмбэ, хэтрэлт, багцын бүлэглэл ── */
 const ALL = [
   w('Багц 1 · 9 давхар', '12', 'Бетон цутгалт', 100, 130, 2_000_000), // 60 сая
   w('Багц 2 · 9 давхар', '7', 'Арматур', 50, 55.5, 1_000_000), // 5.5 сая
@@ -73,16 +74,17 @@ const ALL = [
 ];
 {
   const r = computeVariance(base(ALL, 0), PKG_N);
-  assert.equal(r.level, 'bad', 'нийт ' + r.value + ' ≥ ' + VAR_BAD_MNT);
+  assert.equal(r.level, 'neutral', 'CLAUDE.md 8: илүү бөглөсөн нь мэдээлэл — шар/улаан биш (' + r.value + ')');
   assert.equal(r.value, '115,700,000.00 ₮');
   assert.ok(!/тэрбум|сая|их наяд/.test(r.value), 'мөнгө товчлолгүй');
-  assert.deepEqual(r.facts, ['4 ажил хэтэрсэн', '3 багц']);
-  assert.equal(r.unit, 'зөрүү');
+  assert.deepEqual(r.facts, ['4 ажил төлөвлөснөөс илүү бөглөгдсөн', '3 багц']);
+  assert.equal(r.unit, 'илүү бөглөсөн');
+  assert.equal(r.tables[0].title, 'Төлөвлөснөөс илүү бөглөсөн ажлууд');
 
   const t0 = r.tables[0];
   assert.equal(t0.cols.length, 9);
   assert.equal(t0.cols[0], 'Багц');
-  assert.equal(t0.rows.length, ALL.length, 'хүснэгт = БҮХ хэтэрсэн ажил');
+  assert.equal(t0.rows.length, ALL.length, 'хүснэгт = БҮХ илүү бөглөсөн ажил');
   for (const row of t0.rows) assert.equal(row.length, t0.cols.length);
   /* эрэмбэ: зөрүү ₮ буурах */
   const mnts = t0.rows.map((row) => row[8].v);
@@ -117,18 +119,18 @@ const ALL = [
   assert.deepEqual(r.failedSources, []);
 }
 
-/* ── 4. Босгоос доош → warn; хэсэгчилсэн уналт нь issue + failedSources ── */
+/* ── 4. Хэсэгчилсэн уналт → warn (уншигдаагүйн улмаас л); хэсэгчилсэн уналт нь issue + failedSources ── */
 {
   const small = [w('Багц 4-1 · 9 давхар', '1', 'Шавар', 10, 11, 1_000_000)]; // 1 сая
   const r = computeVariance(base(small, 2), PKG_N);
   assert.equal(r.level, 'warn');
-  assert.deepEqual(r.facts, ['1 ажил хэтэрсэн', '1 багц', '2 багц уншигдаагүй']);
+  assert.deepEqual(r.facts, ['1 ажил төлөвлөснөөс илүү бөглөгдсөн', '1 багц', '2 багц уншигдаагүй']);
   assert.equal(r.issues.length, 1);
   assert.ok(r.issues[0].text.startsWith('2 '), r.issues[0].text);
   assert.deepEqual(r.failedSources, ['2 багцын бөглөх хуудас']);
   assert.equal(kpiComplete(r), false, '2026-10-21: дутуу үр дүн кэшлэгдэхгүй');
-  assert.equal(varianceLevel({ works: 1, totalMnt: VAR_BAD_MNT, failedPkgs: 0 }, PKG_N), 'bad', 'босго дээрээ = bad');
-  assert.equal(varianceLevel({ works: 1, totalMnt: VAR_BAD_MNT - 1, failedPkgs: 0 }, PKG_N), 'warn');
+  assert.equal(varianceLevel({ works: 1, totalMnt: 1e12, failedPkgs: 0 }, PKG_N), 'neutral', 'ямар ч их дүн — улаан биш');
+  assert.equal(varianceLevel({ works: 1, totalMnt: 1, failedPkgs: 0 }, PKG_N), 'neutral');
 }
 
 /* ── 4b. (2026-10-21) Ачаалагч `kpiComplete`-ийг `cached`-ийн 4 дэх аргументаар дамжуулна — эх кодоос тулгана ── */

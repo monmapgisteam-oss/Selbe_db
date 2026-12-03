@@ -93,6 +93,6 @@ export const reviewAgeLevel = (days: number | null): Level =>
   days == null ? 'unknown' : days > REVIEW_STALE_DAYS ? 'bad' : 'good';
 
 /**
- * ОБЬЁМЫН ЗӨРҮҮ ба ХАБЭА ХОХИРОЛ — босго нь `execTriage.ts`-д амьдарна.
+ * ХАБЭА ХОХИРОЛ — босго нь `execTriage.ts`-д амьдарна.
  */
-export { VAR_BAD_MNT, DMG_BAD_N } from './execTriage';
+export { DMG_BAD_N } from './execTriage';

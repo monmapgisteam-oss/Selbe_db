@@ -112,11 +112,6 @@ export const loadVariance: () => Promise<Variance> = cached(
   (v) => v.failedPkgs === 0,
 );
 
-/**
- * Зөрүүгийн мөнгөн дүнгийн босго, ₮.
- */
-export const VAR_BAD_MNT = 100_000_000;
-
 /* ══════════════ 2. Давхцсан үлдсэн нэгж талбар — багцаар ══════════════ */
 
 export type PkgOverlap = { name: string; parcels: number };
