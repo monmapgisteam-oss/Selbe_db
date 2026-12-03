@@ -6290,6 +6290,7 @@ const en: Record<string, string> = {
   "ХАБЭАБО-н Барилгын автокран шалгалт": "HSE mobile crane inspection",
   "ХАБЭАБО-н Барилгын автопомп шалгалт": "HSE concrete pump inspection",
   "ХАБЭАБО-н Барилгын люльк буюу дүүжинт өргүүрийн шалгалт": "HSE gondola (suspended platform) inspection",
+  "Дүүжинт өргүүрийн асуумж": "Gondola and hoist questionnaire",
   "ХАБЭАБО-н Барилгын цамхагт кран шалгалт": "HSE tower crane inspection",
   "Хүйтний үеийн түр зогсолтын үзлэг": "Cold-season shutdown inspection",
   "Галын аюулгүй байдлын үзлэг": "Fire safety inspection",

@@ -368,4 +368,40 @@ console.log('✅ cleanLabel (entity) · rasterTypeOf (svg/html inline БИШ) ·
   }
   console.log('✅ `_form` хаалттай — эх үйлчилгээнээс');
 }
+/* ── «Дүүжинт өргүүрийн асуумж» (2026-12-03): домэйнгүй `equip_type` → нэр, alias-гүй хувийн оноо → уншигдах нэр ── */
+{
+  const hf = [
+    F('objectid', 'ObjectID', 'esriFieldTypeOID'),
+    F('equip_type', 'Үзлэг хийсэн өргүүрийн төрөл / Equipment inspected'),
+    F('g01', '1. Дүүжинт өргүүрийн баримт бичиг бүрэн эсэх?', 'esriFieldTypeString', ANS),
+    F('g02', '2. Даацын пайз уншигдахуйц уу?', 'esriFieldTypeString', ANS),
+    F('h01', '1. Барилгын өргүүрийн баримт бичиг бүрэн эсэх?', 'esriFieldTypeString', ANS),
+    F('sc_gondola_earned', 'Дүүжинт өргүүр: авсан оноо', 'esriFieldTypeInteger'),
+    F('sc_gondola_appl', 'Дүүжинт өргүүр: боломжит оноо', 'esriFieldTypeInteger'),
+    F('sc_gondola', 'sc_gondola', 'esriFieldTypeDouble'),
+    F('sc_hoist_earned', 'Барилгын өргүүр: авсан оноо', 'esriFieldTypeInteger'),
+    F('sc_hoist_appl', 'Барилгын өргүүр: боломжит оноо', 'esriFieldTypeInteger'),
+    F('sc_all_earned', 'Нийт авсан оноо / Total earned', 'esriFieldTypeInteger'),
+    F('sc_all_appl', 'Нийт боломжит оноо / Total applicable', 'esriFieldTypeInteger'),
+    F('sc_all', 'sc_all', 'esriFieldTypeDouble'),
+  ];
+  const hr = {
+    objectid: 1, equip_type: 'gondola', g01: 'conf', g02: 'major',
+    sc_gondola_earned: 1, sc_gondola_appl: 2, sc_gondola: 50, sc_hoist_earned: 0, sc_hoist_appl: 0,
+    sc_all_earned: 1, sc_all_appl: 2, sc_all: 50,
+  };
+  const meta = { pkg: 'Багц 1', company: 'X', date: 0, formShort: 'Дүүжинт өргүүрийн асуумж' };
+  const rep = buildUzReport('Дүүжинт өргүүрийн асуумж', hf, hr, 1, [], () => '', meta);
+  assert.deepEqual(rep.header.find(([l]) => /өргүүрийн төрөл/.test(l)), ['Үзлэг хийсэн өргүүрийн төрөл / Equipment inspected', 'Дүүжинт өргүүр'], 'төрлийн код → нэр');
+  const other = buildUzReport('x', hf, { ...hr, equip_type: 'crane' }, 1, [], () => '', meta);
+  assert.equal(other.header.find(([l]) => /өргүүрийн төрөл/.test(l))?.[1], 'crane', 'үл мэдэгдэх код хэвээр');
+  assert.deepEqual(rep.sections.map((s) => s.title), ['1. Дүүжинт өргүүр'], 'хариулттай хэсэг л — барилгын өргүүр хоосон');
+  assert.deepEqual(rep.sections[0].score, { e: 1, a: 2 }, 'хэсгийн оноо — `sc_gondola_*`');
+  const lbl = rep.summary.map((x) => x.label);
+  assert.ok(lbl.includes('Дүүжинт өргүүр: оноо (%)'), `хувийн онооны нэр: ${lbl.join(' | ')}`);
+  assert.ok(lbl.includes('Нийт: оноо (%)'), 'sc_all → нийт оноо');
+  assert.ok(!lbl.some((l) => /^sc_/.test(l)), 'талбарын нэр «Дүн»-д гарахгүй');
+  assert.ok(lbl.includes('Дүүжинт өргүүр: авсан оноо'), 'alias-тай талбар хэвээр');
+  console.log('✅ Дүүжинт өргүүрийн асуумж — төрөл, хэсэг, онооны нэр');
+}
 console.log('✅ uzlegReport — бүх шалгалт давлаа');

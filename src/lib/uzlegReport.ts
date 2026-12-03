@@ -291,21 +291,41 @@ const numOrNull = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/**
+ * ДОМЭЙНГҮЙ СОНГОЛТЫН КОД → НЭР (2026-12-03). «Дүүжинт өргүүрийн асуумж»-ийн `equip_type` үйлчилгээнд домэйнгүй
+ * хадгалагддаг тул тайланд «gondola» гэж гарч байв. Нэрс нь маягтын хэсгийн нэрс («Дүүжинт өргүүр: авсан оноо»);
+ * үл мэдэгдэх код хэвээр гарна.
+ */
+const CODE_NAMES: Readonly<Record<string, ReadonlyMap<string, string>>> = {
+  equip_type: new Map([['gondola', 'Дүүжинт өргүүр'], ['hoist', 'Барилгын өргүүр']]),
+};
+
 /** Талбарын утгыг хүнд уншигдахаар — домэйн нэр, огноо, «Бусад» → `<нэр>_other` */
 function fieldText(f: UzField, r: Row, byName: Map<string, UzField>): string {
   const v = r[f.name];
   if (v == null || v === '') return '';
   if (/date/i.test(f.type) && typeof v === 'number') return fmtDateTime(v);
+  const dom = f.dom ?? CODE_NAMES[f.name] ?? null;
   const raw = String(v);
-  const parts = f.dom && raw.includes(',') ? raw.split(',') : [raw];
+  const parts = dom && raw.includes(',') ? raw.split(',') : [raw];
   return parts.map((code) => {
     const c = code.trim();
     if (c === 'other' && byName.has(`${f.name}_other`)) {
       const o = r[`${f.name}_other`];
       if (o != null && o !== '') return String(o);
     }
-    return f.dom?.get(c) ?? c;
+    return dom?.get(c) ?? c;
   }).join(', ');
+}
+
+/**
+ * ХУВИЙН ОНООНЫ НЭР — `sc_all`, `sc_gondola` г.м. талбарын нэр alias-гүй (alias = талбарын нэр) тул тайлангийн «Дүн»-д
+ * «sc_all» гэж гарч байв (2026-12-03). Нэрийг `<талбар>_earned`-ийн alias-аас: «Дүүжинт өргүүр: оноо (%)».
+ */
+function scoreLabel(f: UzField, byName: Map<string, UzField>): string {
+  if (f.alias !== f.name || !/^sc_/i.test(f.name) || /_(earned|appl)$/i.test(f.name)) return f.alias;
+  const base = cleanScoreAlias(byName.get(`${f.name}_earned`)?.alias ?? '').replace(/\s*\/.*$/, '').trim();
+  return base ? `${base}: оноо (%)` : 'Оноо (%)';
 }
 
 /** Хоёр мөрийн нийтлэг угтварын урт (жижиг үсгээр) */
@@ -429,7 +449,7 @@ export function buildUzReport(
   const summary: UzReport['summary'] = [];
   fields.forEach((f, i) => {
     if (answerNames.has(f.name) || relatedNames.has(f.name) || SYSTEM_RE.test(f.name)) return;
-    if (SUMMARY_RE.test(f.name)) { summary.push({ label: f.alias, value: badCnt && cntNames.includes(f.name) ? null : numOrNull(r[f.name]) }); return; }
+    if (SUMMARY_RE.test(f.name)) { summary.push({ label: scoreLabel(f, byName), value: badCnt && cntNames.includes(f.name) ? null : numOrNull(r[f.name]) }); return; }
     if (/_other$/i.test(f.name) && byName.has(f.name.replace(/_other$/i, ''))) return;
     const t = fieldText(f, r, byName);
     if (i > lastQ && lastQ >= 0) { tail.push({ f, row: { label: f.alias, value: t, photos: [] } }); return; }
