@@ -141,7 +141,7 @@ export function buildTargets() {
   out.push(T('habea:waste', 'habea', HABEA.waste.url, [...strs(HABEA.waste.fields), ...HABEA.waste.pkgCols.map(([c]) => c)]));
   out.push(T('hse:action', 'habea', HABEA.action.url, ['survey']));
   const U = HABEA.uzleg;
-  for (const k of ['v11', 'guitsetgegch', 'guitsetgegchMn', 'zahialagch', 'env', 'cold', 'fire', 'hazard', 'autocrane', 'pump', 'gondola', 'tower']) {
+  for (const k of ['v11', 'guitsetgegch', 'guitsetgegchMn', 'zahialagch', 'env', 'cold', 'fire', 'hazard', 'autocrane', 'pump', 'hoist', 'buildHoist', 'tower']) {
     const merged = { ...U.fields, ...(U.fieldsBy?.[k] ?? {}) };
     /* `habeaUzleg.UZ_OPTIONAL`-тай ижил: маягтад заавал биш — дэлгэц хоосон харуулна */
     const soft = [U.fields.siteOther, U.fields.companyOther, U.fields.block, U.fields.scEarned, U.fields.scAppl, U.fields.week, U.fields.shift];

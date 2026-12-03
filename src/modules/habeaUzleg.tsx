@@ -32,7 +32,7 @@ import h from './habea.module.css';
 
 /** Аль маягт вэ */
 export type UzlegKind = 'v11' | 'guitsetgegch' | 'guitsetgegchMn' | 'zahialagch'
-  | 'env' | 'cold' | 'fire' | 'hazard' | 'autocrane' | 'pump' | 'gondola' | 'tower';
+  | 'env' | 'cold' | 'fire' | 'hazard' | 'autocrane' | 'pump' | 'hoist' | 'buildHoist' | 'tower';
 
 const U = HABEA.uzleg.fields;
 /**
@@ -50,7 +50,8 @@ export const UZLEG_SHORT: Record<UzlegKind, () => string> = {
   hazard: () => tr('Аюулыг илрүүлэх үзлэг'),
   autocrane: () => tr('Автокран шалгалт'),
   pump: () => tr('Автопомп шалгалт'),
-  gondola: () => tr('Люльк (дүүжинт өргүүр) шалгалт'),
+  hoist: () => tr('Дүүжинт өргүүрийн асуумж'),
+  buildHoist: () => tr('Барилгын өргүүрийн асуумж'),
   tower: () => tr('Цамхагт кран шалгалт'),
 };
 type UField = keyof typeof U;
@@ -364,7 +365,8 @@ const loaders: Record<UzlegKind, () => Promise<Row[]>> = {
   hazard: cached(() => loadPrivate(HABEA.uzleg.hazard.url), 5 * 60_000, ['HABEA']),
   autocrane: cached(() => loadPrivate(HABEA.uzleg.autocrane.url), 5 * 60_000, ['HABEA']),
   pump: cached(() => loadPrivate(HABEA.uzleg.pump.url), 5 * 60_000, ['HABEA']),
-  gondola: cached(() => loadPrivate(HABEA.uzleg.gondola.url), 5 * 60_000, ['HABEA']),
+  hoist: cached(() => loadPrivate(HABEA.uzleg.hoist.url), 5 * 60_000, ['HABEA']),
+  buildHoist: cached(() => loadPrivate(HABEA.uzleg.buildHoist.url), 5 * 60_000, ['HABEA']),
   tower: cached(() => loadPrivate(HABEA.uzleg.tower.url), 5 * 60_000, ['HABEA']),
 };
 

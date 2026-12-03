@@ -451,9 +451,13 @@ export const HABEA = {
       get title() { return tr('ХАБЭАБО-н Барилгын автопомп шалгалт'); },
       url: `${HABEA_SVC.uzPump}/FeatureServer/0`,
     },
-    gondola: {
-      get title() { return tr('ХАБЭАБО-н Барилгын люльк буюу дүүжинт өргүүрийн шалгалт'); },
-      url: `${HABEA_SVC.uzGondola}/FeatureServer/0`,
+    hoist: {
+      get title() { return tr('Дүүжинт өргүүрийн асуумж'); },
+      url: `${HABEA_SVC.uzHoist}/FeatureServer/0`,
+    },
+    buildHoist: {
+      get title() { return tr('Барилгын өргүүрийн асуумж'); },
+      url: `${HABEA_SVC.uzBuildHoist}/FeatureServer/0`,
     },
     tower: {
       get title() { return tr('ХАБЭАБО-н Барилгын цамхагт кран шалгалт'); },
