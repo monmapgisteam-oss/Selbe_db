@@ -551,7 +551,9 @@ export function buildHuvaariDoc(x: HvPdfInput): TDocumentDefinitions {
        */
       const d = spanDays(r.bar);
       /* 2026-11-23: хувь 2 аравтын оронтой; хэсэгчилсэн ажил 0.01–99.99% */
-      const pv = raw == null ? null : (raw > 0 && raw < 1 ? Math.min(99.99, Math.max(0.01, raw * 100)) : raw * 100).toFixed(2);
+      /* CLAUDE.md 7: бодит гүйцэтгэл бүртгэгдсэн (`hasActual`) үед тайлагнаагүй ажил 0.00% */
+      const rv = raw ?? (x.hasActual ? 0 : null);
+      const pv = rv == null ? null : (rv > 0 && rv < 1 ? Math.min(99.99, Math.max(0.01, rv * 100)) : rv * 100).toFixed(2);
       const pc = pv != null ? ` · ${pv}%` : '';
       const full = `${iso(r.bar.start)} – ${iso(r.bar.end)} · ${d}${tr('х')}${pc}`;
       const cw = LAB_FS * 0.52;

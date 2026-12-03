@@ -117,20 +117,20 @@ ok('ижил багцын хоёр гэрээ нийлнэ, гэрээлсэн �
   assert.equal(e.contracted, true);
 });
 const LV = new Map([[34, { S: 20, stages: {} }], [99, { S: null, stages: {} }]]);
-ok('амьд явцыг дүнгээр жигнэнэ, хоосон мөр жинд орохгүй; live алга → null', () => {
+ok('амьд явцыг дүнгээр жигнэнэ, хоосон мөр 0% (CLAUDE.md 7); live алга (уншигдаагүй) → null', () => {
   const e = pk.find((p) => p.pkgKey === 'БАГЦ61');
-  assert.equal(progressOf(e, null, LV), 20);
+  assert.equal(progressOf(e, null, LV), 16, '(4e9·20 + 1e9·0) ÷ 5e9');
   assert.equal(progressOf(e, null), null, 'хадгалсан guitsetgel_huvi 20 БИШ');
 });
 ok('2026-10-26: дэд бүтцийн багц — 01-ийн гүйцэтгэл байвал ТҮҮНИЙГ, эс бөгөөс амьд явц', () => {
   const e = pk.find((p) => p.pkgKey === 'БАГЦ61');
   assert.equal(progressOf(e, new Map([['БАГЦ61', 0.84]]), LV), 0.84, '01-ийн батлагдсан гүйцэтгэл давамгайлна');
-  assert.equal(progressOf(e, new Map(), LV), 20, '01-д байхгүй бол амьд явцын жигнэсэн дундаж');
+  assert.equal(progressOf(e, new Map(), LV), 16, '01-д байхгүй бол амьд явцын жигнэсэн дундаж (хоосон мөр 0%)');
 });
-ok('орон сууц — бөглөх хуудасны гүйцэтгэл; байхгүй бол null', () => {
+ok('орон сууц — бөглөх хуудасны гүйцэтгэл; уншигдсан ч тайлагнаагүй бол 0% (CLAUDE.md 7), уншигдаагүй бол null', () => {
   const h = pk.find((p) => p.key === 'БАГЦ1');
   assert.equal(progressOf(h, new Map([['БАГЦ1', 26.85]])), 26.85);
-  assert.equal(progressOf(h, new Map()), null);
+  assert.equal(progressOf(h, new Map()), 0);
   assert.equal(progressOf(h, null), null);
 });
 
@@ -474,12 +474,12 @@ ok('«Хоцорсон» эхэнд, бусад дараалал хэвээр (s
   const xs = [{ k: 'a', status: 'run' }, { k: 'b', status: 'late' }, { k: 'c', status: 'todo' }, { k: 'd', status: 'late' }];
   assert.deepEqual(lateFirst(xs).map((x) => x.k), ['b', 'd', 'a', 'c']);
 });
-ok('nullAs: зураг төслийн хэмжигдээгүй → «unknown»; жинхэнэ 0 → «todo»; анхдагч хэвээр', () => {
+ok('nullAs: эх уншигдаагүй (null) → «unknown» («Уншигдсангүй»); 0 → «todo»; анхдагч хэвээр', () => {
   assert.equal(statusOf({ contracted: true, progress: null, gap: null, nullAs: 'unknown' }), 'unknown');
   assert.equal(statusOf({ contracted: true, progress: 0, gap: null, nullAs: 'unknown' }), 'todo');
   assert.equal(statusOf({ contracted: true, progress: null, gap: null }), 'todo');
   assert.equal(statusOf({ contracted: false, progress: null, gap: null, nullAs: 'unknown' }), 'none');
-  assert.ok(TUH_STATUS.some((x) => x.key === 'unknown' && x.label() === 'Хэмжигдээгүй'));
+  assert.ok(TUH_STATUS.some((x) => x.key === 'unknown' && x.label() === 'Уншигдсангүй'));
 });
 
 console.log('\n16. Гэрээний мөрийн гүйцэтгэл — АМЬД (projectPlanInputs.loadLiveProgress), хадгалсан талбар биш');
@@ -489,7 +489,7 @@ ok('rowProgress — cashflow_id-аар live S; live/дугааргүй → null 
   assert.equal(rowProgress(CR({ oid: 9, cf: 9, prog: 20 }), null), null);
   assert.equal(rowProgress(CR({ oid: 9, prog: 20 }), LV2), null, 'cashflow_id-гүй мөр');
 });
-ok('зураг төслийн багц — live алга → null → «Мэдээлэлгүй»; live байвал түүнийх', () => {
+ok('зураг төслийн багц — live алга → null → «Уншигдсангүй»; live байвал түүнийх', () => {
   const pk3 = buildTuhPkgs([CR({ oid: 5, cf: 5, pkg: 'БАГЦ-7.2', code: '1', name: 'Үерийн ус ажлын зураг', prog: 39.27, note: 'Гэрээлсэн дүн' })], 'Гэрээлсэн дүн');
   assert.equal(pk3[0].group, 'design');
   assert.equal(progressOf(pk3[0], null), null, 'хадгалсан 39.27 БИШ');
@@ -504,7 +504,7 @@ ok('2026-11-24: багцын мөр — БАГЦЫН ГҮЙЦЭТГЭЛ (Төс�
   assert.equal(progressOf(h, new Map([['БАГЦ1', 26.85]]), LV, PK), 31.5, 'бөглөх хуудасны биет 26.85 БИШ');
   assert.equal(progressOf(h, new Map([['БАГЦ1', 26.85]]), LV), 26.85, 'эх өгөөгүй (undefined) — хуучин эх');
   assert.equal(progressOf(h, new Map([['БАГЦ1', 26.85]]), LV, null), null, 'эх ачаалж буй/унасан — биет рүү буцахгүй');
-  assert.equal(progressOf(h, null, LV, new Map()), null, 'эхэд багц алга — null');
+  assert.equal(progressOf(h, null, LV, new Map()), 0, 'эх уншигдсан ч багц алга — 0% (CLAUDE.md 7)');
   const [d] = buildTuhPkgs([CR({ oid: 5, cf: 5, pkg: 'БАГЦ-1', code: '1', name: 'Ажлын зураг', note: 'Гэрээлсэн дүн' })], 'Гэрээлсэн дүн');
   assert.equal(tuhPkgKey(d), '', 'зураг төслийн мөр — гэрээ тус бүр');
   assert.equal(progressOf(d, null, LV, PK), 40, 'зураг төсөл — гэрээний мөрийн S');

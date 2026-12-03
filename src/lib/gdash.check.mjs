@@ -416,11 +416,11 @@ assert.deepEqual(sCurve([row({ share: 0 })]), []);
   assert.equal(housingPct([
     { pct: 10, cost: 400, blocks: 4 }, { pct: 60, cost: 600, blocks: 20 },
   ]), 40);
-  /* null ≠ 0 — хэмжигдээгүй багц хуваарьт ОРОХГҮЙ */
+  /* CLAUDE.md 7 (2026-12-03): хэмжигдээгүй багц = 0% — жингээрээ хуваарьт ОРНО: (400·10 + 600·0) ÷ 1000 = 4 */
   assert.equal(housingPct([
     { pct: 10, cost: 400 }, { pct: null, cost: 600 },
-  ]), 10, 'хэмжигдээгүй багц 0% гэж орлоо');
-  assert.equal(housingPct([{ pct: null, cost: 1 }]), null, 'хэмжилтгүй үед null байх ёстой');
+  ]), 4, 'хэмжигдээгүй багц 0%-иар орох ёстой');
+  assert.equal(housingPct([{ pct: null, cost: 1 }]), 0, 'бүгд хэмжигдээгүй = 0%');
   assert.equal(housingPct([]), null);
   /* ХО дүн огт алга → блокийн тоонд БҮРЭН шилжинэ (хагас холихгүй) */
   assert.equal(housingPct([

@@ -260,11 +260,13 @@ console.log('\n8. Зурагдах (SSR)');
   });
 
   /* ═══════════════ 2026-10-01 (хэрэглэгч: бүгдийг зас) ═══════════════ */
-  console.log('\n9. Зураг төсөл — хоосон шатны талбар «Мэдээлэлгүй» (Эхлээгүй биш)');
-  ok('d:1 — гүйцэтгэл null, төлөв unknown', () => {
+  console.log('\n9. Гүйцэтгэл null = эх уншигдаагүй → «Уншигдсангүй» (тайлагнаагүй нь 0%, CLAUDE.md 7)');
+  ok('d:1 — гүйцэтгэл null, төлөв unknown; гэрээлсэн null мөр бүр unknown', () => {
     assert.equal(d71.progress, null);
     assert.equal(d71.status, 'unknown');
-    assert.equal(m.statusCount.get('unknown'), 1);
+    const nulls = m.rows.filter((r) => r.p.contracted && r.progress == null).length;
+    assert.ok(nulls >= 1);
+    assert.equal(m.statusCount.get('unknown'), nulls);
   });
 
   console.log('\n10. Сүүлд тайлагнасан — карт бүрд, 14+ хоног тодорно');

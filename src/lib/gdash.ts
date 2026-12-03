@@ -637,10 +637,10 @@ export const HOUSING_PKGS: readonly string[] = [
 /**
  * ОРОН СУУЦНЫ БИЕТ ГҮЙЦЭТГЭЛИЙН НЭГДСЭН ТОДОРХОЙЛОЛТ — ГАНЦ томьёо.
  *
- *     хувь = Σ(ХО дүн_p × гүйцэтгэл_p) ÷ Σ ХО дүн_p      (p — хэмжигдсэн багц)
+ *     хувь = Σ(ХО дүн_p × гүйцэтгэл_p) ÷ Σ ХО дүн_p      (p — бүх багц; хэмжигдээгүй = 0%, CLAUDE.md 7)
  */
 export type HousingItem = {
-  /** Багцын биет гүйцэтгэл, 0–100; `null` = хэмжигдээгүй */
+  /** Багцын биет гүйцэтгэл, 0–100; `null` = хэмжигдээгүй → 0% гэж тооцно */
   pct: number | null | undefined;
   /** ХО дүн (₮) — `pkgCostWeight()` */
   cost: number;
@@ -650,8 +650,9 @@ export type HousingItem = {
 export function housingPct(items: Iterable<HousingItem>): number | null {
   const known: { pct: number; cost: number; blocks: number }[] = [];
   for (const x of items) {
-    if (x.pct == null || !Number.isFinite(x.pct)) continue;
-    known.push({ pct: x.pct, cost: Number.isFinite(x.cost) ? x.cost : 0, blocks: x.blocks ?? 0 });
+    /* CLAUDE.md 7 (2026-12-03): хэмжигдээгүй багц = 0% — жингээрээ орно (хасахгүй) */
+    const p = x.pct == null || !Number.isFinite(x.pct) ? 0 : x.pct;
+    known.push({ pct: p, cost: Number.isFinite(x.cost) ? x.cost : 0, blocks: x.blocks ?? 0 });
   }
   const byCost = known.some((x) => x.cost > 0);
   let top = 0;

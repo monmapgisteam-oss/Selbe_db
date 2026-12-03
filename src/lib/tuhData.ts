@@ -2,7 +2,7 @@
  * ТУХ (ТӨСЛИЙН УДИРДЛАГЫН ХЭСЭГ) — БАГЦЫН ХЯНАЛТЫН САМБАРЫН ӨГӨГДӨЛ.
  */
 import { t as tr } from '@/lib/i18nCore';
-import { dayKey } from '@/lib/format';
+import { dayKey, prog0 } from '@/lib/format';
 import {
   CASHFLOW_NEW, CF_MONTH, HO_IPC, PKG_FAMILY_BY_BAGTS, bagtsKey, blockKey, contractAmountOf, hoAmount, pkgKeyOf,
 } from '@/lib/services';
@@ -80,7 +80,7 @@ export const TUH_STATUS: { key: TuhStatus; icon: string; label: () => string; to
   { key: 'run', icon: '●', label: () => tr('Хийгдэж байна'), tone: 'good' },
   { key: 'late', icon: '▲', label: () => tr('Хоцорсон'), tone: 'warn' },
   { key: 'todo', icon: '◌', label: () => tr('Эхлээгүй'), tone: 'bad' },
-  { key: 'unknown', icon: '?', label: () => tr('Хэмжигдээгүй'), tone: 'mute' },
+  { key: 'unknown', icon: '?', label: () => tr('Уншигдсангүй'), tone: 'mute' },
   { key: 'stopped', icon: '■', label: () => tr('Зогссон'), tone: 'bad' },
   { key: 'none', icon: '○', label: () => tr('Гэрээлээгүй'), tone: 'mute' },
 ];
@@ -250,25 +250,26 @@ export function progressOf(
   live: LiveMap | null = null,
   pkg?: PkgProgMap | null,
 ): number | null {
+  /* CLAUDE.md 7 (2026-12-03): эх уншигдсан ч тайлагнаагүй = 0%; `null` ЗӨВХӨН эх уншигдаагүй үед */
   if (pkg !== undefined) {
     const k = tuhPkgKey(p);
-    if (k) return pkg?.get(k)?.S ?? null;
+    if (k) return pkg ? prog0(pkg.get(k)?.S) : null;
   }
-  if (p.group === 'housing') return fill?.get(p.pkgKey) ?? null;
+  if (p.group === 'housing') return fill ? prog0(fill.get(p.pkgKey)) : null;
   if (p.group !== 'design' && p.pkgKey) {
     const f = fill?.get(p.pkgKey);
     if (f != null) return f;
   }
+  if (!live) return null;
   let top = 0;
   let base = 0;
   let plain: number | null = null;
   for (const r of p.rows) {
-    const v = rowProgress(r, live);
-    if (v == null) continue;
+    const v = prog0(rowProgress(r, live));
     const w = numOf(r[CASHFLOW_NEW.fields.budget]) ?? 0;
     if (w > 0) { top += w * v; base += w; } else plain ??= v;
   }
-  return base > 0 ? top / base : plain;
+  return base > 0 ? top / base : prog0(plain);
 }
 
 /**

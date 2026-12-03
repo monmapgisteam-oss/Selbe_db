@@ -401,7 +401,8 @@ export function buildModel(input: {
         contracted: p.contracted,
         progress,
         gap: gapPackage != null ? -gapPackage : useLag ? lag.gap : gapContract != null ? -gapContract : null,
-        nullAs: p.group === 'design' ? 'unknown' : 'todo',
+        /* гүйцэтгэл `null` = эх уншигдаагүй (тайлагнаагүй нь 0%) — «Уншигдсангүй» */
+        nullAs: 'unknown',
       }),
       statusBasis: basis,
       week,

@@ -244,7 +244,7 @@
 1. `src/lib/execPdf.ts:438` — PDF-ийн «Бодит гүйцэтгэл» хавтан `p.actual` (бүх багц)-ыг «Төлөвлөсөн (хуваарьтай багцаар)», «Зөрүү»-ний хажууд тавьсан нь буруу; хуваарьгүй багц хасагдсан үед (`planExcluded.length`) `p.actualLag` байх ёстой (дэлгэц `src/modules/ExecReport.tsx:440`, инфографик `src/lib/execInfographic.ts:264` тэгдэг). Итгэл: баттай.
 2. `src/modules/ExecReport.tsx:231`–`232` — толгойн хэмжигчид `value = prog.actual`, `plan = prog.planned` гэж хамралт шалгалгүй өгсөн нь буруу; доорх `PlanMeter` (`:459`) шиг `actualLag` ба `coverageOk(...) ? planned : null` байх ёстой. Итгэл: баттай (хүрээний зөрүү), нөлөө бага.
 3. `src/lib/execPdf.ts:413`, `src/modules/ExecReport.tsx:419` — шошго «Хүн цаг (ажилтан × 8 цаг, тооцоолсон)» буруу; утга нь маягтын хадгалсан `hun_tsag`, шошго «Хүн цаг (маягтаар)» байх ёстой (`src/lib/execInfographic.ts:348`, `src/lib/audienceReport.ts:558`, шалгуур `audienceReport.ui.check.mjs:428`). Итгэл: баттай.
-4. `src/lib/execReport.ts:650` — зогсонги багцын шүүлт `p.progress != null && p.progress < 5` нь хэмжигдээгүй (0%) багцыг орхиж байгаа нь буруу; `!pkgUnread` үед `(p.progress ?? 0) < 5` байх ёстой (PDF `src/lib/execPdf.ts:457` ба `src/lib/audienceReport.ts:207` тэгж тооцдог; CLAUDE.md 7-р дүрэм). Итгэл: баттай.
+4. ~~ЗАСАГДСАН 2026-12-03~~ — `src/lib/execReport.ts:650` — зогсонги багцын шүүлт `p.progress != null && p.progress < 5` нь хэмжигдээгүй (0%) багцыг орхиж байгаа нь буруу; `!pkgUnread` үед `(p.progress ?? 0) < 5` байх ёстой (PDF `src/lib/execPdf.ts:457` ба `src/lib/audienceReport.ts:207` тэгж тооцдог; CLAUDE.md 7-р дүрэм). Итгэл: баттай.
 5. `src/lib/audienceReport.ts:381`, `:456` — өрхийн тоог `num(prog.households)`-оор шууд бичсэн нь буруу; өрхийн мэдээлэл дутуу блоктой үед «Удирдлагын тайлан» шиг `householdsLabel` («N (дутуу)» / «—») байх ёстой. Итгэл: баттай.
 6. `src/modules/ExecReport.tsx:548` — «Багцын мөрд ороогүй гэрээ, олголт» мөрийн олголтыг `money2(givenUnlisted)` гэж үргэлж бичдэг тул зөвхөн гэрээ ороогүй үед «0.00» гарна; PDF (`src/lib/execPdf.ts:522`) шиг 0 үед «—» байх ёстой. Итгэл: баттай, нөлөө бага.
 7. `src/lib/execReport.ts:861` — AI-д өгөх зааварт хувь «аравтын нэг орон» гэсэн нь буруу; `pct()` үргэлж 2 орон гаргадаг (`src/lib/format.ts:60`), заавар «аравтын хоёр орон» байх ёстой. Итгэл: баттай, нөлөө бага.
@@ -261,4 +261,4 @@
 
 ## Засварын түүх
 
-— одоогоор алга
+- 2026-12-03 — №4 — src/lib/execReport.ts — «5%-иас доош» дүгнэлтэд тайлагнаагүй багц орно, эх уншигдаагүй бол дүгнэхгүй — CLAUDE.md 7 (хоосон явц = 0%), нийтлэг функц `prog0` / `progPct` (src/lib/format.ts).

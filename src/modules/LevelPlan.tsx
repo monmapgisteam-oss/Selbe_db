@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { t as tr } from '@/lib/i18nCore';
-import { pct } from '@/lib/format';
+import { pct, prog0 } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
 import { Data, userError } from '@/components/ui';
 import { useAuth } from '@/components/AuthGate';
@@ -233,7 +233,7 @@ export function LevelPlanBody({ d, initial = 1, initialPkg = '', canLink = false
     <div className={`${s.lvBody} ${LV_CLS[lvl]}`}>
       {d.failed.length > 0 && (
         <div className={s.warn} role="status">
-          {tr('Зарим эх уншигдсангүй — холбогдох нүд «—» (мэдээлэлгүй) харагдана: {0}', d.failed.map(failLabel).join(', '))}
+          {tr('Зарим эх уншигдсангүй — холбогдох мөрийн утга бүрэн биш байж болно: {0}', d.failed.map(failLabel).join(', '))}
         </div>
       )}
       <div className={s.bar}>
@@ -703,7 +703,7 @@ function GanttRow({ r, ax, nowX, W, MW, fold, mk }: {
       <td className={s.num}>{fmtDay(r.start)}</td>
       <td className={s.num}>{fmtDay(r.end)}</td>
       <td className={`${s.r} ${r.status === 'done' ? s.okInk : r.status === 'late' || r.status === 'behind' ? s.badInk : ''}`}>
-        {r.status === 'done' ? `✓ ${pct(100, 0)}` : notDone(r) ? tr('хийгдээгүй') : pct(r.actual, 0)}
+        {r.status === 'done' ? `✓ ${pct(100, 0)}` : notDone(r) ? tr('хийгдээгүй') : pct(prog0(r.actual), 0)}
       </td>
       <td className={`${s.num} ${fcLate ? s.badInk : ''}`}>{r.fc == null ? '' : fmtDay(r.fc)}</td>
       {tl(has ? (
@@ -869,7 +869,7 @@ function HeatRowView({ r, cols, dec, sum, fold, mk }: {
       <td className={s.r}>{r.w == null ? '' : pct(r.w, 1)}</td>
       <td className={s.num}>{r.start == null ? '' : fmtDay(r.start)}</td>
       <td className={s.num}>{r.end == null ? '' : fmtDay(r.end)}</td>
-      <td className={s.r}>{cum ? '' : pct(r.actual, 1)}</td>
+      <td className={s.r}>{cum ? '' : pct(prog0(r.actual), 1)}</td>
       {sum && <td className={`${s.r} ${s.sum}`}>{pct(r.sum ?? null, dec)}</td>}
       {r.note && r.cells.every((v) => v == null) ? (
         <td colSpan={r.cells.length} className={s.hRowNote}>{r.note}</td>

@@ -1,6 +1,6 @@
 /** Тоо, нэгжийн форматлагч — портал даяар нэг дүрэм. */
 
-import { getLocale } from '@/lib/i18nCore';
+import { getLocale, t as tr } from '@/lib/i18nCore';
 
 const L = 'en-US';
 
@@ -59,6 +59,14 @@ export const num = (v: number | null | undefined, d = 0): string =>
 export const PCT_DEC = 2;
 export const pct = (v: number | null | undefined, _d?: number): string =>
   v == null || !Number.isFinite(v) ? '—' : `${num(v, PCT_DEC)}%`;
+
+/**
+ * ЯВЦЫН ХУВЬ — CLAUDE.md 7-р дүрэм: тайлагнаагүй (хоосон) явц = 0%.
+ * Эх уншигдаагүй (сүлжээ / эрхийн алдаа) бол 0% биш «уншигдсангүй» — алдааг 0%-иар нуухгүй.
+ */
+export const prog0 = (v: number | null | undefined): number => (v == null || !Number.isFinite(v) ? 0 : v);
+export const progPct = (v: number | null | undefined, unread = false): string =>
+  (unread ? tr('уншигдсангүй') : pct(prog0(v)));
 
 /** м² → га */
 export const ha = (m2: number | null | undefined, d = 1): string =>

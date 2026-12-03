@@ -41,7 +41,7 @@ import {
 } from '@/lib/blockProgress';
 import { sumBy, maxOf } from '@/lib/agg';
 import { loadLandStatus, statusKey, statusRawsWhere, parcelAreasDeduped, landuseText, PARCEL_SHAPE_AREA, type LandStatus } from '@/lib/land';
-import { cat, mnt, money2, num, pct, PCT_DEC, shades, CAT_LIGHT, NO_DATA, km, monthKey, text } from '@/lib/format';
+import { cat, mnt, money2, num, pct, prog0, PCT_DEC, shades, CAT_LIGHT, NO_DATA, km, monthKey, text } from '@/lib/format';
 import { bagtsOrigin } from '@/lib/brief';
 import {
   loadHeadline, loadSocial, loadBudget, loadPkgProgress, latestPkgProgress, SESSION_TTL_MS,
@@ -846,18 +846,18 @@ function railStatOf(k: SecKey, d: DashData, dots: Dots): {
       const nw = { actual: pkgPct(isNetworkPack) };
       const n = infraPackList(isNetworkPack).length;
       return {
-        value: pp == null ? dots(d.planPkg) : nw.actual == null ? '—' : pct(nw.actual, 1),
+        value: pp == null ? dots(d.planPkg) : pct(prog0(nw.actual), 1),
         note: tr('{0} багц зурагт · гадна дулаан, ус', num(n)),
-        pct: nw.actual ?? undefined, tone: o.active,
+        pct: pp == null ? undefined : prog0(nw.actual), tone: o.active,
       };
     }
     case 'power': {
       const pw = { actual: pkgPct(isPowerPack) };
       const n = infraPackList(isPowerPack).length;
       return {
-        value: pp == null ? dots(d.planPkg) : pw.actual == null ? '—' : pct(pw.actual, 1),
+        value: pp == null ? dots(d.planPkg) : pct(prog0(pw.actual), 1),
         note: tr('{0} багц зурагт · гадна цахилгаан', num(n)),
-        pct: pw.actual ?? undefined, tone: o.active,
+        pct: pp == null ? undefined : prog0(pw.actual), tone: o.active,
       };
     }
     case 'source': {
@@ -1725,11 +1725,12 @@ function ScheduleDetail({ fin, prog, bagts, pkgProg, pkgVol, planPkg }: {
         <Data q={planPkg} loading={tr('Татаж байна…')}>
           {(pp) => {
             const rows = planPkgRows(pp, pkgLabelOf)
-              .filter((x) => x.actual != null && x.planned != null)
+              /* CLAUDE.md 7: гүйцэтгэл тайлагнаагүй багц = 0% (жагсаалтаас хасахгүй) */
+              .filter((x) => x.planned != null)
               .map((x) => ({
                 key: x.key, label: x.label,
-                planned: x.planned as number, actual: x.actual as number,
-                gap: (x.planned as number) - (x.actual as number),
+                planned: x.planned as number, actual: prog0(x.actual),
+                gap: (x.planned as number) - prog0(x.actual),
               }))
               .sort((a, b2) => b2.gap - a.gap);
             return rows.length ? (
@@ -2249,10 +2250,10 @@ function BagtsDetail({ q, prog, hist, pkgProg, pkgVol, planPkg, flt, onFlt }: {
                 items={heatBars(withPlan, (x) => ({
                   key: x.key,
                   label: tr(x.label),
-                  value: x.actual,
+                  value: prog0(x.actual),
                   display: x.planned == null
-                    ? pct(x.actual, 1)
-                    : tr('{0} / төл. {1}', pct(x.actual, 1), pct(x.planned, 1)),
+                    ? pct(prog0(x.actual), 1)
+                    : tr('{0} / төл. {1}', pct(prog0(x.actual), 1), pct(x.planned, 1)),
                 }))}
               />
             );

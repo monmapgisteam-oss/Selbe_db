@@ -564,7 +564,7 @@ export function PkgBoard({ r, m, extra = null, themes = new Set(), onOpen, onOpe
           <Card title={tr('Гүйцэтгэлийн явц')} note={tr('төлөвлөгөө ба бодит гүйцэтгэл, сараар')} wide>
             {r.prog
               ? <Lazy minH={260}>{() => <ProgChart months={r.prog!} title="" loading={m.loading.has('plan')} planFailed={r.planFailed} />}</Lazy>
-              : <p className={b.empty}>{r.progress == null ? tr('Гүйцэтгэл хэмжигдээгүй.')
+              : <p className={b.empty}>{r.progress == null ? tr('Гүйцэтгэл уншигдсангүй.')
                 : r.byPackage ? tr('Багцын гүйцэтгэл {0} — хуваарийн муруй алга.', pct(r.progress, 2))
                   : tr('Бодит гүйцэтгэл {0} — хуваарийн муруй алга.', pct(r.progress, 2))}</p>}
           </Card>

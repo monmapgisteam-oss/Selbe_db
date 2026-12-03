@@ -13,7 +13,7 @@ import {
 } from '@/lib/blockProgress';
 import { loadSheetRows, sheetBagtsNames, type SheetRow, type SheetRowOpts } from '@/modules/sheet/sheetRows';
 import { register } from '@/lib/dataBus';
-import { num, pct, text } from '@/lib/format';
+import { num, pct, prog0, text } from '@/lib/format';
 
 const HUE = LAYER_BY_ID['mon:building'].hue;
 const F = BUILDING.fields;
@@ -80,7 +80,7 @@ type Agg = {
   ail: number;
 };
 
-/** Дундаж — бөглөгдөөгүй блокийг ОРУУЛАХГҮЙ (0 гэж тоовол дундаж худал буурна) */
+/** Дундаж — хоосон утгыг алгасна. Явцын дунджид дуудагч хоосныг `prog0`-оор 0 болгож өгнө (CLAUDE.md 7) */
 const meanOf = (vals: (number | null)[]) => {
   const xs = vals.filter((v): v is number => v != null);
   return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
@@ -240,7 +240,8 @@ export async function loadBuildings() {
         return {
           key: no,
           label: `${no} · ${phaseName.get(no) ?? ''}`.trim(),
-          value: meanOf(hit.map((b) => b.phases.get(no)!)),
+          /* CLAUDE.md 7: үе шатаа тайлагнаагүй блок = 0% — бүх блокоор дундажлана */
+          value: meanOf(uniq.map((b) => prog0(b.phases.get(no)))),
           blocks: hit.length,
           oids: blocks.filter((b) => hitKeys.has(b.key)).map((b) => b.oid),
           keys: hit.map((b) => b.key),
@@ -352,11 +353,10 @@ function useBagtsWorks(layerBagts: string | null): Async<BagtsData | null> {
         if (!work) continue;
         seen.push(work);
         const e = byWork.get(work) ?? { no: r.no, order: 0, vals: new Map() };
-        const p = r.progress == null ? null : r.progress * 100;
-        if (p != null) {
-          const prev = e.vals.get(r.block);
-          e.vals.set(r.block, prev == null ? p : Math.max(prev, p));
-        }
+        /* CLAUDE.md 7: тайлагнаагүй нүд = 0% (дунджаас хасахгүй) */
+        const p = prog0(r.progress == null ? null : r.progress * 100);
+        const prev = e.vals.get(r.block);
+        e.vals.set(r.block, prev == null ? p : Math.max(prev, p));
         byWork.set(work, e);
       }
       if (seen.length > orderOf.size) orderOf = new Map(seen.map((w, i) => [w, i]));
@@ -409,8 +409,8 @@ export function MonitorBagts({ bagts }: { bagts: string }) {
                 items={d.works.map((w) => ({
                   key: `${w.no}|${w.name}`,
                   label: w.name,
-                  value: w.pct ?? null,
-                  display: w.pct == null ? tr('мэдээлэлгүй') : tr('{0} · {1} блок', pct(w.pct, 1), num(w.blocks)),
+                  value: prog0(w.pct),
+                  display: tr('{0} · {1} блок', pct(prog0(w.pct), 1), num(w.blocks)),
                 }))}
               />
             </Section>
@@ -428,12 +428,11 @@ export type TaskPerfData = {
   version: string;             // «2026-07-20» — сүүлийн бөглөсөн огноо
   overall: number | null;      // «Б. Барилга угсралтын ажил» мөрийн гүйцэтгэл (0–100)
   headers: HeaderWork[];       // Б1…Б5 дэд үе шатууд
-  /** Нийт навч ажил — мэдээлэлгүй (null) нүд ОРНО (`noData`-г үзнэ үү) */
+  /** Нийт навч ажил — тайлагнаагүй (null) нүд «Эхлээгүй»-д ОРНО (CLAUDE.md 7) */
   taskCount: number;
   done: number;                // дууссан (гүйц ≥ 1)
   inProgress: number;          // явцтай (0 < гүйц < 1)
-  notStarted: number;          // эхлээгүй — ЯГ 0 бичигдсэн (null ОРОХГҮЙ)
-  noData: number;
+  notStarted: number;          // эхлээгүй — 0 эсвэл тайлагнаагүй (null = 0%)
   /** Энэ блокийн «Б.» мөрийн түүх — явцын муруйд */
   hist: BlockHistory;
   key: string;
@@ -528,22 +527,22 @@ export function useTaskPerf(b: PickedBuilding | null): Async<TaskPerfData | null
       if (r.date > maxDate) maxDate = r.date;
     }
 
-    let done = 0, inProgress = 0, notStarted = 0, noData = 0;
+    let done = 0, inProgress = 0, notStarted = 0;
     for (const [k, r] of win) {
       if (r.level !== 5) continue;
       if (!isConstructionNo(phase.get(k))) continue;
       const p = r.progress;
-      if (p == null) noData += 1;
-      else if (p >= 1) done += 1; else if (p > 0) inProgress += 1; else notStarted += 1;
+      /* CLAUDE.md 7: тайлагнаагүй ажил = 0% → «Эхлээгүй» */
+      if (p != null && p >= 1) done += 1; else if (p != null && p > 0) inProgress += 1; else notStarted += 1;
     }
-    const taskCount = done + inProgress + notStarted + noData;
+    const taskCount = done + inProgress + notStarted;
     if (!taskCount && !cell) return null;
 
     return {
       version: cell?.date || maxDate,
       overall: cell?.overall ?? null,
       headers: phasesOf(cell),
-      taskCount, done, inProgress, notStarted, noData,
+      taskCount, done, inProgress, notStarted,
       hist, key,
     };
   }, [bagts, blok]);
@@ -559,7 +558,7 @@ const emptyPerf = (cell: Cell): Omit<TaskPerfData, 'hist' | 'key'> => ({
   version: cell.date,
   overall: cell.overall,
   headers: phasesOf(cell),
-  taskCount: 0, done: 0, inProgress: 0, notStarted: 0, noData: 0,
+  taskCount: 0, done: 0, inProgress: 0, notStarted: 0,
 });
 
 /** Сонгосон барилга — БАГЦ + БЛОК хосоор (блокийн нэр багц дотор л давтагдахгүй) */
@@ -588,21 +587,20 @@ export function MonitorGeneral({ b, q }: { b: PickedBuilding | null; q: Async<Ta
           <>
             <Section tone="primary" title={tr('{0} — нийт гүйцэтгэл', b.blok)} note={d.version}>
               <Col gap="sm">
-                <Ring value={d.overall} color={HUE} size="md" label={tr('угсралт')} />
+                <Ring value={prog0(d.overall)} color={HUE} size="md" label={tr('угсралт')} />
                 <Note>
                   {d.overall == null
-                    ? tr('Барилга угсралтын ажлын гүйцэтгэл хараахан бөглөгдөөгүй.')
+                    ? tr('Барилга угсралтын ажлын гүйцэтгэл тайлагнаагүй тул 0%.')
                     : tr('«Б. Барилга угсралтын ажил» үе шатын гүйцэтгэл (Бэлтгэл ажил ороогүй). Задаргаа «{0}» ажлаар.', num(d.taskCount))}
                 </Note>
               </Col>
             </Section>
 
             <Section title={tr('Ажлын төлөв')} note={tr('{0} ажил', num(d.taskCount))}>
-              <Stats cols={4}>
+              <Stats cols={3}>
                 <Stat value={num(d.done)} unit={tr('ажил')} label={tr('Дууссан')} color="var(--good)" />
                 <Stat value={num(d.inProgress)} unit={tr('ажил')} label={tr('Явцтай')} color={HUE} accent />
                 <Stat value={num(d.notStarted)} unit={tr('ажил')} label={tr('Эхлээгүй')} color="var(--ink-3)" />
-                <Stat value={num(d.noData)} unit={tr('ажил')} label={tr('Мэдээлэлгүй')} color="var(--ink-3)" />
               </Stats>
             </Section>
           </>

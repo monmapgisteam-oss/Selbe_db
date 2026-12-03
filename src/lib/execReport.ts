@@ -647,7 +647,8 @@ export function execFindings(x: ExecReport): ExecFinding[] {
   }
 
   /* ── Гүйцэтгэл ── */
-  const stalled = x.prog.packs.filter((p) => p.kind === 'build' && p.progress != null && p.progress < 5);
+  /* CLAUDE.md 7: тайлагнаагүй багц = 0% → энд орно; эх уншигдаагүй бол дүгнэхгүй */
+  const stalled = x.prog.pkgUnread ? [] : x.prog.packs.filter((p) => p.kind === 'build' && (p.progress ?? 0) < 5);
   if (stalled.length) {
     out.push({
       sev: 'bad',

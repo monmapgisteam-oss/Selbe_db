@@ -36,7 +36,7 @@ import {
 } from '@/lib/services';
 import { sqlStr } from '@/lib/query';
 import { mapPkgKeySet, mapPkgLayers } from '@/lib/pkgAlias';
-import { mnt, money2, MNT_DEC, num, pct, monthKey } from '@/lib/format';
+import { mnt, money2, MNT_DEC, num, pct, prog0, monthKey } from '@/lib/format';
 import {
   loadGdashCf, loadContractSum, loadHseNow, loadReasonOids, loadSubPkgLayers,
   loadCfPlan, cashflowCurve, housingMoney, pkgCostWeight, loadBuildPkgs,
@@ -1034,12 +1034,13 @@ function FinCharts({
         const g = wbsGroupPct(wbs.data.rows, wbs.data.calc, spec.wbs ?? []);
         return { spec, base: g.base, pctVal: g.pct };
       })
-      .filter((x) => x.pctVal != null)
+      /* CLAUDE.md 7: хэмжигдээгүй бүлэг = 0%. Орон сууц (`housingNow`) хоосон = тусдаа эх уншигдаагүй — харуулахгүй */
+      .filter((x) => x.pctVal != null || !x.spec.housing)
       .map((x) => ({
         key: x.spec.lvl3 ?? (x.spec.housing ? 'housing' : (x.spec.wbs ?? []).join('+')),
         label: x.spec.label,
-        value: x.pctVal as number,
-        display: pct(x.pctVal as number, 1),
+        value: prog0(x.pctVal),
+        display: pct(prog0(x.pctVal), 1),
         tipValue: pct(x.pctVal as number, 1),
         hint: [
           x.spec.housing
@@ -1104,7 +1105,7 @@ function FinCharts({
       >
         <Data q={wbs} minH={150}>
           {() => (wbsBars.length === 0
-            ? <Empty label={tr('Гүйцэтгэл хэмжигдээгүй')} />
+            ? <Empty label={tr('Харуулах бүлэг алга.')} />
             : (
               <Bars
                 color={BAR_HUE}
