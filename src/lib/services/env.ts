@@ -75,7 +75,6 @@ export const HABEA_SVC = {
   uzHazard: `${ENT_HOSTED}/service_00dfa6d8bb0f4920bb13364411bb068e`,
   uzAutocrane: `${ENT_HOSTED}/service_4d63bab70b8849abb20eb2b8917b948f`,
   uzPump: `${ENT_HOSTED}/service_72a6df0a2e214c10bab574893cf5ca22`,
-  uzGondola: `${ENT_HOSTED}/service_0cf2eaedd0374eca8cca2f59cb22b95e`,
   /** Дүүжинт өргүүрийн асуумж (`hse_gondola_hoist`, 2026-11-30) — дүүжинт өргүүр (g01–g19) ба барилгын өргүүр
       (h01–h21) хоёр хэсэгтэй; нийтлэг талбарууд бусад үзлэгтэй ижил. */
   uzHoist: `${ENT_HOSTED}/service_1654c6b3be4f4f16b09713227fca1741`,
