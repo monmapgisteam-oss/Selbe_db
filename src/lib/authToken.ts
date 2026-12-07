@@ -76,20 +76,10 @@ export function allowDevWrite(rule: DevWriteRule): void {
   if (!devWriteRules.includes(rule)) devWriteRules.push(rule);
 }
 export function devWriteAllowed(url: string, params: Record<string, string>): boolean {
-  if (devWriteOpen()) return true;
   /* Хаягт query string байвал ХОРИГЛОНО — ArcGIS нь URL-ийн параметрийг (`deletes` · `adds` г.м.) биетэй нийлүүлдэг тул
      дүрэм зөвхөн биеийг шалгавал тойрч гарах боломжтой байв (2026-11-23 аудит) */
   if (url.includes('?')) return false;
   return devWriteRules.some((r) => { try { return r(url, params); } catch { return false; } });
-}
-/**
- * DEV ТОКЕНООР БҮХ БИЧИЛТИЙГ НЭЭХ ТУГ (2026-12-07, хэрэглэгч: «токеноор системийг dev серверт бүрэн ажиллах боломжтой
- * болго»). `.env.development.local`-д `DEV_WRITE=1` гэж ИЛ тавьсан үед л (`next.config.mjs` → `NEXT_DEV_WRITE`,
- * development + нэвтрэлт унтраалттай үед л багцад орно) ба dev токены гурван хаалт (`devTokenFor`) давсан үед л үнэн.
- * ⚠️ Туг асаалттай үед localhost-оос хийсэн хадгалалт АМЬД өгөгдөлд бичигдэнэ. Туггүй бол өмнөх шигээ зөвхөн уншина.
- */
-export function devWriteOpen(): boolean {
-  return process.env.NEXT_DEV_WRITE === '1' && devToken() != null;
 }
 export function devToken(): string | null {
   return devTokenFor({
@@ -136,7 +126,6 @@ export async function registerDevToken(server: string): Promise<boolean> {
     if (!devWriteOpen()) esriConfig.request.interceptors?.push({
       urls: server,
       before: (p: { url: string }) => {
-        if (devWriteOpen()) return;
         if (isWriteEndpoint(p.url)) throw new Error(DEV_WRITE_BLOCKED());
       },
     });
