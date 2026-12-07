@@ -167,7 +167,7 @@ async function attemptRequest(
   const userTok = hostOk ? tokenParam() : {};
   if (always && !hostOk) warnForeignHost(full);
   /* Dev токен ЗӨВХӨН уншина — admin токеноор production-д бичихгүй (нарийн зөвшөөрөл: `devWriteAllowed`) */
-  if (userTok.token && userTok.token === devToken() && !readReq && isWriteEndpoint(full) && !devWriteAllowed(full, p)) {
+  if (userTok.token && userTok.token === devToken() && !readReq && isWriteEndpoint(full) && !devWriteAllowed(full, p) && !devWriteOpen()) {
     throw new ArcGISError(DEV_WRITE_BLOCKED(), full);
   }
   const body = always

@@ -101,8 +101,25 @@ export function devToken(): string | null {
 }
 
 /**
+ * DEV ХЭРЭГЛЭГЧ (2026-12-07, хэрэглэгч: «токеноор системийг dev серверт бүрэн ашиглах»). `.env.development.local`-ийн
+ * `NEXT_PUBLIC_DEV_USER` тавигдсан БА dev токен хүчинтэй (development · нэвтрэлт унтраалттай · localhost) үед л — портал тэр
+ * хэрэглэгчээр нэвтэрсэн мэт ажиллаж (`AuthGate`), dev токеноор БИЧИЛТ нээгдэнэ. Тавиагүй бол урьдын адил зөвхөн уншина.
+ * Production-д `devToken()` үргэлж `null` тул энэ ч `null`.
+ */
+export function devUser(): string | null {
+  if (!devToken()) return null;
+  const u = (process.env.NEXT_PUBLIC_DEV_USER ?? '').trim().toLowerCase();
+  return u || null;
+}
+/** Dev токеноор бичих нээлттэй юу — `devUser()` тавигдсан үед л */
+export const devWriteOpen = (): boolean => !!devUser();
+/** Dev итгэмжлэлийн хугацаа — токены жинхэнэ хугацааг мэдэхгүй тул урт; дуусвал сервер 498 буцаана */
+const DEV_CRED_MS = 30 * 24 * 3_600_000;
+
+/**
  * Dev токеныг JS API-ийн IdentityManager-т бүртгэнэ — газрын зургийн давхарга (FeatureLayer) ч түүгээр уншина.
  * REST зам (`query.ts` → `tokenParam`) үүнээс хамаарахгүй. `AuthGate` нэвтрэлт унтраалттай салаанд дуудна.
+ * `devUser()` тавигдсан бол порталын итгэмжлэлийг тэр нэрээр бүртгэнэ (`getAuth` · `authToken` түүнийг уншина).
  * @param server Enterprise серверийн үндэс (`entInterceptor.ENT_SERVER`)
  */
 export async function registerDevToken(server: string): Promise<boolean> {
@@ -110,10 +127,13 @@ export async function registerDevToken(server: string): Promise<boolean> {
   if (!t || !server) return false;
   try {
     const { default: esriId } = await import('@arcgis/core/identity/IdentityManager');
-    esriId.registerToken({ server, token: t, expires: Date.now() + 2 * 3_600_000 });
-    /* JS API-ийн бичилт (`FeatureLayer.applyEdits`) ч dev токеноор явахгүй — `query.ts`-ийн хаалттай ижил */
+    const u = devUser();
+    esriId.registerToken({ server, token: t, expires: Date.now() + (u ? DEV_CRED_MS : 2 * 3_600_000), ...(u ? { userId: u } : {}) });
+    if (u) esriId.registerToken({ server: `${AUTH.portalUrl.replace(/\/+$/, '')}/sharing/rest`, token: t, userId: u, expires: Date.now() + DEV_CRED_MS });
+    /* JS API-ийн бичилт (`FeatureLayer.applyEdits`) ч dev токеноор явахгүй — `query.ts`-ийн хаалттай ижил.
+       `devWriteOpen()` үед хаалт тавихгүй (2026-12-07). */
     const { default: esriConfig } = await import('@arcgis/core/config');
-    esriConfig.request.interceptors?.push({
+    if (!devWriteOpen()) esriConfig.request.interceptors?.push({
       urls: server,
       before: (p: { url: string }) => {
         if (devWriteOpen()) return;
@@ -291,8 +311,11 @@ export async function refreshAfterTokenError(sent: string | null): Promise<boole
  * ПОРТАЛЫН хаяг мөн үү (`AuthGate`-ийн бүртгэсэн `<portal>/sharing`-ийн суурь).
  */
 export function isPortalUrl(url: string): boolean {
-  if (!sharing) return false;
-  const base = sharing.replace(/\/sharing\/?$/i, '').replace(/\/+$/, '');
+  /* 2026-12-07 (tezu-bonu салаанаас): нэвтрэлт унтраалттай dev горимд `registerIdentity` дуудагдахгүй тул `sharing` хоосон —
+     dev токентой бол тохиргооны порталын хаягийг ашиглана (урьд нь порталын PDF, item токенгүй явж уншигддаггүй байв) */
+  const src = sharing || (devToken() ? `${AUTH.portalUrl.replace(/\/+$/, '')}/sharing` : '');
+  if (!src) return false;
+  const base = src.replace(/\/sharing\/?$/i, '').replace(/\/+$/, '');
   return !!base && url.startsWith(`${base}/`);
 }
 

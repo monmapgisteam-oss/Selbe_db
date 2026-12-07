@@ -233,7 +233,7 @@
 
 ### Токены амьдралын мөчлөг (`src/lib/authToken.ts`)
 
-- `authToken()` (мөр 118) — IdentityManager-ийн итгэмжлэлээс токен; dev токен зөвхөн `development` + `appId` хоосон + localhost.
+- `authToken()` (мөр 118) — IdentityManager-ийн итгэмжлэлээс токен; dev токен зөвхөн `development` + `appId` хоосон + localhost. `NEXT_PUBLIC_DEV_USER` тавигдсан бол (2026-12-07) порталын итгэмжлэлийг тэр нэрээр бүртгэж, `AuthGate` тэр хэрэглэгчээр нэвтэрсэн төлөвт орж, dev токеноор бичилт нээгдэнэ (`devWriteOpen`).
 - `ensureFreshToken(force)` (мөр 235) — дуусахад 90 секундээс бага үлдсэн бол сэргээнэ; зэрэг дуудлага нэг `refreshing`-ийг хуваалцана.
 - Хүсэлт 498 / 499 авбал `refreshAfterTokenError` (мөр 263; 30 секундын завсарлага) → нэг удаа дахин илгээнэ (`query.ts`).
 - Сэргээлтийн алдааг `classifyRefreshError` сүлжээ / үхсэн / тодорхойгүй гэж ангилна. Үхсэн бол `markDead` (өмнө нь токен харсан, гарч байгаа биш үед) → `sessionDead` → `AuthNotice`-ийн `SessionExpired` цонх («Дахин нэвтрэх», «Дахин шалгах» = `retrySession` мөр 207, «Түр хаах» = `dismissSessionDead` мөр 165, 10 минут чимээгүй).
@@ -337,4 +337,5 @@
 
 ## Засварын түүх
 
-— одоогоор алга
+- 2026-12-07 — src/lib/authToken.ts (`isPortalUrl`) — нэвтрэлт унтраалттай dev горимд dev токентой бол порталын хаягийг тохиргооноос авна; порталын PDF, item токентой уншигдана (tezu-bonu салаанаас авсан засвар).
+- 2026-12-07 — src/lib/authToken.ts (`devUser`, `devWriteOpen`, `registerDevToken`), src/components/AuthGate.tsx, src/lib/query.ts — `.env.development.local`-ийн `NEXT_PUBLIC_DEV_USER` тавигдсан үед локал dev сервер (development · нэвтрэлт унтраалттай · localhost) тэр хэрэглэгчээр нэвтэрсэн мэт ажиллаж (`status: signed-in`), dev токеноор бичилт нээгдэнэ (хадгалах, илгээх, батлах, автомат синк). Тавиагүй бол урьдын адил зөвхөн уншина; production-д нөлөөгүй.
