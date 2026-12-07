@@ -13,7 +13,7 @@ import { useEffect } from 'react';
 import { subscribeData, dropCaches } from '@/lib/dataBus';
 import { queryFeatures } from '@/lib/query';
 import { applyAll } from '@/lib/tableWrite';
-import { canAutoSync } from '@/lib/caps';
+import { canPublicSync } from '@/lib/caps';
 import { currentUser } from '@/lib/who';
 import { loadProjectPlan } from '@/lib/projectPlanInputs';
 import { loadHoRows, groupHo } from '@/lib/ipc';
@@ -231,6 +231,8 @@ async function writeTable(t: keyof PublicTables, wanted: readonly PubRow[], now:
 
 const DEBOUNCE_MS = 15_000;
 const BOOT_DELAY_MS = 8_000;
+/** 2026-12-07 (хэрэглэгч): портал нээлттэй байхад 15 минут тутам — эх (жишээ нь «ХАБЭА» маягт) порталаас гадуур шинэчлэгддэг */
+export const PERIOD_MS = 15 * 60_000;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inflight: Promise<PublicSyncResult> | null = null;
 let again = false;
@@ -249,7 +251,7 @@ export function runPublicSync(): Promise<PublicSyncResult> {
     const now = Date.now();
     const res: PublicSyncResult = { at: now, tables: {}, failed: [] };
     if (disabled) { res.failed.push(`disabled: ${disabled}`); return res; }
-    if (!canAutoSync(currentUser())) { res.failed.push('no-cap'); return res; }
+    if (!canPublicSync(currentUser())) { res.failed.push('no-cap'); return res; }
     try {
       /* 2026-11-11 (аудит): энэ хөтчийн хуучин кэшээр өөр хэрэглэгчийн шинэ тоог дарж бичихгүй — шинээр уншина */
       dropCaches();
@@ -290,8 +292,10 @@ export function startPublicSync(): () => void {
   if (typeof window === 'undefined') return () => {};
   const unsub = subscribeData(() => schedulePublicSync());
   schedulePublicSync(BOOT_DELAY_MS);
+  const tick = setInterval(() => schedulePublicSync(0), PERIOD_MS);
   return () => {
     unsub();
+    clearInterval(tick);
     if (timer) { clearTimeout(timer); timer = null; }
   };
 }

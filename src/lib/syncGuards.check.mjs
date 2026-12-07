@@ -50,6 +50,11 @@ assert.equal(CAPS.canAutoSync('appr'), true);
 assert.equal(CAPS.canAutoSync('other'), false, 'бусад эрх sync ажиллуулахгүй');
 assert.equal(CAPS.canAutoSync('viewer'), false, 'эрхгүй хэрэглэгч');
 assert.equal(CAPS.canAutoSync(null), false, 'хэрэглэгч тодорхойгүй');
+/* 2026-12-07: нийтийн вэб ба «Нэгтгэл гүйцэтгэл»-ийн автомат шинэчлэлт — нэвтэрсэн дурын хэрэглэгч */
+assert.equal(CAPS.canPublicSync('viewer'), true, 'эрхгүй ч нэвтэрсэн хэрэглэгч нийтийн вэбийг шинэчилнэ');
+assert.equal(CAPS.canPublicSync('other'), true);
+assert.equal(CAPS.canPublicSync(null), false, 'нэвтрээгүй бол ажиллахгүй');
+assert.equal(CAPS.canPublicSync(''), false);
 
 /* ── Реле зөвхөн https эсвэл локал ── */
 assert.equal(relayUrlOk('https://selbe-agent.workers.dev'), true);
