@@ -337,4 +337,5 @@
 
 ## Засварын түүх
 
+- 2026-12-07 — src/lib/authToken.ts (`isPortalUrl`) — нэвтрэлт унтраалттай dev горимд dev токентой бол порталын хаягийг тохиргооноос авна; порталын PDF, item токентой уншигдана (tezu-bonu салаанаас авсан засвар).
 - 2026-12-07 — src/lib/authToken.ts (`devUser`, `devWriteOpen`, `registerDevToken`), src/components/AuthGate.tsx, src/lib/query.ts — `.env.development.local`-ийн `NEXT_PUBLIC_DEV_USER` тавигдсан үед локал dev сервер (development · нэвтрэлт унтраалттай · localhost) тэр хэрэглэгчээр нэвтэрсэн мэт ажиллаж (`status: signed-in`), dev токеноор бичилт нээгдэнэ (хадгалах, илгээх, батлах, автомат синк). Тавиагүй бол урьдын адил зөвхөн уншина; production-д нөлөөгүй.

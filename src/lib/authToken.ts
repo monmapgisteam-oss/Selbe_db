@@ -300,8 +300,11 @@ export async function refreshAfterTokenError(sent: string | null): Promise<boole
  * ПОРТАЛЫН хаяг мөн үү (`AuthGate`-ийн бүртгэсэн `<portal>/sharing`-ийн суурь).
  */
 export function isPortalUrl(url: string): boolean {
-  if (!sharing) return false;
-  const base = sharing.replace(/\/sharing\/?$/i, '').replace(/\/+$/, '');
+  /* 2026-12-07 (tezu-bonu салаанаас): нэвтрэлт унтраалттай dev горимд `registerIdentity` дуудагдахгүй тул `sharing` хоосон —
+     dev токентой бол тохиргооны порталын хаягийг ашиглана (урьд нь порталын PDF, item токенгүй явж уншигддаггүй байв) */
+  const src = sharing || (devToken() ? `${AUTH.portalUrl.replace(/\/+$/, '')}/sharing` : '');
+  if (!src) return false;
+  const base = src.replace(/\/sharing\/?$/i, '').replace(/\/+$/, '');
   return !!base && url.startsWith(`${base}/`);
 }
 
