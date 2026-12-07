@@ -19,6 +19,11 @@ const nextConfig = {
     NEXT_DEV_ARCGIS_TOKEN: process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_AUTH_OFF === '1'
       ? (process.env.ARCGIS_ADMIN_TOKEN ?? '')
       : '',
+    // ⚠️ 2026-12-07 (хэрэглэгч: «токеноор системийг dev серверт бүрэн ажиллах боломжтой болго»): dev токеноор БИЧИХ туг.
+    //    ЗӨВХӨН `next dev` + NEXT_PUBLIC_AUTH_OFF=1 + `.env.development.local`-ын DEV_WRITE=1 үед '1'; `next build`-д ҮРГЭЛЖ хоосон.
+    NEXT_DEV_WRITE: process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_AUTH_OFF === '1' && process.env.DEV_WRITE === '1'
+      ? '1'
+      : '',
   },
   trailingSlash: true,
   images: { unoptimized: true },

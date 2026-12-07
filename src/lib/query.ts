@@ -1,6 +1,6 @@
 import { t as tr } from '@/lib/i18nCore';
 import {
-  tokenParam, devToken, devWriteAllowed, isWriteEndpoint, DEV_WRITE_BLOCKED, ensureFreshToken, isTokenError, describeArcgisError, refreshAfterTokenError, isPortalUrl,
+  tokenParam, devToken, devWriteAllowed, devWriteOpen, isWriteEndpoint, DEV_WRITE_BLOCKED, ensureFreshToken, isTokenError, describeArcgisError, refreshAfterTokenError, isPortalUrl,
   lastRefreshFail, sessionDead,
 } from '@/lib/authToken';
 import { writeEpoch } from '@/lib/dataBus';
@@ -306,7 +306,7 @@ const BEACON_BODY_MAX = 63_000;
 export function arcgisBeacon(url: string, params: Record<string, string>): boolean {
   if (typeof fetch !== 'function' || !(isOrgUrl(url) || isPortalUrl(url))) return false;
   const tok = tokenParam();
-  if (tok.token && tok.token === devToken() && isWriteEndpoint(url)) return false;
+  if (tok.token && tok.token === devToken() && isWriteEndpoint(url) && !devWriteOpen()) return false;
   const body = new URLSearchParams({ f: 'json', ...params, ...tok }).toString();
   if (body.length > BEACON_BODY_MAX) return false;
   try {

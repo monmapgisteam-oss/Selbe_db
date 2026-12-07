@@ -83,4 +83,19 @@ console.log('  ✓ ажиллагаа — localhost л; LAN/домэйн/SSR/pro
   assert.ok(/"dev": "next dev -H 127\.0\.0\.1/.test(readFileSync('package.json', 'utf8')), 'dev сервер зөвхөн localhost');
 }
 
+/* ── 5. Бичих туг (2026-12-07) — `DEV_WRITE=1` ИЛ тавьсан үед л, development + AUTH_OFF үед л багцад орно; анхдагч нь хаалттай ── */
+{
+  assert.match(cfg, /NEXT_DEV_WRITE: process\.env\.NODE_ENV === 'development' && process\.env\.NEXT_PUBLIC_AUTH_OFF === '1' && process\.env\.DEV_WRITE === '1'\s*\n\s*\? '1'\s*\n\s*: '',/,
+    'next.config.mjs: NEXT_DEV_WRITE нь development + AUTH_OFF + DEV_WRITE=1 үед л');
+  assert.ok(at.includes("return process.env.NEXT_DEV_WRITE === '1' && devToken() != null;"), 'devWriteOpen: туг + dev токены гурван хаалт');
+  const { devWriteOpen, devWriteAllowed } = await import('../src/lib/authToken.ts');
+  assert.equal(devWriteOpen(), false, 'туггүй үед бичилт хаалттай');
+  assert.equal(devWriteAllowed('https://x/FeatureServer/0/applyEdits', { adds: '[]' }), false, 'туггүй үед дүрэмгүй бичилт хаалттай');
+  const saved = process.env.NEXT_DEV_WRITE;
+  process.env.NEXT_DEV_WRITE = '1';
+  try { assert.equal(devWriteOpen(), false, 'туг дангаараа хангалтгүй — dev токен (localhost · development) байх ёстой'); }
+  finally { if (saved === undefined) delete process.env.NEXT_DEV_WRITE; else process.env.NEXT_DEV_WRITE = saved; }
+  console.log('  ✓ бичих туг — анхдагч хаалттай; DEV_WRITE=1 + dev токен хоёул байж нээгдэнэ');
+}
+
 console.log('✅ devToken.check: dev токен зөвхөн локал dev сервер, нэвтрэлт унтраалттай үед');

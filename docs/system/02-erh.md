@@ -285,4 +285,4 @@
 
 ## Засварын түүх
 
-— одоогоор алга
+- 2026-12-07 · `src/lib/authToken.ts`, `src/lib/query.ts`, `next.config.mjs`, `tools/devToken.check.mjs` · Dev токеноор бичих туг нэмэв (`devWriteOpen`). `.env.development.local`-д `DEV_WRITE=1` гэж тавьсан үед л локал dev сервер (localhost, нэвтрэлт унтраалттай) амьд өгөгдөлд хадгална. Туггүй бол өмнөх шигээ зөвхөн уншина. Нэвтрэлтээс хамаардаг автомат шинэчлэлт (`usePublicSync`, `useHoSync`, `usePlanSync`, `useZuragPlanSync`) dev дээр асахгүй хэвээр.
