@@ -13,7 +13,7 @@ import { ENT_SERVER, installEntInterceptor } from '@/lib/entInterceptor';
 import { clearMetaCache } from '@/lib/metaCache';
 import {
   cancelSignOut, dismissSessionDead, ensureFreshToken, noteSignOut, primeServerCredential, registerIdentity,
-  retrySession, sessionDead, subscribeSessionDead, registerDevToken,
+  retrySession, sessionDead, subscribeSessionDead, registerDevToken, devUser,
 } from '@/lib/authToken';
 import { hasUnsavedWork } from '@/components/LocaleToggle';
 import { armSignOutCleanup } from '@/lib/signOutCleanup';
@@ -172,8 +172,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Тохируулаагүй бол нэвтрэлтгүйгээр ажиллана
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!AUTH.appId) { setStatus('off'); void registerDevToken(ENT_SERVER); return; }
+    if (!AUTH.appId) {
+      /* DEV ХЭРЭГЛЭГЧ (2026-12-07): `NEXT_PUBLIC_DEV_USER` + dev токен (зөвхөн локал dev) — тэр нэрээр нэвтэрсэн мэт
+         ажиллана: хадгалалт, илгээлт, батлах, автомат синк dev токеноор амьд өгөгдөлд бичнэ. Тавиагүй бол зөвхөн уншина. */
+      const du = devUser();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (!du) { setStatus('off'); void registerDevToken(ENT_SERVER); return; }
+      let alive = true;
+      (async () => {
+        const okTok = await registerDevToken(ENT_SERVER);
+        if (!alive) return;
+        if (!okTok) { setStatus('off'); return; }
+        const { default: esriId } = await import('@arcgis/core/identity/IdentityManager');
+        registerIdentity(esriId, sharingUrl());
+        const remoteOk = await initRemote(false);
+        if (!alive) return;
+        const hard = roleForUser(du);
+        if (hard === 'super') {
+          await ensureSuperTables();
+          if (!alive) return;
+        }
+        setPermsRead(remoteOk || !!hard);
+        console.info('[selbe] dev токеноор нэвтэрсэн:', du, '· үүрэг:', roleOf(du) ?? '—');
+        setCurrentUser(du);
+        setUser({ username: du, fullName: du, thumbnail: null, orgId: AUTH.allowedOrgId || null });
+        setRole(roleOf(du));
+        setStatus('signed-in');
+      })().catch((e) => {
+        console.error('[selbe] dev токеноор нэвтрэх үед:', e);
+        if (alive) setStatus('off');
+      });
+      return () => { alive = false; };
+    }
 
     let alive = true;
     let oauthReady: () => void = () => {};
