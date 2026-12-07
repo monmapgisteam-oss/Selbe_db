@@ -435,9 +435,13 @@ function Diagram({
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth - 16;
       const h = el.clientHeight - 16;
-      const raw = Math.min(w / L.w, h / L.h);
+      /* 2026-12-07 (UI/UX №4): өндөрт багтаах гэж жижгэрүүлэхгүй — өргөн хүрэлцвэл 100%-иас доош буулгахгүй, илүү гарсан
+         өндрийг босоо гүйлгэнэ (урьд нь өргөн, өндрийн БАГААР шахаж, картын бичвэр уншигдахгүй жижиг болдог байв). */
+      const kw = w / L.w;
+      const raw = Math.max(Math.min(kw, h / L.h), Math.min(kw, 1));
       setStacked(el.clientWidth < 760 || raw < 0.62);
-      setK(Math.min(1.9, Math.max(0.62, raw)));
+      /* Доод хязгаар 0.9 — бичвэр уншигдах хэмжээнээс доош жижгэрэхгүй; багтахгүй бол хэвтээ, босоо гүйлгэнэ */
+      setK(Math.min(1.9, Math.max(0.9, raw)));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -487,6 +491,7 @@ function Diagram({
   return (
     <div className={c.canvas} ref={wrap}>
       <p className={c.sr}>{tr('Урсгал')}: {prose}</p>
+      <div className={c.stageBox} style={{ width: L.w * k, height: L.h * k }}>
       <div className={c.stage} style={{ width: L.w, height: L.h, transform: `scale(${k})` }}>
         <svg className={c.edges} width={L.w} height={L.h} viewBox={`0 0 ${L.w} ${L.h}`} aria-hidden="true">
           <defs>
@@ -518,6 +523,7 @@ function Diagram({
         </svg>
 
         {cards.map((card) => nodeOf(card, L.box[card.id]))}
+      </div>
       </div>
     </div>
   );

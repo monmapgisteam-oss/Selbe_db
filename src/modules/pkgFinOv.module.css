@@ -22,10 +22,14 @@
   flex-wrap: wrap;
   gap: 0 4px;
   min-width: 0;
+  max-width: 100%;
 }
 
 /* 2026-11-19: тоо ТОМ (13 → 22px) — том хавтанд жижиг тоо байв */
 .tileVal b {
+  /* Урт дүн хайрцагтаа багтахаар шахагдана (`FitText`) */
+  min-width: 0;
+  max-width: 100%;
   font-size: 22px;
   font-weight: 600;
   line-height: 1.15;

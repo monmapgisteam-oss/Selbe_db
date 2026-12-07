@@ -62,11 +62,12 @@ ok('ТТБ-ийн 4 унтраалга — тусдаа эрх (ttbSwitch), ху
   assert.match(src('./caps.ts'), /ttbSwitch: \['finance'\]/, 'ttbSwitch «Төсөл төлөвлөгөө биелэлт»-ийг нээнэ');
 });
 
-ok('нэвтрэхэд кэшийн санамж — ачаалал (нэвтрэх · refresh) бүрт нэг удаа, ганц «OK» товч', () => {
+ok('нэвтрэхэд кэшийн санамж — хувилбар бүрт нэг удаа, ганц «OK» товч', () => {
   const root = src('../components/Root.tsx');
   assert.match(root, /if \(!authorized \|\| cacheNoticeShown\) return;/, 'ачаалалд нэг удаа (цэс солиход дахин гарахгүй)');
-  assert.match(root, /^let cacheNoticeShown = false;$/m, 'модулийн туг — refresh-д шинэчлэгдэнэ');
-  assert.doesNotMatch(root, /selbe:cacheNotice/, 'sessionStorage биш — refresh-д дахин гарна');
+  assert.match(root, /^let cacheNoticeShown = false;$/m, 'модулийн туг');
+  assert.match(root, /localStorage\.getItem\(CACHE_NOTICE_KEY\) === buildLabel\(\)/, 'хувилбар бүрт нэг удаа — refresh бүрт давтагдахгүй');
+  assert.match(root, /if \(cacheNoticeSeen\(\)\) return;\s*markCacheNoticeSeen\(\);/, 'харуулахын өмнө тэмдэглэнэ');
   assert.match(root, /Ctrl \+ Shift \+ R/, 'Ctrl + Shift + R заавар');
   assert.match(root, /alert: true/, 'ганц товчтой мэдэгдэл');
   assert.match(src('../components/ConfirmHost.tsx'), /\{!req\.opts\.alert && \(/, '«Болих» товч мэдэгдэлд нуугдана');

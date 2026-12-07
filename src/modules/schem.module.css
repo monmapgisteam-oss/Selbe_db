@@ -88,7 +88,10 @@
   border-radius: var(--r-lg);
 }
 /* Масштаблалт бүхэлдээ — зангилааны дотоод хэмжээ хэвээр, харьцаа эвдрэхгүй */
-.stage { position: relative; flex: none; transform-origin: center center; }
+/* Масштабласан ХЭМЖЭЭГ эзэлдэг хайрцаг — гүйлгэх талбай бодит хэмжээтэй таарна; `margin: auto` нь багтвал голлуулж,
+   багтахгүй бол дээд/зүүн ирмэгийг таслахгүй (2026-12-07) */
+.stageBox { position: relative; flex: none; margin: auto; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
 .edges {
   position: absolute;

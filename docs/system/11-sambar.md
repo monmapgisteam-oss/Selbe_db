@@ -199,3 +199,5 @@ CLAUDE.md 7, 8
 - 2026-12-03 — №5 — src/modules/GeneralDash.tsx — «Төслийн нийт явц»-д хэмжигдээгүй бүлэг 0%-иар харагдана — CLAUDE.md 7 (хоосон явц = 0%), нийтлэг функц `prog0` / `progPct` (src/lib/format.ts).
 - 2026-12-03 — №9 — src/lib/gdash.ts — housingPct хэмжигдээгүй багцыг 0%-иар жингээр оруулна — CLAUDE.md 7 (хоосон явц = 0%), нийтлэг функц `prog0` / `progPct` (src/lib/format.ts).
 - 2026-12-03 — src/lib/ceo/variance.ts, registry.ts, execTriage.ts, kpiLevels.ts, i18n/en.ts — «Обьёмын зөрүү» картыг «Төлөвлөснөөс илүү бөглөсөн обьём» мэдээлэл болгосон: шар/улаан түвшин хасагдаж `neutral`, 100 сая ₮-ийн улаан босго (`VAR_BAD_MNT`) устсан, шошго энгийн үгээр — CLAUDE.md 8 (төлөвлөснөөс их = хэвийн).
+- 2026-12-07 — src/modules/generalDash.module.css — «Ерөнхий самбар»-ын зүүн, баруун баганын гүйлгэх зурвас тод, өргөн (8px) болсон — доод самбар доош үргэлжилдгийг илтгэнэ.
+- 2026-12-07 — src/modules/HeadKpi.tsx, irgedHead.module.css — «Төслийн нийт төсөв» картын урт дүн тасрахгүй, багтаж жижгэрнэ (`FitText`).

@@ -445,8 +445,9 @@ function Gantt({ rows, links = [], today, vo, mw: MW = SCALE_MW.month, ed }: {
             <col style={{ width: 280 }} />
             <col style={{ width: 84 }} />
             <col style={{ width: 84 }} />
-            <col style={{ width: 70 }} />
-            <col style={{ width: 84 }} />
+            {/* 2026-12-07 (UI/UX №11): 70 → 96, 84 → 116 — «Гүйцэтгэл», «Таамаг дуусах» толгой тасардаг байв (`TL_X`-тэй хамт) */}
+            <col style={{ width: 96 }} />
+            <col style={{ width: 116 }} />
             <col style={{ width: W }} />
           </colgroup>
           <thead>
@@ -479,7 +480,7 @@ function Gantt({ rows, links = [], today, vo, mw: MW = SCALE_MW.month, ed }: {
 }
 
 /** Цаг хугацааны баганын зүүн зах (px) — өмнөх 6 баганын өргөний нийлбэр (`colgroup`) */
-const TL_X = 674;
+const TL_X = 732;
 
 /**
  * ХОЛБООСЫН СУМ (2026-11-13, хэрэглэгч: «6 түвшин бүр дээр ажлуудыг хооронд нь холбоотой») — «Хуваарь»-ын сумтай ижил

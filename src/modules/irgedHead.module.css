@@ -46,10 +46,13 @@
   flex-wrap: nowrap;
   gap: 0 4px;
   min-width: 0;
+  max-width: 100%;
   margin-bottom: auto;
 }
 
 .tileVal b {
+  /* Урт дүн хайрцагтаа багтахаар шахагдана (`FitText`) */
+  min-width: 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 1.05;

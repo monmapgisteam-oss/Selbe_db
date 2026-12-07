@@ -12,6 +12,7 @@ import {
 import type { Async } from '@/lib/useAsync';
 import type { DocChartSpec } from '@/lib/docxChart';
 import { Icon } from './Icon';
+import { FitText } from './FitText';
 import { chunkErrorText, isChunkLoadError } from './ErrorBoundary';
 import s from './ui.module.css';
 
@@ -510,7 +511,7 @@ export function Stat({
     <div className={`${s.stat} statCard ${accent ? s.statAccent : ''} ${icon ? s.statHasIcon : ''}`} style={tone(color)}>
       {icon && <span className={s.statIcon} aria-hidden><Icon name={icon} /></span>}
       <div className={`${s.statValue} ${long ? s.statValueLong : ''} statNum num`}>
-        {value}
+        {typeof value === 'string' || typeof value === 'number' ? <FitText>{value}</FitText> : value}
         {unit && <span className={s.statUnit}>{unit}</span>}
       </div>
       <div className={`${s.statLabel} statTag`}>{label}</div>
@@ -1485,6 +1486,17 @@ export function Series({
       : null;
     /* 0.9 — масштаб нь бүх цувааны (жишээ нь 305 өдрийн) дээд утгаар тул харагдах муруй доод хэсэгт шахагддаг (353 → 87%) */
     const valBelow = (v: number, i: number): boolean => !!topAt && v < topAt[i] && py(v) / H < 0.9;
+    /*
+     * 2026-12-07 (UI/UX №10): доод шугамын цэг доод захад тулсан (доор нь бичих зайгүй) ба дээд шугамтай ойр бол хоёр тоо
+     * давхцдаг байв («584» дээр «232»). Тэр цэгт ДЭЭД шугамын тоог дутуу зайгаар нь дээш өргөнө (`VAL_GAP` = нэг мөр тоо).
+     */
+    const VAL_GAP = 15;
+    const valLift = (v: number, i: number): number => {
+      if (!topAt || v !== topAt[i]) return 0;
+      const near = defs.map((d) => d.values[i]).filter((o): o is number => isNum(o) && o < v && py(o) / H >= 0.9)
+        .map((o) => py(o) - py(v));
+      return near.length ? Math.max(0, VAL_GAP - Math.min(...near)) : 0;
+    };
     const keep = labelKeep(n, ticksW);
     /*
      * X ШОШГО — Environment: БҮГД, 10px tabular ink-3 (идэвхтэй нь ink); олон (n > 8), урт (≥ 4
@@ -1596,7 +1608,7 @@ export function Series({
                     <span
                       key={items[i].key}
                       className={`${s.seriesLineVal} ${active === i ? s.seriesLineValOn : ''} num`}
-                      style={{ left: `${px(i)}%`, top: `${(py(v) / H) * 100}%`, transform: valBelow(v, i) ? `translate(${edge}, 6px)` : `translate(${edge}, calc(-100% - 6px))` }}
+                      style={{ left: `${px(i)}%`, top: `${(py(v) / H) * 100}%`, transform: valBelow(v, i) ? `translate(${edge}, 6px)` : `translate(${edge}, calc(-100% - ${6 + valLift(v, i)}px))` }}
                     >
                       {multi ? unitNum(v, unit) : items[i].display ?? unitNum(v, unit)}
                     </span>
@@ -1803,8 +1815,8 @@ export type TrendPoint = {
  * ингэснээр дугуйруулалт зайг богиносгох боломжгүй.
  */
 const MAX_TICKS = 6;
-/** 10px Inter — тоо/зураас/цэгийн дундаж өргөн (px). Шошго нь `.num` (tabular). */
-const LBL_CH = 5.6;
+/** 11px Inter — тоо/зураас/цэгийн дундаж өргөн (px). Шошго нь `.num` (tabular). */
+const LBL_CH = 6.2;
 function axisTicks(points: TrendPoint[], width: number): string[] {
   const n = points.length;
   const keep = new Set<number>([0, n - 1]);
@@ -1813,7 +1825,9 @@ function axisTicks(points: TrendPoint[], width: number): string[] {
     /**
      * Шошгонд хэрэгтэй зайг ТОГТМОЛ БИШ, БОДИТ уртаас нь гаргана.
      */
-    const need = Math.max(...points.map((p) => (p.note ?? p.label).length)) * LBL_CH + 10;
+    /* ×1.5 (2026-12-07, UI/UX №10): эхний шошго цэгээсээ БАРУУН тийш бүтэн уртаараа, дараагийнх нь голлож (хагас урт
+       зүүн тийш) байрладаг тул хоёрын хооронд 1.5 шошгоны зай хэрэгтэй — урьд нь «2026-03-25» дээр «06-25» давхцдаг байв. */
+    const need = Math.max(...points.map((p) => (p.note ?? p.label).length)) * LBL_CH * 1.5 + 8;
     const perIdx = width / (n - 1); // хоёр хөрш цэгийн хоорондох px
     const stride = Math.max(1, Math.ceil(need / perIdx));
     const t = Math.max(2, Math.min(MAX_TICKS, Math.floor((n - 1) / stride) + 1));

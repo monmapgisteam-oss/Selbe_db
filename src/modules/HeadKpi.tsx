@@ -12,6 +12,7 @@ import { loadFinData, physNow } from '@/modules/Finance';
 import { num, money2, monthKey } from '@/lib/format';
 import { loadHeadline, type Headline } from '@/lib/live';
 import { ailTotal, ailLabel, type BagtsRow } from '@/lib/execData';
+import { FitText } from '@/components/FitText';
 import o from './irgedHead.module.css';
 
 /**
@@ -90,9 +91,7 @@ export function HeadKpi({ bagts, extra }: {
         <div key={t.label} className={`${o.tile} ${t.lead ? o.tileLead : ''}`} title={t.title}>
           <span className={o.tileVal}>
             <b className={`${String(t.v).length >= 10 ? o.tileValLong : ''} num`}>
-              {t.v === ERR_MARK && t.q ? <FailVal q={t.q} /> : t.v.split(',').map((part, i, a) => (
-                i < a.length - 1 ? <span key={i}>{part},<wbr /></span> : <span key={i}>{part}</span>
-              ))}
+              {t.v === ERR_MARK && t.q ? <FailVal q={t.q} /> : <FitText>{t.v}</FitText>}
             </b>
             {t.unit && <i>{tr(t.unit)}</i>}
           </span>

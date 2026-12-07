@@ -10,9 +10,18 @@ import { Landing } from './Landing';
 import { AccessLost, AuthNotice, useAuth } from './AuthGate';
 import { ConfirmHost } from './ConfirmHost';
 import { askConfirm } from '@/lib/confirm';
+import { buildLabel } from '@/lib/buildInfo';
 
-/** Кэшийн санамж энэ хуудасны ачаалалд гарсан эсэх (refresh-д шинэчлэгдэнэ) */
+/** Кэшийн санамж энэ хуудасны ачаалалд гарсан эсэх */
 let cacheNoticeShown = false;
+/** Санамжийг ХУВИЛБАР бүрт нэг удаа харуулна: хөтөч дээр хамгийн сүүлд харуулсан хувилбарын тэмдэг (localStorage). */
+const CACHE_NOTICE_KEY = 'selbe:cacheNotice';
+function cacheNoticeSeen(): boolean {
+  try { return window.localStorage.getItem(CACHE_NOTICE_KEY) === buildLabel(); } catch { return false; }
+}
+function markCacheNoticeSeen(): void {
+  try { window.localStorage.setItem(CACHE_NOTICE_KEY, buildLabel()); } catch { /* хадгалах боломжгүй хөтөч — ачаалал бүрт гарна */ }
+}
 import { boardAllowedFor } from '@/lib/homeBoard';
 import { canonicalViewKey, remoteReady, resolveAccess, roleOf, subscribe } from '@/lib/permissions';
 import { roleAccess } from '@/lib/roleTypes';
@@ -95,13 +104,15 @@ const scopeFromUrl = (): NavScope => {
 export default function Root() {
   const { authorized, signIn, signOut, status, user, accessLost, recheckPerms } = useAuth();
   /**
-   * КЭШИЙН САНАМЖ (2026-11-24, хэрэглэгч) — нэвтэрсний дараа ба хуудсыг refresh хийх бүрт НЭГ удаа (цэс солиход гарахгүй):
-   * систем байнга шинэчлэгддэг тул хуучин кэшээс болж шинэ өөрчлөлт харагдахгүй бол Ctrl + Shift + R. «OK» дарж хаана.
-   * Модулийн туг (`cacheNoticeShown`) — хуудас дахин ачаалагдахад шинэчлэгдэнэ; нэвтрэлтгүй dev горимд (`off`) ч гарна.
+   * КЭШИЙН САНАМЖ (2026-11-24, хэрэглэгч; 2026-12-07 — ХУВИЛБАР бүрт нэг удаа): систем байнга шинэчлэгддэг тул хуучин
+   * кэшээс болж шинэ өөрчлөлт харагдахгүй бол Ctrl + Shift + R. «OK» дарж хаана. Нэг хөтөч дээр нэг хувилбарт (`buildLabel`)
+   * ГАНЦ удаа гарна — refresh бүрт давтагдахгүй; шинэ хувилбар гармагц дахин нэг удаа. Нэвтрэлтгүй dev горимд (`off`) ч мөн.
    */
   useEffect(() => {
     if (!authorized || cacheNoticeShown) return;
     cacheNoticeShown = true;
+    if (cacheNoticeSeen()) return;
+    markCacheNoticeSeen();
     void askConfirm(
       tr('Системд байнга шинэчлэлт орж байгаа тул таны браузерт хуучин хувилбар (кэш) хадгалагдаж, шинэ өөрчлөлт харагдахгүй байж магадгүй. Тийм үед Ctrl + Shift + R товчийг дарж хуудсыг бүрэн шинэчилнэ үү (Mac: Cmd + Shift + R).'),
       { title: tr('Санамж'), ok: tr('OK'), alert: true },

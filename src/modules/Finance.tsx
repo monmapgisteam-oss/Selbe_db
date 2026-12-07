@@ -1672,7 +1672,7 @@ export function ProjectPlanTable({
         <table className={`${f.tbl} ${f.ppTbl}`}>
           <thead>
             <tr>
-              <th className={f.ppSt} title={tr('Тооцох эсэх (зүүнээс): Төслийн гүйцэтгэлд · Багцын гүйцэтгэлд · Төслийн нийт мөнгөнд · Төслийн нийт хугацаанд')}><span className={f.ppSwPair}><span>{tr('Төслийн')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Багцын')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Төслийн')}<br />{tr('мөнгө')}</span><span>{tr('Төслийн')}<br />{tr('хугацаа')}</span></span></th>
+              <th className={f.ppSt} title={tr('Тооцох эсэх (зүүнээс): Төслийн гүйцэтгэлд · Багцын гүйцэтгэлд · Төслийн нийт мөнгөнд · Төслийн нийт хугацаанд')}><span className={f.ppSwCap}>{tr('Мөрийг тооцоонд оруулах эсэх')}</span><span className={f.ppSwPair}><span>{tr('Төслийн')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Багцын')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Төслийн')}<br />{tr('мөнгө')}</span><span>{tr('Төслийн')}<br />{tr('хугацаа')}</span></span></th>
               <th className={`${f.ppFz0} ${f.ppNo}`}>{tr('Д/Д')}</th>
               <th className={`${f.ppFz1} ${f.ppPkg}`}>{tr('Багц')}</th>
               <th className={`${f.ppFz2} ${f.ppName}`}>{tr('Ажлын нэр')}</th>
@@ -1760,7 +1760,7 @@ export function ProjectPlanTable({
         <table className={`${f.tbl} ${f.ppTbl}`}>
           <thead>
             <tr>
-              <th rowSpan={2} className={f.ppSt} title={tr('Тооцох эсэх (зүүнээс): Төслийн гүйцэтгэлд · Багцын гүйцэтгэлд · Төслийн нийт мөнгөнд · Төслийн нийт хугацаанд')}><span className={f.ppSwPair}><span>{tr('Төслийн')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Багцын')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Төслийн')}<br />{tr('мөнгө')}</span><span>{tr('Төслийн')}<br />{tr('хугацаа')}</span></span></th>
+              <th rowSpan={2} className={f.ppSt} title={tr('Тооцох эсэх (зүүнээс): Төслийн гүйцэтгэлд · Багцын гүйцэтгэлд · Төслийн нийт мөнгөнд · Төслийн нийт хугацаанд')}><span className={f.ppSwCap}>{tr('Мөрийг тооцоонд оруулах эсэх')}</span><span className={f.ppSwPair}><span>{tr('Төслийн')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Багцын')}<br />{tr('гүйцэтгэл')}</span><span>{tr('Төслийн')}<br />{tr('мөнгө')}</span><span>{tr('Төслийн')}<br />{tr('хугацаа')}</span></span></th>
               <th rowSpan={2} className={`${f.ppFz0} ${f.ppNo}`}>{tr('Д/Д')}</th>
               <th rowSpan={2} className={`${f.ppFz1} ${f.ppPkg}`}>{tr('Багц')}</th>
               <th rowSpan={2} className={`${f.ppFz2} ${f.ppName}`}>{tr('Ажлын нэр')}</th>
