@@ -113,8 +113,9 @@ async function negtgel187() {
 const ts = (ms) => `timestamp '${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')}'`;
 
 async function negtgel190() {
-  const { bRowOf, blendSheets, sheetObyem } = await import('../../src/lib/negtgelWrite.ts');
-  const { sumObyemParts, uniqueBlockCounts } = await import('../../src/lib/blockProgress.ts');
+  /* 2026-12-07: хувь, обьёмыг СИСТЕМИЙН томьёогоор (`snapshotNegtgelFrom` → `summaryAtDate`: блокийн төсвөөр жигнэнэ, 2026-11-27-ноос).
+     Урьд нь энд блокийн тоогоор (`blendSheets`) өөрөө бодож, олон хуудастай багцад (Багц-1, 2, 4.2) худал зөрүү гаргадаг байв. */
+  const { bRowOf, snapshotNegtgelFrom } = await import('../../src/lib/negtgelWrite.ts');
   const F = BAGTS_NEGTGEL.fields;
   const all = await queryFeatures(BAGTS_NEGTGEL.url, { outFields: [BAGTS_NEGTGEL.oid, F.date, F.bagts, F.progress, F.planned, F.volume, F.volumePlan] });
   const now = Date.now();
@@ -153,25 +154,18 @@ async function negtgel190() {
     const base = { багц: group, огноо: day };
     if (newest != null && newest > row[F.date] + 86400000) rows.push({ төрөл: 'хуудас 190-оос шинэ', ...base, 'хуудасны сүүлч': new Date(newest).toISOString().slice(0, 10) });
     if (!parts.length) continue;
-    const pick = (f) => (parts.length === 1 ? f(parts[0].r) : blendSheets(parts.map((x) => ({ bld: x.sc.bld, v: f(x.r) }))));
-    const act = pick((r) => r.act);
-    const pln = pick((r) => r.plan);
+    const snap = await snapshotNegtgelFrom(group, day);
+    const sys = snap?.rows.find((x) => x.oid === row[BAGTS_NEGTGEL.oid])?.before ?? null;
+    if (!snap) { rows.push({ төрөл: 'системийн томьёогоор бодож чадсангүй', ...base }); continue; }
     const cmp = (kind, stored, computed, tol = 0.01) => {
       if (stored == null && computed == null) return;
       if (stored != null && computed != null && Math.abs(stored - computed) <= tol) return;
       rows.push({ төрөл: kind, ...base, хадгалсан: round(stored), бодсон: round(computed) });
     };
-    cmp('гүйцэтгэл %', num(row[F.progress]), act == null ? null : act * 100);
-    cmp('төлөвлөгөө %', num(row[F.planned]), pln == null ? null : pln * 100);
-    const weights = uniqueBlockCounts(parts.map((x) => x.sc.bld));
-    const withN = parts.map((x, i) => ({ ...x, n: weights[i] }));
-    const volParts = withN.some((x) => x.n > 0) ? withN.filter((x) => x.n > 0) : withN.slice(0, 1);
-    const vols = await Promise.all(volParts.map((x) => sheetObyem(x.p, x.r.at).catch(() => null)));
-    if (vols.every((v) => v != null)) {
-      const vol = sumObyemParts(volParts.map((x, i) => ({ n: x.n, ...vols[i] })));
-      cmp('бодит обьём', num(row[F.volume]), vol.volume, 0.5);
-      cmp('төлөвлөгөөт обьём', num(row[F.volumePlan]), vol.volumePlan, 0.5);
-    }
+    cmp('гүйцэтгэл %', num(row[F.progress]), sys?.progress ?? null);
+    cmp('төлөвлөгөө %', num(row[F.planned]), sys?.planned ?? null);
+    if (sys && sys.volume != null) cmp('бодит обьём', num(row[F.volume]), sys.volume, 0.5);
+    if (sys && sys.volumePlan != null) cmp('төлөвлөгөөт обьём', num(row[F.volumePlan]), sys.volumePlan, 0.5);
   }
   return res(rows, `190: ${all.length} мөр · ${latest.size}/${PKG_GROUPS.length} багцад мөртэй${future ? ` · ирээдүйн огноотой ${future} мөр хасав` : ''}`);
 }

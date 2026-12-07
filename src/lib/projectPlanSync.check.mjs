@@ -143,9 +143,15 @@ assert.ok(ups.every((u) => Object.keys(u).sort().join() === 'guitsetgel_huvi,obj
   globalThis.setTimeout = (fn, ms) => { const id = { fn, ms }; timers.push(id); return id; };
   globalThis.clearTimeout = (id) => { const i = timers.indexOf(id); if (i >= 0) timers.splice(i, 1); };
   globalThis.window = {};
+  const ivals = [];
+  const realSetI = globalThis.setInterval, realClearI = globalThis.clearInterval;
+  globalThis.setInterval = (fn, ms) => { const id = { fn, ms }; ivals.push(id); return id; };
+  globalThis.clearInterval = (id) => { const i = ivals.indexOf(id); if (i >= 0) ivals.splice(i, 1); };
   try {
     const stop = startPlanSync();
     assert.equal(timers.length, 1, 'нээгдэхэд нэг удаа товлоно');
+    assert.equal(ivals.length, 1, '2026-12-07: портал нээлттэй байхад давтана');
+    assert.equal(ivals[0].ms, 15 * 60_000, '15 минут тутам');
     assert.equal(timers[0].ms, 20_000, 'эхний ачаалалтын дараа (20 с)');
     invalidate('CASHFLOW_NEW');
     assert.equal(timers.length, 1, 'автобусын бичилт — дахин товлоно (хуучныг цуцалж)');
@@ -157,10 +163,12 @@ assert.ok(ups.every((u) => Object.keys(u).sort().join() === 'guitsetgel_huvi,obj
     assert.equal(timers[0].ms, 5, 'хуудасны хадгалалтын дараа шууд дуудвал — шинэ товлолт');
     stop();
     assert.equal(timers.length, 0, 'зогсоогч таймерыг цэвэрлэнэ');
+    assert.equal(ivals.length, 0, 'зогсоогч 15 минутын давталтыг ч цэвэрлэнэ');
     invalidate('CASHFLOW_NEW');
     assert.equal(timers.length, 0, 'зогссоны дараа автобус сонсохгүй');
   } finally {
     globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; delete globalThis.window;
+    globalThis.setInterval = realSetI; globalThis.clearInterval = realClearI;
   }
 }
 /* 2026-11-23 (аудит): батлалтын дараах синк (`force`) — эрхийн хаалтаар алгасагдахгүй, явж буй (батлалтаас өмнө уншсан)

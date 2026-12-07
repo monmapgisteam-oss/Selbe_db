@@ -12,7 +12,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { CASHFLOW_NEW, bagtsKey } from '@/lib/services';
 import { applyAll } from '@/lib/tableWrite';
 import { invalidate, subscribeData, writeEpoch, type DataKey, dropCaches } from '@/lib/dataBus';
-import { canAutoSync } from '@/lib/caps';
+import { canPublicSync } from '@/lib/caps';
 import { currentUser } from '@/lib/who';
 import type { ProjectPlan } from '@/lib/projectPlanInputs';
 import type { PlanNode } from '@/lib/projectPlan';
@@ -190,6 +190,8 @@ export async function syncPlanProgress(opts: { fresh?: boolean } = {}): Promise<
 const DEBOUNCE_MS = 15_000;
 /** Портал нээгдэхэд — `publicSync` (8 с) · `hoSync` (6 с)-ийн дараа, эхний ачаалалттай өрсөлдөхгүй */
 const BOOT_DELAY_MS = 20_000;
+/** 2026-12-07: портал нээлттэй байхад давтах хугацаа */
+export const PERIOD_MS = 15 * 60_000;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inflight: Promise<PlanSyncResult> | null = null;
 let again = false;
@@ -228,7 +230,8 @@ export function runPlanSync(opts: { fresh?: boolean; force?: boolean } = {}): Pr
     if (off) return { ok: false, error: `disabled: ${off}` };
     /* 2026-11-05 (аудит): автомат бичилт зөвхөн санхүү/IPC эрхтэй сешнээс — `hoSync`/`publicSync`-тэй нэг дүрэм
        (батлалтын шууд зам `syncPlanProgress` хаалтгүй — батлагч бичих ёстой) */
-    if (!canAutoSync(currentUser())) return { ok: true, n: 0, skipped: 'no-cap' };
+    /* 2026-12-07 (хэрэглэгч): нэвтэрсэн дурын хэрэглэгч (`canPublicSync`) — «Нэгтгэл гүйцэтгэл» хэн нэгэн мөнгөний эрхтэй хүн орохыг хүлээхгүй */
+    if (!canPublicSync(currentUser())) return { ok: true, n: 0, skipped: 'no-cap' };
     /* 2026-11-23 (аудит): автобусын зам ч хуучин кэшээр бодохгүй — өөр хөтчийн шинэ гүйцэтгэлийг энэ хөтчийн 5 минутын кэшээр
        дарж бичдэг байв. Кэшийг ЧИМЭЭГҮЙ хаяна (`dropCaches`: дэлгэц дахин зурагдахгүй, синкүүд дахин өдөөгдөхгүй). */
     if (!(opts.fresh ?? false)) dropCaches();
@@ -257,8 +260,11 @@ export function startPlanSync(): () => void {
   if (typeof window === 'undefined') return () => {};
   const unsub = subscribeData(() => { if (!isOwnNotice()) schedulePlanSync(); });
   schedulePlanSync(BOOT_DELAY_MS);
+  /* 2026-12-07 (хэрэглэгч): портал нээлттэй байхад 15 минут тутам */
+  const tick = setInterval(() => schedulePlanSync(0), PERIOD_MS);
   return () => {
     unsub();
+    clearInterval(tick);
     if (timer) { clearTimeout(timer); timer = null; }
   };
 }

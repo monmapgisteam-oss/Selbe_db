@@ -462,6 +462,14 @@ export const canAutoSync = (username: string | null | undefined): boolean =>
   !!username && (hasCap(username, 'finEdit') || hasCap(username, 'ipcApprove') || hasCap(username, 'ipcCreate'));
 
 /**
+ * НИЙТИЙН ВЭБ БА «НЭГТГЭЛ ГҮЙЦЭТГЭЛ»-ИЙН АВТОМАТ ШИНЭЧЛЭЛТ (2026-12-07, хэрэглэгч: «порталд орсон хэн бүхэнд») — нэвтэрсэн ДУРЫН
+ * хэрэглэгчийн сешн ажиллуулна. Урьд нь `canAutoSync` (мөнгө засах / IPC эрх) шаарддаг тул ийм хүн орохгүй өдөр нийтийн вэбийн
+ * «Хүн хүч» хоцордог байв. Бичих эрхгүй токен бол 403 → тэр сешнд синк өөрөө унтарна (`publicSync`, `projectPlanSync`).
+ * Санхүүгийн хүснэгт (Cashflow, HO — `hoSync`) `canAutoSync`-ээр хэвээр.
+ */
+export const canPublicSync = (username: string | null | undefined): boolean => !!username;
+
+/**
  * Хэрэглэгчийн эрхийн ЖАГСААЛТЫГ БҮТНЭЭР солино.
  */
 /**
