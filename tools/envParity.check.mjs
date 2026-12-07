@@ -22,6 +22,8 @@ import { join, sep } from 'node:path';
 const OPTIONAL_LOCAL = new Map([
   ['NEXT_PUBLIC_AUTH_OFF',
     'Нэвтрэлтийг санаатай унтраах (зөвхөн UI бүтэц харах) — production/CI-д ХЭЗЭЭ Ч тавихгүй (env.ts).'],
+  ['NEXT_PUBLIC_DEV_USER',
+    'Локал dev серверт dev токеноор бүрэн ажиллах хэрэглэгчийн нэр (2026-12-07) — зөвхөн `.env.development.local`-д (authToken.devUser).'],
 ]);
 
 /**

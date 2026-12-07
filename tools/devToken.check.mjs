@@ -78,6 +78,12 @@ console.log('  ✓ ажиллагаа — localhost л; LAN/домэйн/SSR/pro
   assert.ok(q.includes('userTok.token === devToken() && !readReq && isWriteEndpoint(full)'), 'query.ts: dev токеноор бичихгүй');
   const a = readFileSync('src/lib/authToken.ts', 'utf8');
   assert.ok(a.includes('if (isWriteEndpoint(p.url)) throw new Error(DEV_WRITE_BLOCKED())'), 'JS API-ийн бичилт ч хаалттай');
+  /* 2026-12-07: dev хэрэглэгч (`NEXT_PUBLIC_DEV_USER`) — бичилтийг ЗӨВХӨН dev токен хүчинтэй үед нээнэ */
+  assert.match(a, /export function devUser\(\): string \| null \{\s*if \(!devToken\(\)\) return null;/, 'devUser: dev токенгүй (production/LAN) үед null');
+  assert.ok(q.includes('&& !devWriteAllowed(full, p) && !devWriteOpen()'), 'query.ts: бичилт зөвхөн devWriteOpen үед нээгдэнэ');
+  const { devUser, devWriteOpen } = await import('../src/lib/authToken.ts');
+  assert.equal(devUser(), null, 'хөтчгүй (Node) үед dev хэрэглэгчгүй');
+  assert.equal(devWriteOpen(), false, 'хөтчгүй (Node) үед бичилт хаалттай');
   const pt = readFileSync('src/components/Portal.tsx', 'utf8');
   assert.ok(pt.includes("usePublicSync(auth.status === 'signed-in');") && pt.includes("useHoSync(auth.status === 'signed-in');"), 'нэвтрэлт унтраалттай үед sync асахгүй');
   assert.ok(/"dev": "next dev -H 127\.0\.0\.1/.test(readFileSync('package.json', 'utf8')), 'dev сервер зөвхөн localhost');
