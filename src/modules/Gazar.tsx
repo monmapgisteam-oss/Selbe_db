@@ -1168,11 +1168,10 @@ export function Gazar({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
         */}
       {!editMode && (
       <div className={g.right}>
-        <h3 className={g.colHd}>
-          {aoi || drawing
-            ? tr('Тооцоолсон талбай — нэгж талбар, барилга')
-            : tr('Багц бүрийн чөлөөлөгдөөгүй талбар')}
-        </h3>
+        {/* Гарчиг давхардахгүй (2026-12-07): тооцоогүй үед доорх хэсэг өөрөө «Багц бүрийн чөлөөлөгдөөгүй талбар» гарчигтай */}
+        {(aoi || drawing) && (
+          <h3 className={g.colHd}>{tr('Тооцоолсон талбай — нэгж талбар, барилга')}</h3>
+        )}
         {!aoi && !drawing && (
           <OverlapBars q={ovQ} selected={ovPick?.key ?? null} onPick={pickOverlap} />
         )}

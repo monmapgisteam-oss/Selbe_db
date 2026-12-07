@@ -89,7 +89,8 @@
 }
 
 /* ── Хүснэгт ── */
-.scroll { overflow: auto; flex: 1; min-height: 240px; }
+/* Доод зай — баруун доод «Туслах» товч сүүлийн мөрийг халхлахгүй (гүйлгэж гаргана) */
+.scroll { overflow: auto; flex: 1; min-height: 240px; padding-bottom: 64px; }
 /* Багана агуулгынхаа өргөнөөр — хоосон зай үүсгэхгүй */
 .tbl { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 11.5px; }
 .tbl th {

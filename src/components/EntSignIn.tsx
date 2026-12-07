@@ -41,6 +41,8 @@ export function EntSignIn({ compact = false, onSignedOut }: { compact?: boolean;
 
   return (
     <form className={`${s.form} ${compact ? s.compact : ''}`} onSubmit={signIn}>
+      {/* 2026-12-07 (UI/UX №13): талбарууд шүүлтийн мөрөнд тайлбаргүй холилдож байв — юунд зориулсныг нь хэлнэ */}
+      <span className={s.hint}>{tr('Хавсралт файл үзэх, оруулахын тулд геопорталд нэвтэрнэ:')}</span>
       <input className={s.input} value={user} onChange={(e) => setUser(e.target.value)}
         placeholder={tr('Геопорталын нэр')} aria-label={tr('Геопорталын нэр')} autoComplete="username" disabled={busy} />
       <input className={s.input} type="password" value={pass} onChange={(e) => setPass(e.target.value)}

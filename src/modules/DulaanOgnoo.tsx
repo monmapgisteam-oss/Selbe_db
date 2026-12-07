@@ -327,12 +327,17 @@ function GroupRows({ pkg, list, canEdit, busy, textOf, orig, edit, partial }: {
                 <td key={f}>
                   <input
                     className={`${s.inp} ${s.inpDate} ${changed ? s.inpDirty : ''} ${bad ? s.inpBad : ''}`}
-                    type="date"
+                    /* 2026-12-07 (UI/UX №12): `type="date"` нь хөтчийн хэлээр («mm/dd/yyyy») харагдаж, порталын бусад
+                       хэсгийн «YYYY-MM-DD»-ээс зөрдөг байв — «Захирамж төлөвлөх» зэрэгтэй ижил бичвэрийн оролт (`parseDay`) */
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="YYYY-MM-DD"
+                    maxLength={10}
                     value={v}
                     readOnly={busy}
                     aria-invalid={bad || undefined}
                     aria-label={`${pkg} ${String(r[F.block] ?? '')} ${LABEL[f]()}`}
-                    onChange={(e) => edit(oid, f, e.target.value, e.target.validity.badInput)}
+                    onChange={(e) => edit(oid, f, e.target.value)}
                   />
                 </td>
               );

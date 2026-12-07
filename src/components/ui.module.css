@@ -974,7 +974,8 @@
 .trendScroll {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0 14px 12px;
+  /* 24px — эхний/сүүлийн цэгийн ГОЛЛОСОН шошго («12-07 13:00») ирмэгт тайрагдахгүй (урьд 14px: эхний тэмдэгт тасардаг байв) */
+  padding: 0 24px 12px;
   overscroll-behavior-x: contain;
 }
 /* Хоёр мөрт шошго — огноо дээр, цаг доор. Нэг мөрийн 14px хүрэхгүй. */

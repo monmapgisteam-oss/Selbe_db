@@ -339,3 +339,8 @@
 
 - 2026-12-07 — src/lib/authToken.ts (`isPortalUrl`) — нэвтрэлт унтраалттай dev горимд dev токентой бол порталын хаягийг тохиргооноос авна; порталын PDF, item токентой уншигдана (tezu-bonu салаанаас авсан засвар).
 - 2026-12-07 — src/lib/authToken.ts (`devUser`, `devWriteOpen`, `registerDevToken`), src/components/AuthGate.tsx, src/lib/query.ts — `.env.development.local`-ийн `NEXT_PUBLIC_DEV_USER` тавигдсан үед локал dev сервер (development · нэвтрэлт унтраалттай · localhost) тэр хэрэглэгчээр нэвтэрсэн мэт ажиллаж (`status: signed-in`), dev токеноор бичилт нээгдэнэ (хадгалах, илгээх, батлах, автомат синк). Тавиагүй бол урьдын адил зөвхөн уншина; production-д нөлөөгүй.
+- 2026-12-07 — src/components/Root.tsx, src/lib/auditParity.check.mjs — «Санамж» (Ctrl + Shift + R) цонх хуудас ачаалах бүрт биш, нэг хөтөч дээр хувилбар бүрт нэг удаа гарна (localStorage `selbe:cacheNotice` = `buildLabel()`).
+- 2026-12-07 — src/components/Icon.tsx, src/lib/services/views.ts — зүүн цэсний 32 цэс бүр өөр дүрстэй болсон (урьд «file» 5, «calendar» 3, «coins» 2, «calendarCheck» 2 удаа давтагдсан).
+- 2026-12-07 — src/components/FitText.tsx (шинэ), src/components/ui.tsx (`Stat`) — урт тоо картдаа багтахгүй бол үсгийн хэмжээг багтах хүртэл багасгана (тасрахгүй, хоёр мөр болохгүй).
+- 2026-12-07 — src/components/ui.tsx (`axisTicks`, `Series` `valLift`), src/components/ui.module.css (`.trendScroll`) — графикийн тэнхлэгийн огнооны шошго давхцахгүй; хоёр шугамын ойрхон тоо давхцахгүй; гүйдэг графикийн эхний шошго тасрахгүй.
+- 2026-12-07 — src/components/EntSignIn.tsx, entSignIn.module.css — геопорталын нэвтрэх талбаруудын өмнө юунд зориулсныг хэлсэн тайлбар мөр.

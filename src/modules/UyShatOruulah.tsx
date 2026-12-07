@@ -112,7 +112,7 @@ const FIELD_LABEL: Record<FieldDef['key'], () => string> = {
   ashiglalt_ognoo: () => tr('Ашиглалтад оруулах огноо'),
   guits_ehleh: () => tr('Эхлэх'),
   guits_duusah: () => tr('Дуусах'),
-  guitsetgel_huvi: () => tr('Явц, %'),
+  guitsetgel_huvi: () => tr('Оруулсан явц, %'),
   ajil_uilchilgee: () => tr('Ажлын нэр'),
   bagts: () => tr('Багц'),
   ho_dun_zahiramj: () => tr('Захирамжийн дүн'),
@@ -418,7 +418,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
   const toExcel = () => {
     const head: XlsxCell[] = [tr('Д/Д'), tr('Багц'), tr('Ажлын нэр'), ...cols.map((f) => FIELD_LABEL[f.key]()),
       ...(P.buildInfo ? [tr('Барилга дуусах'), tr('Гүйцэтгэл, %'), tr('Улсын комисс')] : []),
-      ...(showPct ? [tr('Явц, %')] : []), tr('Анхааруулга')];
+      ...(showPct ? [tr('Тооцсон явц, %')] : []), tr('Анхааруулга')];
     const body: XlsxCell[][] = visible.map((n) => {
       const r = n.row!;
       const v = valOf(n);
@@ -484,7 +484,7 @@ function Body({ page, rows, at, pend, setPend, pubFrom, setPubFrom }: {
               {cols.map((f) => <th key={f.key} className={f.kind === 'pct' ? s.r : undefined}>{FIELD_LABEL[f.key]()}</th>)}
               {P.buildInfo && <><th>{tr('Барилга дуусах')}</th><th className={s.r}>{tr('Гүйцэтгэл')}</th><th>{tr('Улсын комисс')}</th></>}
               {P.contractInfo && <><th>{tr('Гэрээ байгуулсан огноо')}</th><th>{tr('Гэрээний дугаар')}</th><th>{tr('Гүйцэтгэгч')}</th></>}
-              {showPct && <th className={s.r}>{tr('Явц')}</th>}
+              {showPct && <th className={s.r} title={tr('Системийн тооцсон явц — «Төсөл төлөвлөгөө биелэлт»-д хадгалагдана')}>{tr('Тооцсон явц')}</th>}
               {canEdit && P.addRows && <th aria-label={tr('Үйлдэл')} />}
             </tr>
           </thead>

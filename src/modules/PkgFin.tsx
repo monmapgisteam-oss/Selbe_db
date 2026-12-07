@@ -33,6 +33,7 @@ import { hoTotals } from '@/lib/ipc';
 import { paidPctOf, paidShareOf, splitListPay, unsplitPays, withProjectContract, type PaidShare } from '@/lib/paidShare';
 import { PackLayers } from '@/components/PackLayers';
 import { readParam, writeParams } from '@/lib/urlState';
+import { FitText } from '@/components/FitText';
 import o from './pkgFinOv.module.css';
 import f from './pkgFinBase.module.css';
 import { SplitGrip, useSideResize } from '@/components/SplitGrip';
@@ -869,7 +870,7 @@ function TsKpi({ packs, fin, share, shareFailed = false }: {
       {items.map((i) => (
         /* Нэг аяс (--data) — өнгөөр ялгах утга биш, зэрэгцсэн нэг эгнээ */
         <div key={i.l} className={o.tile} style={{ '--tone': 'var(--data)' } as CSSProperties}>
-          <span className={`${o.tileVal} num`} title={'h' in i && i.h ? i.h : i.v}><b>{i.v}</b></span>
+          <span className={`${o.tileVal} num`} title={'h' in i && i.h ? i.h : i.v}><b><FitText>{i.v}</FitText></b></span>
           <span className={o.tileLabel}>{i.l}</span>
         </div>
       ))}

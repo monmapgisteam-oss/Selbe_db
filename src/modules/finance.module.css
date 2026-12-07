@@ -1374,6 +1374,8 @@ div.bName:hover { background: var(--surface-2); }
 /* 2026-11-24 (хэрэглэгч: гарчиг эвдэрсэн) — 4 унтраалга × 50px, гарчиг нэг мөрөнд бүтнээр */
 .ppTbl .ppSt { width: 216px; min-width: 216px; max-width: 216px; padding-left: 4px; padding-right: 4px; }
 /* Хоёр унтраалга зэрэгцээ: 1 — төслийн нийт · 2 — үе шат */
+/* 2026-12-07 (UI/UX №14): дөрвөн унтраалга юу хийдгийг толгойд нь ил бичнэ (урьд зөвхөн хулганы тайлбарт байв) */
+.ppSwCap { display: block; margin-bottom: 4px; text-align: center; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink-2); white-space: nowrap; }
 .ppSwPair { display: grid; grid-template-columns: repeat(4, 50px); column-gap: 2px; justify-content: center; justify-items: center; align-items: center; }
 .ppSwPair > span { text-align: center; font-size: 10px; line-height: 1.15; white-space: nowrap; text-transform: none; letter-spacing: 0; }
 /* Унтраалга — асаалттай = төслийн нийтэд тооцно */

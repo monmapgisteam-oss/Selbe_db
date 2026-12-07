@@ -1,10 +1,10 @@
 /** Портал даяар хэрэглэх дүрсүүд — lucide-react (24×24, stroke) */
 
 import {
-  BookOpen, Box, Briefcase, Building2, Bus, CalendarCheck, CalendarDays, Calculator, Car, ChartColumn, Coins,
-  Crosshair, Droplet, FileChartColumn, FilePen, FileText, Flame, Frame, HardHat, Info, Layers, LayoutGrid,
-  LayoutPanelLeft, Link, ListChecks, MapPin, Moon, Network, Pentagon, Plus, RadioTower, RotateCcw, Route,
-  ShieldCheck, Stamp, Sun, Trash2, Users, Waves, Workflow, Zap,
+  Award, BookOpen, Box, Briefcase, Building2, Bus, CalendarCheck, CalendarClock, CalendarDays, Calculator, Car, ChartColumn,
+  ChartGantt, Coins, Crosshair, DraftingCompass, Droplet, FileChartColumn, FileCheck, FilePen, FileText, Flame, Frame, HardHat,
+  Info, KeyRound, Layers, LayoutGrid, LayoutPanelLeft, Link, ListChecks, MapPin, Moon, Network, Pentagon, Plus, RadioTower,
+  Receipt, RotateCcw, Route, ScrollText, ShieldCheck, Stamp, Sun, Thermometer, Trash2, Users, Waves, Workflow, Zap,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -59,6 +59,16 @@ const I: Record<string, LucideIcon> = {
   link: Link,
   report: FileChartColumn,
   coins: Coins,
+  /* Зүүн цэсийн дүрс бүр ӨӨР (2026-12-07) — хураасан цэсэнд дүрсээр нь ялгана */
+  compass: DraftingCompass,
+  scroll: ScrollText,
+  award: Award,
+  fileCheck: FileCheck,
+  key: KeyRound,
+  thermo: Thermometer,
+  gantt: ChartGantt,
+  receipt: Receipt,
+  calendarClock: CalendarClock,
 };
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {

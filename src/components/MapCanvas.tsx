@@ -987,14 +987,6 @@ const orthoFlightVer = (id: string): MeshVer | null => {
 const MESH_VER_IDS = Object.values(MESH_VERSIONS).flatMap((v) =>
   v.layers.flatMap((l) => [`scene:${l.key}`, `${MESH_CMP_PREFIX}${l.key}`]));
 
-/**
- * Алдааны мэдээнд харуулах ХОСТ — бодит давхаргын URL-ээс.
- */
-const hostOf = (u: string | undefined): string => {
-  if (!u) return '—';
-  try { return new URL(u).host; } catch { return u; }
-};
-
 /** Дарж сонгогдохгүй давхаргууд (popup, hit-test, тайлбарт орохгүй) */
 const PASSIVE = new Set<string>([
   'sketch',
@@ -4376,7 +4368,7 @@ export const MapCanvas = memo(function MapCanvas({
         <div className={`${s.float} ${s.floatBR} ${s.warn}`} role="alert" data-float-br="">
           <b className={s.warnTitle}>{tr('Барилгын загвар ачаалагдсангүй (')}{meshError})</b>
           <span>
-            <code>{hostOf(BIM.layers[0]?.url)}</code> {tr('дээрх BuildingSceneLayer-т хандаж чадсангүй. Үйлчилгээ нийтэд ил байгаа эсэхийг шалгана уу.')}
+            {tr('Барилгын загварын сервертэй холбогдож чадсангүй. Хуудсыг дахин ачаална уу. Дахин гарвал системийн админд мэдэгдэнэ үү.')}
           </span>
           <button
             type="button"
@@ -4434,7 +4426,7 @@ export const MapCanvas = memo(function MapCanvas({
         <div className={`${s.float} ${s.floatBR} ${s.warn}`} role="alert" data-float-br="">
           <b className={s.warnTitle}>{tr('3D бодит загвар ачаалагдсангүй (')}{meshError})</b>
           <span>
-            <code>{hostOf(MESH_VERSIONS[meshVer].layers[0].url)}</code> {tr('руу хандаж чадсангүй. Сервер ажиллаж байгаа эсэх, CORS-ын')} <b>allowedOrigins</b>{tr('-д энэ хаяг байгаа эсэхийг шалгана уу.')}
+            {tr('3D загварын сервертэй холбогдож чадсангүй. Хуудсыг дахин ачаална уу. Дахин гарвал системийн админд мэдэгдэнэ үү.')}
           </span>
         </div>
       )}
