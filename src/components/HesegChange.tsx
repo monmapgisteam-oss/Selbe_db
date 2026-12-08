@@ -104,7 +104,7 @@ export function ChangePanel({ pick, setPick }: { pick: ChangePick; setPick: (p: 
           const cmp = delta != null;
           const d = delta ?? 0;
           const open = pick?.key === it.key;
-          const showChange = it.key !== 'green';
+          const showChange = true;
           return (
             <li key={it.key} className={`${s.item} ${open ? s.itemOn : ''}`}>
               <button
@@ -180,7 +180,7 @@ export function ChangePanel({ pick, setPick }: { pick: ChangePick; setPick: (p: 
               const r = st.res!.rows.find((x) => x.key === it.key)!;
               const { delta: d, percent } = compareChangeQuantity(r);
               const sourceCmp = r.oldSourceComplete && r.nextSourceComplete;
-          const showChange = it.key !== 'green';
+          const showChange = true;
               return (
                 <tr key={it.key}>
                   <th scope="row">

@@ -64,7 +64,7 @@ export function individualZoneIdentity(attributes: Record<string, unknown>, oidF
   const value = valueOf(oidField);
   if (value == null || String(value).trim() === '') throw new Error('Бүсийн OBJECTID олдсонгүй');
   const oid = String(value);
-  const label = ['name', 'zone_name', 'zone_id', 'zone', 'Name_MN', 'title']
+  const label = ['name', 'zone_name', 'zone_id', 'zone', 'bus_type', 'Name_MN', 'title']
     .map(valueOf).find((item) => item != null && String(item).trim());
   return { id: `rd:2:${oid}`, oid, label: label == null ? '' : String(label).trim() };
 }

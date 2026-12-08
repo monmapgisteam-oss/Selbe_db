@@ -128,27 +128,26 @@ const IOT_LAYERS: LayerDef[] = [
 }));
 
 /**
- * Шинэчилсэн ЕТ-ийн бүсийн төрөл (`HET_Zone.zone`) → өнгө (2026-10-21). ЕТ-ийн палитр (`palette.ZONE_TYPES`)-ын утгаар:
- * орон сууц — шар (#ffb300), олон нийт/худалдаа — улаан бүлэг, нийгмийн дэд бүтэц — цэнхэр (#7fdeff),
- * инженерийн дэд бүтэц — #005199; ЕТ-д байхгүй төрөлд (гэр, үйлдвэр, оффис, зогсоол) ялгагдах өөр өнгө.
+ * Шинэчилсэн ЕТ-ийн бүсийн төрөл (`01_buschlel.bus_type`) → өнгө (2026-12-08; өмнө нь `HET_Zone.zone`).
+ * ЕТ-ийн палитр (`palette.ZONE_TYPES`)-ын утгаар: орон сууц — шар (#ffb300), олон нийт/худалдаа — улаан бүлэг,
+ * сургууль, цэцэрлэг — цэнхэр (#7fdeff), инженерийн дэд бүтэц — #005199, ногоон/тохижилт — ногоон бүлэг.
  */
 const REDESIGN_ZONE_HUES: Record<string, string> = {
-  'Residential area': '#ffb300',
-  'Residential area 1': '#ffc94d',
-  'Commercial / Residential': '#ff9f40',
-  'GER': '#c08552',
-  'Mixed use downtown': '#ff7f7f',
-  'Commercial': '#e5484d',
-  'General commercial': '#f06a6a',
-  'Local commercial': '#f8a5a5',
-  'Commercial / Business': '#c2410c',
-  'Offices and shared work place': '#a855f7',
-  'Education': '#7fdeff',
-  'Medical Zone': '#38bdf8',
-  'Engineering Infrastructure Zone': '#005199',
-  'Light Industrial zone': '#94a3b8',
-  'Industrial zone': '#475569',
-  'Машины зогсоол': '#9ca3af',
+  'Оршин суух бүс-1': '#ffb300',
+  'Оршин суух бүс-2': '#ffc94d',
+  'Холимог зориулалтын бүс': '#ff9f40',
+  'Хотын төвийн нийтийн холимог зориулалтын бүс': '#ff7f7f',
+  'Худалдаа үйлчилгээний бүс': '#e5484d',
+  'Хотын нийтийн худалдаа үйлчилгээний бүс': '#f8a5a5',
+  'Олон нийт, ажил хэргийн бүс': '#c2410c',
+  'Хөнгөн үйлдвэр болон оффисын бүс': '#a855f7',
+  'Сургууль, цэцэрлэгийн бүс': '#7fdeff',
+  'Инженерийн дэд бүтэц': '#005199',
+  'Жижиг, дунд үйлдвэрлэлийн бүс': '#475569',
+  'Автомашины зогсоол': '#9ca3af',
+  'Ногоон байгууламж': '#16a34a',
+  'Голын эрэг орчмын тохижилтын бүс': '#4ade80',
+  'Тохижилтын бүс': '#84cc16',
 };
 
 /**
@@ -156,25 +155,17 @@ const REDESIGN_ZONE_HUES: Record<string, string> = {
  * `Redesign` FeatureServer, UTM 48N). «Ерөнхий төлөвлөгөө» → «Detail»-ийн swipe-ийн БАРУУН
  * тал ба инженерийн шугамын давхцлын тооцоо (`lib/planOverlap.ts` §OVERLAP_CATS).
  *
- * Хэрэглэгчийн тогтоосон зураглал (нэр нь хэрэглэгчийн «ArcGIS layer-уудын жагсаалт»-аас;
- * Buildings_odoo · Power_easement · Zone · RIVER · DALAN · CANAL · Ger · Buildings_out —
- * ЗОРИУДААР ороогүй, 2026-10-13): Барилга = REBUILDING (1) · Автозам = 1006_GUDAMJ_MERGE (0) ·
- * Дугуйн зам = BIKEROAD (18) · Явган зам = PEDESTRIAN (11) · Ногоон байгууламж =
- * Urban_parkway (6) · River_front_park ×3 (7, 8, 9) · Park (12) · North_park (13).
+ * 2026-12-08 (хэрэглэгч: «одоо систем дээр ашиглаж буй HET хэрэггүй»): эх сурвалж хуучин `HET`-ээс
+ * `HET_design_20261208_view_public` болов — ГУРВАН давхарга: Барилга = BarilgaAO (244) · Автозам = 01_zam (246) ·
+ * Бүс = 01_buschlel (245). Дугуйн зам, явган зам, ногоон байгууламжийн 8 давхарга шинэ өгөгдөлд БАЙХГҮЙ тул хасагдсан.
+ * Шинэ давхаргууд Web Mercator (3857)-д хадгалагдсан — `SHAPE__Area` нь газрын м² БИШ (≈2.2 дахин их) тул
+ * `qty` ЗААГААГҮЙ; талбайг тооцоолол бүр геометрээс геодезийнээр бодно (`hesegChange`).
  */
-/** rd давхарга (`n` = хэрэглэгчийн «Redesign» дугаар, id-д хэвээр) → Enterprise `HET`-ийн давхаргын дугаар */
-const RD_ENT: Record<number, number> = { 0: 196, 1: 207, 2: 214, 6: 213, 7: 212, 8: 211, 9: 210, 11: 205, 12: 204, 13: 203, 18: 197 };
+/** rd давхарга (`n` — id-д хэвээр: 0 автозам · 1 барилга · 2 бүс) → `HET_design_20261208_view_public`-ийн давхаргын дугаар */
+const RD_ENT: Record<number, number> = { 0: 246, 1: 244, 2: 245 };
 const REDESIGN_LAYERS: LayerDef[] = ([
   { n: 1,  title: () => tr('Шинээр төлөвлөж буй барилга'),           hue: "#e11d48" },
   { n: 0,  title: () => tr('Автозам (шинэчлэгдсэн)'),           hue: "#64748b" },
-  { n: 18, title: () => tr('Дугуйн зам (шинэчлэгдсэн)'),        hue: "#2563eb" },
-  { n: 11, title: () => tr('Явган зам (шинэчлэгдсэн)'),         hue: "#d97706" },
-  { n: 6,  title: () => tr('Хотын ногоон зурвас'),              hue: "#16a34a" },
-  { n: 7,  title: () => tr('Голын эргийн ногоон байгууламж — сийрэг'),   hue: "#22c55e" },
-  { n: 8,  title: () => tr('Голын эргийн ногоон байгууламж — нягт'),    hue: "#15803d" },
-  { n: 9,  title: () => tr('Голын эргийн ногоон байгууламж — төв хэсэг'),      hue: "#4ade80" },
-  { n: 12, title: () => tr('Цэцэрлэгт хүрээлэн'),               hue: "#65a30d" },
-  { n: 13, title: () => tr('Хойд хэсгийн цэцэрлэгт хүрээлэн'),          hue: "#84cc16" },
   { n: 2,  title: () => tr('Бүс (шинэчлэгдсэн)'),                      hue: "#c7c5b4", fill: 0.4, zonePaint: true },
 ] as { n: number; title: () => string; hue: string; fill?: number; width?: number; svc?: { fill: number; outline: number }; zonePaint?: boolean }[]).map((x) => ({
   id: `rd:${x.n}`,
@@ -187,12 +178,11 @@ const REDESIGN_LAYERS: LayerDef[] = ([
   width: x.width ?? 0.8,
   url: `${HET}/${RD_ENT[x.n]}`,
   noZone: true as const,
-  oid: "objectid",
-  qty: { field: "SHAPE__Area", unit: 'м²' },
+  oid: "fid",
   ...(x.svc ? { serviceStyle: x.svc } : {}),
   ...(x.zonePaint ? {
     paint: {
-      field: 'zone',
+      field: 'bus_type',
       values: REDESIGN_ZONE_HUES,
       force: true,
       get emptyLabel() { return tr('Тодорхойгүй'); },

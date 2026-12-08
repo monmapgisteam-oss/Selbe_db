@@ -15,9 +15,7 @@ const zone = { ...state, change: { key: 'zone', layers: ['rd:2'], oldLayers: ['z
 assert.deepEqual(hesegMapLayers({ ...zone, compare: true, hidden: ['rd:2'] }), ['zone']);
 assert.deepEqual(hesegMapLayers({ ...state, compare: true }), [...state.previous, ...state.partial]);
 for (const change of [
-  { key: 'bike', oldLayers: ['sb:15'], layers: ['rd:18'] },
-  { key: 'walk', oldLayers: ['sb:3'], layers: ['rd:11'] },
-  { key: 'green', oldLayers: ['sb:1'], layers: ['rd:6', 'rd:7', 'rd:8', 'rd:9', 'rd:12', 'rd:13'] },
+  road.change,
   zone.change,
 ]) {
   const selected = { ...state, change };

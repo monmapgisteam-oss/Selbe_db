@@ -33,24 +33,25 @@ import { subscribeTotals } from '@/lib/totals';
  *    ШИНЭ тал нь бүтнээрээ (автозамаас бусад) — мөр ба задлал ижил хүрээнээс тооцогдоно.
  *    Хэмжээний хамт ОБЪЕКТЫН ТОО (`oldN`/`nextN` — хүрээтэй огтлолцсон полигон) харьцуулна.
  *    Бүс нь жагсаалтын ХАМГИЙН СҮҮЛД.
+ *
+ * 2026-12-08: шинэ эх сурвалж (`HET_design_20261208_view_public`)-д дугуйн зам, явган зам, ногоон байгууламжийн
+ * давхарга БАЙХГҮЙ тул тэр гурван мөр хасагдсан (хэрэглэгчийн сонголт). Үлдсэн: Автозам · Бүс.
  */
 
-export type ChangeKey = 'zone' | 'road' | 'bike' | 'walk' | 'green';
+export type ChangeKey = 'zone' | 'road';
 type Metric = 'count' | 'len' | 'area';
 
 type OldScope = 'khil' | 'red' | 'all' | null;
 export const CHANGE_ITEMS: { key: ChangeKey; title: () => string; hue: string; metric: Metric; old: OldScope; now: string[]; next: string[] }[] = [
   { key: 'road',  title: () => tr('Автозам'),           hue: '#64748b', metric: 'len',   old: 'all',  now: ['sb:2'],  next: ['rd:0'] },
-  { key: 'bike',  title: () => tr('Дугуйн зам'),        hue: '#2563eb', metric: 'len',   old: 'red', now: ['sb:15'], next: ['rd:18'] },
-  { key: 'walk',  title: () => tr('Явган зам'),         hue: '#d97706', metric: 'len',   old: 'red', now: ['sb:3'],  next: ['rd:11'] },
-  { key: 'green', title: () => tr('Ногоон байгууламж'), hue: '#16a34a', metric: 'area',  old: 'all', now: ['sb:1'],  next: ['rd:6', 'rd:7', 'rd:8', 'rd:9', 'rd:12', 'rd:13'] },
   { key: 'zone',  title: () => tr('Бүс'),               hue: '#a78bfa', metric: 'count', old: 'all', now: [ZONE_LAYER.id], next: ['rd:2'] },
 ];
 /** Харьцуулалтын хүрээ — хуучин ЕТ-ийн бүсийн төрөл (`ZONE_FIELDS.type`, `zoneType`-аар жигдэлсэн) */
 const RED_ZONE_TYPE = 'Олон нийтийн бүс';
 
 const WKID = 3857;
-const ZONE_FIELD = 'zone';
+/** Шинэчлэгдсэн бүсийн төрлийн талбар — `01_buschlel.bus_type` (2026-12-08; өмнө нь `HET_Zone.zone`) */
+const ZONE_FIELD = 'bus_type';
 /** «Сэлбэ 1 хил» — автозамын харьцуулах хүрээ */
 const KHIL_ID = 'khil1';
 /** Шинэчлэгдсэн бүсийн давхарга — задлалын орон зайн суурь */

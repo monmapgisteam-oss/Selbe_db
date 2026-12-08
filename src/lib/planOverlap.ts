@@ -17,11 +17,12 @@ import { buildOverlapDisplay, individualZoneIdentity, type OverlapDisplay, type 
  * (2026-10-13, хэрэглэгчийн заавар).
  *
  *   Pro скрипт Барилга (REBUILDING) ба Зам (1006_GUDAMJ_MERGE)-аар бодсон; энд ижил аргаар
- *   5 ангилал × 2 тал (одоогийн `sb:*` / шинэчлэгдсэн `rd:*`).
+ *   2 ангилал × 2 тал (одоогийн `sb:*` / шинэчлэгдсэн `rd:*`). 2026-12-08: шинэ эх сурвалжид дугуйн зам,
+ *   явган зам, ногоон байгууламж байхгүй тул тэр гурван ангилал хасагдсан.
  */
 
 export type OverlapSide = 'now' | 'next';
-export type OverlapCat = 'build' | 'road' | 'bike' | 'walk' | 'green';
+export type OverlapCat = 'build' | 'road';
 
 const WKID = 3857;
 
@@ -29,14 +30,11 @@ const WKID = 3857;
  * Ангилал → хоёр талын давхарга(ууд). ГАНЦ ЭХ СУРВАЛЖ — Portal.tsx §DETAIL_* эндээс уншина.
  *   · `now`  — одоогийн ерөнхий төлөвлөгөө (`sb:*`, план 2D webmap);
  *   · `next` — шинэчлэгдсэн (`rd:*` — `Redesign` FeatureServer, `layers.ts` §REDESIGN_LAYERS).
- *     Ангилал нэгээс олон давхаргатай байж болно (ногоон = 6 давхарга) — полигонууд нь нэг олонлог.
+ *     Ангилал нэгээс олон давхаргатай байж болно — полигонууд нь нэг олонлог.
  */
 export const OVERLAP_CATS: { key: OverlapCat; title: () => string; hue: string; now: string[]; next: string[] }[] = [
   { key: 'build', title: () => tr('Барилга'),           hue: '#e11d48', now: ['sb:4'],  next: ['rd:1'] },
   { key: 'road',  title: () => tr('Автозам'),           hue: '#64748b', now: ['sb:2'],  next: ['rd:0'] },
-  { key: 'bike',  title: () => tr('Дугуйн зам'),        hue: '#2563eb', now: ['sb:15'], next: ['rd:18'] },
-  { key: 'walk',  title: () => tr('Явган зам'),         hue: '#d97706', now: ['sb:3'],  next: ['rd:11'] },
-  { key: 'green', title: () => tr('Ногоон байгууламж'), hue: '#16a34a', now: ['sb:1'],  next: ['rd:6', 'rd:7', 'rd:8', 'rd:9', 'rd:12', 'rd:13'] },
 ];
 
 /**

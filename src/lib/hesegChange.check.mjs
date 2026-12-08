@@ -100,27 +100,29 @@ assert.deepEqual(item.next, ['rd:0']);
 assert.equal(item.old, 'all');
 assert.equal(CHANGE_ITEMS.find((x) => x.key === 'zone').old, 'all', 'All old zones participate in both count and area comparison');
 
-// Old green is the actual full masterplan polygon, never its clipped analysis variant or trees.
-const green = CHANGE_ITEMS.find((x) => x.key === 'green');
-assert.deepEqual(green.now, ['sb:1']);
-assert.equal(green.old, 'all', 'Old masterplan green coverage is compared in full');
-assert.equal(green.metric, 'area');
-assert.ok(PLAN2D_LAYERS.some((layer) => layer.id === green.now[0] && layer.geom === 'area'));
-assert.match(layerUrl(LAYER_BY_ID[green.now[0]]), /\/selbe_ET\/FeatureServer\/146$/);
-assert.match(layerUrl(LAYER_BY_ID.nogoon), /\/selbe_ET\/FeatureServer\/114$/);
-assert.notEqual(layerUrl(LAYER_BY_ID[green.now[0]]), layerUrl(LAYER_BY_ID.nogoon), 'The analysis copy omits green space outside the zoning');
-assert.deepEqual(green.next, ['rd:6', 'rd:7', 'rd:8', 'rd:9', 'rd:12', 'rd:13']);
-const oldGreen = rect(0, 0, 100, 100);
-const nextGreen = rect(0, 0, 80, 100);
-const oldGreenArea = measureChangeGeometry(oldGreen, green.metric);
-const nextGreenArea = measureChangeGeometry(nextGreen, green.metric);
-const greenChange = compareChangeQuantity({ ...complete, old: oldGreenArea, nextCmp: nextGreenArea });
-assert.equal(greenChange.status, 'complete');
-close(greenChange.delta, nextGreenArea - oldGreenArea);
-close(greenChange.percent, -20);
-const greenPieces = sourceChangePieces([{ layer: green.now[0], geom: oldGreen }, { layer: green.next[0], geom: nextGreen }]);
-assert.deepEqual(greenPieces.map((piece) => piece.layer), ['sb:1', 'rd:6']);
-assert.equal(greenPieces[0].geometry, oldGreen, 'The old polygon remains available for native old/new map comparison');
+/* 2026-12-08: шинэ эх сурвалж (HET_design_20261208_view_public)-д дугуйн зам, явган зам, ногоон байгууламж байхгүй —
+ * харьцуулалтад зөвхөн Автозам ба Бүс үлдэнэ; шинэ гурван давхарга шинэ үйлчилгээг заана. */
+assert.deepEqual(CHANGE_ITEMS.map((x) => x.key), ['road', 'zone']);
+assert.match(layerUrl(LAYER_BY_ID['rd:0']), /\/HET_design_20261208_view_public\/FeatureServer\/246$/);
+assert.match(layerUrl(LAYER_BY_ID['rd:1']), /\/HET_design_20261208_view_public\/FeatureServer\/244$/);
+assert.match(layerUrl(LAYER_BY_ID['rd:2']), /\/HET_design_20261208_view_public\/FeatureServer\/245$/);
+assert.equal(LAYER_BY_ID['rd:2'].paint.field, 'bus_type');
+for (const gone of ['rd:6', 'rd:7', 'rd:8', 'rd:9', 'rd:11', 'rd:12', 'rd:13', 'rd:18']) assert.equal(LAYER_BY_ID[gone], undefined, `${gone} хасагдсан байх ёстой`);
+/* Хуучин ЕТ-ийн ногоон (`sb:1`) ба анализын хувилбар (`nogoon`) тусдаа давхарга хэвээр */
+assert.ok(PLAN2D_LAYERS.some((layer) => layer.id === 'sb:1' && layer.geom === 'area'));
+assert.notEqual(layerUrl(LAYER_BY_ID['sb:1']), layerUrl(LAYER_BY_ID.nogoon));
+/* Талбайн харьцуулалт (бүс) — геодезийн талбайгаар; хуучин/шинэ эх полигон хэвээр */
+const oldPoly = rect(0, 0, 100, 100);
+const nextPoly = rect(0, 0, 80, 100);
+const oldPolyArea = measureChangeGeometry(oldPoly, 'area');
+const nextPolyArea = measureChangeGeometry(nextPoly, 'area');
+const areaChange = compareChangeQuantity({ ...complete, old: oldPolyArea, nextCmp: nextPolyArea });
+assert.equal(areaChange.status, 'complete');
+close(areaChange.delta, nextPolyArea - oldPolyArea);
+close(areaChange.percent, -20);
+const polyPieces = sourceChangePieces([{ layer: 'zone', geom: oldPoly }, { layer: 'rd:2', geom: nextPoly }]);
+assert.deepEqual(polyPieces.map((piece) => piece.layer), ['zone', 'rd:2']);
+assert.equal(polyPieces[0].geometry, oldPoly, 'The old polygon remains available for native old/new map comparison');
 const aoi = changeBoxUnion([{ xmin: 0, ymin: 0, xmax: 1000, ymax: 1000 }, null, { xmin: 500, ymin: -200, xmax: 2000, ymax: 800 }]);
 assert.deepEqual(aoi, { xmin: 0, ymin: -200, xmax: 2000, ymax: 1000 });
 const feats = [{ id: 'in', b: { xmin: 100, ymin: 100, xmax: 200, ymax: 200 } }, { id: 'edge', b: { xmin: 6500, ymin: 0, xmax: 6800, ymax: 10 } },
@@ -139,4 +141,4 @@ assert.deepEqual(dedupeZoneCodes([{ oid: 12, code: 'X-13' }, { oid: 20, code: 'K
   assert.ok(!panel.includes('ОНБ'), 'The panel must write the zone name in full');
   assert.ok(panel.includes("tr('Хуучин: Олон нийтийн бүс · шинэ: бүтэн')"), 'The old-side scope note is missing');
 }
-console.log('hesegChange: complete/partial deltas, missing-versus-zero measurements, centerline statistics, source maps, all zones and full old masterplan green comparison passed');
+console.log('hesegChange: complete/partial deltas, missing-versus-zero measurements, centerline statistics, source maps, all zones and new-source layers passed');

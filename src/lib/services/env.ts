@@ -20,8 +20,8 @@ const svc = (name: string): string => `${ENT_HOSTED}/${name}/FeatureServer`;
 export const BAGTS_AJLUUD = svc('Bagts_ajluud');
 /** Ерөнхий төлөвлөгөө — бүс · зам · ногоон · 3D/2D зургийн давхаргууд */
 export const SELBE_ET = svc('selbe_ET');
-/** «Redesign» — шинэчлэгдсэн ерөнхий төлөвлөгөө */
-export const HET = svc('HET');
+/** Шинэчлэгдсэн ерөнхий төлөвлөгөө — 2026-12-08: хуучин `HET`-ийн оронд `HET_design_20261208`-ийн нийтэд нээлттэй хувилбар (барилга · автозам · бүс) */
+export const HET = svc('HET_design_20261208_view_public');
 /** Гүйцэтгэл · санхүү · хуваарь · хяналт · ноорог · зөвшөөрлийн хүснэгтүүд */
 export const GUITS = svc('Guitsetgel_talbe');
 /** Газар чөлөөлөлт (нэгж талбар · барилга) */

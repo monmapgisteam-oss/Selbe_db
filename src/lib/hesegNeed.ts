@@ -14,7 +14,7 @@ import { buildRoutingGraph, routeUtilityNetwork, type RouteFailure, type RouteSe
 export { NEED_TYPES, type NeedType } from '@/lib/hesegNeedSummary';
 
 /**
- * 03 — зам/явган замын нийлсэн коридороор ижил төрлийн эх шугамд холбох урьдчилсан трасс.
+ * 03 — автозамын коридороор (2026-12-08 хүртэл зам + явган зам) ижил төрлийн эх шугамд холбох урьдчилсан трасс.
  * Барилгын дотор тал саад болно; дундын магистраль, давхардсан хэсгийг нэг удаа тооцно.
  * Зайны босго анхдагчаар трассыг нуухгүй. Бүсийн хэмжээг шугамын физик огтлолцоор гаргана.
  * Хүчин чадал, даралт, диаметр, бохир усны хэвгий, эзэмшлийн эрхийн зураг төсөл биш.
@@ -41,8 +41,11 @@ export type NeedResult = {
 
 const WKID = 3857;
 const BUILD_ID = 'rd:1';
-/** Шинэчлэгдсэн бүс — `zone` талбартай (бүсээр нэгтгэлд) */
+/** Шинэчлэгдсэн бүс — төрөл нь `bus_type` талбарт (бүсээр нэгтгэлд; 2026-12-08, өмнө нь `zone`) */
 const ZONE_ID = 'rd:2';
+const ZONE_TYPE_FIELD = 'bus_type';
+/** Трассын коридор — шинэчлэгдсэн автозам (2026-12-08: шинэ эх сурвалжид явган замын давхарга байхгүй) */
+const CORRIDOR_IDS = ['rd:0'];
 type Geom = __esri.GeometryUnion;
 
 async function fetchPolys(id: string, field?: string): Promise<Polygon[]> {
@@ -128,12 +131,12 @@ export function computeNeed(onStep?: (msg: string) => void): Promise<NeedResult>
         failed.push(LAYER_BY_ID[BUILD_ID]?.title ?? BUILD_ID);
         return [] as Polygon[];
       }),
-      fetchPolys(ZONE_ID, 'zone').catch((e) => {
+      fetchPolys(ZONE_ID, ZONE_TYPE_FIELD).catch((e) => {
         console.warn('[selbe] нэмэлт хэрэгцээ: бүс татагдсангүй:', e);
         failed.push(LAYER_BY_ID[ZONE_ID]?.title ?? ZONE_ID);
         return [] as Polygon[];
       }),
-      Promise.all(['rd:0', 'rd:11'].map((id) => fetchPolys(id).catch(() => {
+      Promise.all(CORRIDOR_IDS.map((id) => fetchPolys(id).catch(() => {
         failed.push(LAYER_BY_ID[id]?.title ?? id);
         return [] as Polygon[];
       }))).then((parts) => parts.flat()),
