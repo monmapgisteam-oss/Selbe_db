@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { arcgisPost, ArcGISError, queryCount, groups } from '@/lib/query';
 import * as A from '@/lib/authToken';
 
+/* 2026-12-09 (01-7): `applyAll`-ийн эрхийн аргумент заавал */
+const SYS = { system: 'test' };
 const realFetch = globalThis.fetch;
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const URL_ = 'https://x/arcgis/rest/services/A/FeatureServer/0';
@@ -368,7 +370,7 @@ const ORG = `${HJ}/A/FeatureServer/0`;
     if (calls === 1) return { ok: false, status: 503 };
     return ok({ addResults: [{ objectId: committedRows, success: true }] });
   };
-  await assert.rejects(applyAll(URL_, 'objectid', { adds: [{ amount: 55 }] }), (e) => e instanceof ArcGISError && e.status === 503);
+  await assert.rejects(applyAll(URL_, 'objectid', { adds: [{ amount: 55 }] }, SYS), (e) => e instanceof ArcGISError && e.status === 503);
   assert.equal(calls, 1);
   assert.equal(committedRows, 1, '503 after commit duplicated the added row');
   console.log('✅ tableWrite commit → 503: one committed row, error returned for reconciliation');

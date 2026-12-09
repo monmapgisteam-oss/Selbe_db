@@ -538,6 +538,7 @@ export function describeCall(name: string, input: unknown): string {
     const kind = (input as { kind?: string } | null)?.kind;
     if (kind === 'finance_summary') return tr('Санхүүгийн нийт дүнг тооцоолж байна…');
     if (kind === 'pkg_plan') return tr('Багцын төлөвлөгөө ба хоцрогдлыг тооцоолж байна…');
+    if (kind === 'land') return tr('Газар чөлөөлөлтийн явцыг тооцоолж байна…');
     return tr('Гүйцэтгэлийг тооцоолж байна…');
   }
   if (name === 'describe_feature') return tr('{0} давхаргын талбаруудыг шалгаж байна…', i.id);

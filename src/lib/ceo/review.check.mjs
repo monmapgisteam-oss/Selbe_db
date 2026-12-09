@@ -45,9 +45,10 @@ const pend = (ajil, bagts, owner, days, who, extra = {}) => ({
   const r = computeReview({ pending, fills, failedSources: [] });
 
   assert.equal(r.value, '12', 'хамгийн урт хүлээлт');
-  assert.equal(r.level, 'bad', '12 хоног > 7 → улаан');
+  assert.equal(r.level, 'bad', '12 хоног > 2 → улаан');
   assert.deepEqual(r.failedSources, []);
-  assert.ok(r.facts.includes('1 ажил 7 хоногоос дээш'), r.facts);
+  /* 2026-12-09 (07-6): «Хяналтын хугацаа»-тай нэг босго — 2 хоног */
+  assert.ok(r.facts.includes('2 ажил 2 хоногоос дээш'), r.facts);
   assert.ok(r.facts.includes('хүлээгдэж буй 3 ажил'), r.facts);
   assert.ok(r.facts.includes('шатаар: Гүйцэтгэгч компани 1 · Хяналтын инженер 1 · Багцын ахлах инженер 1 · Төлөвлөлтийн инженер 0 · Төлөвлөлтийн ахлах инженер 0 · Хэлтсийн дарга 0 · Газрын дарга 0'), r.facts);
   assert.ok(r.facts.includes('бөглөлт хамгийн хуучин 36 хоног (Багц 1)'), r.facts);
@@ -66,9 +67,11 @@ const pend = (ajil, bagts, owner, days, who, extra = {}) => ({
   assert.equal(t2.rows[0][1].v, '2026-08-01');
   assert.equal(t2.rows[0][2].v, 36);
 
-  assert.equal(r.issues.length, 2, 'нэг хоцорсон ажил + нэг хуучирсан багц');
+  /* 2026-12-09 (07-6): 2 хоногийн босго — 3 хоногтой ажил ч хоцорсон */
+  assert.equal(r.issues.length, 3, 'хоёр хоцорсон ажил + нэг хуучирсан багц');
   assert.equal(r.issues[0].text, 'Ажил Б · Багц 2 — Менежер Б дээр 12 хоног');
-  assert.equal(r.issues[1].text, 'Багц 1 — сүүлд бөглөсөн 2026-08-01, 36 хоног');
+  assert.equal(r.issues[1].text, 'Ажил А · Багц 1 — Инженер Д дээр 3 хоног');
+  assert.equal(r.issues[2].text, 'Багц 1 — сүүлд бөглөсөн 2026-08-01, 36 хоног');
   assert.ok(r.issues.every((i) => i.tone === 'bad'));
 
   assert.equal(r.asOf, Date.parse('2026-09-04T00:00:00Z'), 'asOf = хамгийн сүүлийн бөглөлт');
@@ -145,7 +148,7 @@ const pend = (ajil, bagts, owner, days, who, extra = {}) => ({
   assert.equal(rows[300].length, 7, 'таслах мөр ч 7 нүдтэй');
   assert.ok(String(rows[300][0].v).includes('50'), rows[300][0].v);
   assert.equal(r.value, '19');
-  assert.equal(r.issues.length, pending.filter((p) => p.days > 7).length);
+  assert.equal(r.issues.length, pending.filter((p) => p.days > 2).length); // 2026-12-09 (07-6): нэг босго — 2 хоног
 }
 
 /* ── 7. Хэзээ ч бөглөөгүй багц — суурь хуудас тооцогдохгүй, хоног зохиохгүй, эхэнд ── */

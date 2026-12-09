@@ -177,7 +177,7 @@ assert.equal(contractWhy({ ...one, items: one.items.map((i) => ({ ...i, advance:
   assert.equal((src.match(/await freshPays\(code, pays\)/g) ?? []).length, 7, 'хуучин баримтын скан, батлах, устгах, гэрээ цуцлах (2026-11-18) — дахин уншина');
   /* 2026-11-23: шинэ IPC (238) — үүсгэхийн өмнө, дараа, скан · батлах · устгахад (`freshRec`) 185 ба 238-ийг хамт дахин уншина */
   assert.equal(src.split('Promise.all([freshPays(code, pays), freshDocs(code)])').length - 1, 3, 'шинэ IPC 185 + 238-ийг дахин уншина');
-  assert.ok(src.includes('contractCancelFresh(await freshPays(code, pays), rows, await freshDocs(code))'), 'гэрээ цуцлах шинээр уншсан мөрөөр (185 ба 238) шийднэ');
+  assert.ok(src.includes('contractCancelFresh(await freshPays(code, pays), cfNow, await freshDocs(code))') && src.includes('const cfNow = ownRows(await queryFeatures(CASHFLOW_NEW.url'), 'гэрээ цуцлах шинээр уншсан мөрөөр (185, 238 ба 2026-12-09-өөс 182) шийднэ');
   assert.ok(src.includes('d2.status !== S.created'), 'скан оруулахад төлөв шинээр шалгагдана');
   assert.ok(src.indexOf('updates: e.ho') < src.indexOf('updates: e.cf'), 'гэрээ цуцлахад IPC эхэлнэ');
   assert.ok(src.includes('!== S.cancelled'), 'урьдчилгаа цуцлагдсан гэрээнд очихгүй');

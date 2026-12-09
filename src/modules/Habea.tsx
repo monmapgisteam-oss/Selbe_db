@@ -1697,7 +1697,8 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
         : pickUzOid ? tr('Сонгосон үзлэг') : tr('Сонгосон кран'),
       value: picked.id === 'habea:osol'
         /* 2026-11-23 (аудит): түүхий код биш — жагсаалт, попаптай ижил нэр */
-        ? text(codedName(all?.incDom?.[I.turul], picked.attrs[I.turul]), `#${pickOsol}`)
+        /* 2026-12-09 (09-1): «Бусад» сонгосон мөрт `<field>_other`-ийн бичвэр (`incNamed`) */
+        ? text(incNamed(all?.incDom ?? {}, picked.attrs as Row, I.turul), `#${pickOsol}`)
         : pickActOid
           ? (actRows.state === 'ready' ? actPickLabel(actRows.data, pickActOid) : `#${pickActOid}`)
         : pickUzOid

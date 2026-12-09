@@ -636,7 +636,8 @@ const CLASS_BY_ID: Record<string, DamageClass> = {
   // Хатуу хучилт — зам, явган зам, дугуйн зам
   'et:29': 'paved', 'et:27': 'paved', 'dugui': 'paved',
   'sb:2': 'paved', 'sb:3': 'paved', 'sb:15': 'paved', 'sb:5': 'paved',
-  'road': 'roadEdge', 'roadOld': 'roadEdge', 'et:5': 'roadAxis',
+  /* 2026-12-09 (04-1): `road` ба `et:5` хоёулаа selbe_ET/102 (нэг давхарга) — нэг ангилал «Замын тэнхлэг»; `damageOf` давхар тоолохгүй */
+  'road': 'roadAxis', 'roadOld': 'roadEdge', 'et:5': 'roadAxis',
   // Ногоон
   'nogoon': 'green', 'sb:1': 'green',
   'sb:0': 'tree',

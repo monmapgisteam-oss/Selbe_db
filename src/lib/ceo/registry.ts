@@ -1,5 +1,5 @@
 /**
- * CEO-ГИЙН САМБАРЫН БҮРТГЭЛ — 13 үзүүлэлт, ачаалагч бүрийн заалт.
+ * CEO-ГИЙН САМБАРЫН БҮРТГЭЛ — 12 үзүүлэлт, ачаалагч бүрийн заалт.
  */
 import { t as tr } from '@/lib/i18nCore';
 import type { ViewKey } from '@/lib/services';

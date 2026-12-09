@@ -148,6 +148,18 @@ export type Schema = {
    *     хувь = хуримтлагдсан обьём ÷ мөрийн `Обьём`
    */
   obyem: (string | null)[];
+  /**
+   * Блок тус бүрийн ОБЬЁМЫН ИЛҮҮДЭЛ (`f<цуваа>_<блок>_obyem_iluu`, блокгүй хуудсанд `obyem_iluu`) — 2026-12-08.
+   * Мөрийн «Обьём»-оос давсан хэсэг энд, үлдсэн хэсэг `obyem`-д хадгалагдана (`sheetFrame.splitIluu`).
+   * Багана байхгүй бол `null` — тэр блокт салгахгүй, бүгд `obyem`-д (хуучин ёсоор).
+   */
+  iluu: (string | null)[];
+  /**
+   * Блок тус бүрийн БӨГЛӨСӨН ГОРИМ (`f<цуваа>_<блок>_boglosn_gorim`, блокгүй хуудсанд `boglosn_gorim`) — 2026-12-08.
+   * Жааз бичихэд: тэр өдрийн бөглөлтөөр хуримтлал мөрийн «Обьём»-той яг тэнцсэн бол `buren`, бусад бөглөлт `garaar`
+   * (`sheetFrame.fillModeOf`). Багана байхгүй бол `null` — горим хадгалагдахгүй.
+   */
+  gorim?: (string | null)[];
   start: (string | null)[];
   end: (string | null)[];
   /**
@@ -221,6 +233,13 @@ export type Schema = {
     ham: string | null;
     bham?: string | null;
     /**
+     * MILESTONE-ИЙН БАГАНУУД (2026-12-08) — `null` = хуудсанд багана алга. Ажлын milestone: `ms`; багцын milestone: `bms`.
+     *   `name` нэр · `ctl` хяналтын огноо (хүн бичнэ) · `date` таамаг огноо (систем бичнэ) · `type` FS/SS · `lag` хоног ·
+     *   `delay` хоцролтын хоног (систем бичнэ).
+     */
+    ms?: MsCols;
+    bms?: MsCols;
+    /**
      * ХҮН ХҮЧ (`hun_huch`) ба МАШИН МЕХАНИЗМ (`mashin_mehanizm`) — Integer,
      * 2026-09-23-нд 18/18 бөглөх хуудсанд нэмэгдсэн. Ажил (навч) бүрийн
      * нөөцийн тоо; «Хуваарь» модулиас засагдана, бүлгийн мөрд нийлбэр нь
@@ -251,6 +270,9 @@ export type FieldMeta = { name: string; type?: string; alias?: string };
  * түлхүүр өөрчлөгдвөл задаргаа «алга» болно.
  */
 export const SYNTHETIC_BLOCK = 'Ажил';
+
+/** Milestone-ийн нэг багц багана (`Schema.f.ms` / `bms`) */
+export type MsCols = { name: string | null; ctl: string | null; date: string | null; type: string | null; lag: string | null; delay: string | null };
 
 export type ResolveOpts = {
   /** Блок олдоогүй БӨГӨӨД мөрийн огнооны багана байвал синтетик нэг блок үүсгэх */
@@ -294,6 +316,8 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
     start: string[];
     end: string[];
     obyem: string[];
+    iluu: string[];
+    gorim: string[];
     /** ГЭРЭЭНИЙ огноо — латин нэртэй тул кирилл шүүлтүүрт баригдахгүй */
     gStart: string[];
     gEnd: string[];
@@ -309,7 +333,7 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
     const key = `${m[1]}/${m[2]}`;
     let slot = blocks.get(key);
     if (!slot) {
-      slot = { act: [], plan: [], start: [], end: [], obyem: [], gStart: [], gEnd: [], aStart: [], aEnd: [] };
+      slot = { act: [], plan: [], start: [], end: [], obyem: [], iluu: [], gorim: [], gStart: [], gEnd: [], aStart: [], aEnd: [] };
       blocks.set(key, slot);
       order.push({ key, s: Number(m[1]), n: Number(m[2]) });
     }
@@ -318,6 +342,8 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
     else if (/boditduusah$/.test(tail)) slot.aEnd.push(raw);
     else if (/gereeehleh$/.test(tail)) slot.gStart.push(raw);
     else if (/gereeduusah$/.test(tail)) slot.gEnd.push(raw);
+    else if (/obyemiluu$/.test(tail)) slot.iluu.push(raw);
+    else if (/boglosngorim$/.test(tail)) slot.gorim.push(raw);
     else if (/obyem$/.test(tail)) slot.obyem.push(raw);
     else if (/дуусах$/.test(tail) || /дуусах\d+$/.test(tail)) slot.end.push(raw);
     else if (/эхлэх$/.test(tail)) slot.start.push(raw);
@@ -345,12 +371,16 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
   const aStart: (string | null)[] = [];
   const aEnd: (string | null)[] = [];
   const obyem: (string | null)[] = [];
+  const iluu: (string | null)[] = [];
+  const gorim: (string | null)[] = [];
   for (const key of bld) {
     const s = blocks.get(key)!;
     act.push(s.act[0]);
     plan.push(s.plan[0]);
     // Обьёмын багана дутуу байж болно (Багц 4-2·9F) — тэнд нүд түгжигдэнэ.
     obyem.push(s.obyem[0] ?? null);
+    iluu.push(s.obyem[0] ? s.iluu[0] ?? null : null);
+    gorim.push(s.obyem[0] ? s.gorim[0] ?? null : null);
     if (!s.start.length && s.end.length > 1) {
       start.push(s.end[0]);
       end.push(s.end[1]);
@@ -387,6 +417,8 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
       const rPlan = exactCI('төлөвлөгөөт_гүйцэтгэл') ?? find((n) => /^төлөвлөгөөт(гүйцэтгэл|гүйцтэгэл)/.test(n));
       plan.push((opts.fill ? exactCI('төлөвлөгөөт_гүйцэтгэл1') : null) ?? rPlan ?? 'төлөвлөгөөт_гүйцэтгэл');
       obyem.push(rOb);
+      iluu.push(rOb ? exactCI('obyem_iluu') : null);
+      gorim.push(rOb ? exactCI('boglosn_gorim') : null);
       start.push(rStart);
       end.push(rEnd);
       gStart.push(rGS);
@@ -441,6 +473,14 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
     des: names.find((n) => /^des_dugaar$/i.test(n)) ?? null,
     ham: names.find((n) => /^hamaaral$/i.test(n)) ?? null,
     bham: names.find((n) => /^bagts_hamaaral$/i.test(n)) ?? null,
+    ms: {
+      name: exactCI('milestone_ner'), ctl: exactCI('hyazgaar_ognoo'), date: exactCI('milestone_ognoo'),
+      type: exactCI('hamaaral_turul'), lag: exactCI('hamaaral_honog'), delay: exactCI('milestone_hotsrolt'),
+    },
+    bms: {
+      name: exactCI('bagts_milestone_ner'), ctl: exactCI('bagts_hyazgaar_ognoo'), date: exactCI('bagts_milestone_ognoo'),
+      type: exactCI('bagts_hamaaral_turul'), lag: exactCI('bagts_hamaaral_honog'), delay: exactCI('bagts_milestone_hotsrolt'),
+    },
     /* Хүн хүч · машин механизм (2026-09-23) — латин, шууд нэрээр. */
     hunHuch: names.find((n) => /^hun_huch$/i.test(n)) ?? null,
     mashin: names.find((n) => /^mashin_mehanizm$/i.test(n)) ?? null,
@@ -457,7 +497,7 @@ export function resolveSchema(fields: FieldMeta[], opts: ResolveOpts = {}): Sche
     oid: names.find((n) => /^objectid$/i.test(n)) ?? "objectid",
   };
 
-  return { bld, act, plan, obyem, start, end, gStart, gEnd, aStart, aEnd, synthetic, f };
+  return { bld, act, plan, obyem, iluu, gorim, start, end, gStart, gEnd, aStart, aEnd, synthetic, f };
 }
 
 /** Үйлчилгээний талбарын жагсаалтыг татаж бүдүүвч болгоно (кэштэй). */

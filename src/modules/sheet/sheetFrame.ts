@@ -3,7 +3,7 @@
  *
  * `FillNew.publish` урьд нь «Нийтлэх» дармагц архивын бүтэн жаазыг өөрөө
  * угсарч `Bagts_*` (ҮНДСЭН ДАТА) руу бичдэг байв. Шинэ урсгалд ноорог →
- * ИЛГЭЭЛТ (`Selbe_Guitsetgel_Draft`, `sub|<pkgKey>`) → 4 шатны хяналт → зөвхөн
+ * ИЛГЭЭЛТ (Guitsetgel_talbe / 191, `sub|<pkgKey>`) → 7 шатны хяналт → зөвхөн
  * төлөвлөлтийн ахлах инженер БАТЛАХАД л архивт жааз нэмэгдэнэ. Тиймээс жааз угсрах,
  * ObjectID шилжүүлэх, нэмсэн мөр оруулах логик нь React-ээс САЛЖ, энд
  * ЦЭВЭР функц болж, гурван газраас (FillNew · hyanaltStore.apply ·
@@ -719,6 +719,39 @@ export const dayObyem = (cum: number | null | undefined, base: number | null | u
   if (c == null) return base == null || base === 0 ? null : Math.round(-base * 1e6) / 1e6;
   return Math.round((c - (base ?? 0)) * 1e6) / 1e6;
 };
+/** Бөглөсөн горимын утгууд (`…_boglosn_gorim`, String 10) */
+export const FILL_FULL = 'buren';
+export const FILL_MANUAL = 'garaar';
+/**
+ * БӨГЛӨСӨН ГОРИМ (2026-12-08) — тэр өдрийн бөглөлт (`cum − base` ≠ 0) хуримтлалыг мөрийн «Обьём»-той ЯГ тэнцүүлсэн бол
+ * `buren` («Үлдэгдлийг бүрэн бөглөх»), бусад бөглөлт `garaar`. Тэр өдөр бөглөөгүй бол `undefined` — өмнөх утга хэвээр.
+ */
+export function fillModeOf(cum: number | null | undefined, base: number | null | undefined, vol: number | null | undefined): string | undefined {
+  const d = dayObyem(cum, base);
+  if (d == null || d === 0) return undefined;
+  if (vol == null || !(vol > 0) || cum == null) return FILL_MANUAL;
+  return Math.abs(cum - vol) <= vol * 1e-9 + 5e-7 ? FILL_FULL : FILL_MANUAL;
+}
+/**
+ * ӨДРИЙН АЖЛЫГ «ОБЬЁМ» БА «ИЛҮҮДЭЛ»-Д САЛГАНА (2026-12-08, хэрэглэгч: төлөвлөсөн 100, бөглөсөн 120 бол 100 + илүүдэл 20).
+ * `cum`/`base` — шинэ ба өмнөх ХУРИМТЛАЛ (илүүдэлтэйгээ). `day` = мөрийн «Обьём»-д багтсан хэсгийн өдрийн өсөлт,
+ * `iluu` = давсан хэсгийн өдрийн өсөлт; `day + iluu` = `dayObyem(cum, base)` ямагт. Бууруулсан засвар эхлээд илүүдлээс
+ * хасагдана (сөрөг `iluu`). Обьёмгүй мөрд (`vol` ≤ 0 / хоосон) салгахгүй. Илүүдэл 0 бол `null` (хоосон нүд).
+ */
+export function splitIluu(
+  cum: number | null | undefined,
+  base: number | null | undefined,
+  vol: number | null | undefined,
+): { day: number | null; iluu: number | null } {
+  const d = dayObyem(cum, base);
+  if (d == null) return { day: null, iluu: null };
+  if (vol == null || !(vol > 0)) return { day: d, iluu: null };
+  /* Хөвөгч таслалын шуугиан (≤ 0.0000005) илүүдэл биш */
+  const cap = (x: number): number => (x - vol > vol * 1e-9 + 5e-7 ? vol : x);
+  const day = Math.round((cap(cum ?? 0) - cap(base ?? 0)) * 1e6) / 1e6;
+  const il = Math.round((d - day) * 1e6) / 1e6;
+  return { day, iluu: il === 0 ? null : il };
+}
 /**
  * ЖААЗ БИЧИХ СУУРЬ. Шинэ жааз ачаалсан жаазтай НЭГ ӨДӨР (fillMs-ийн өдөр = ачаалсан жаазын `fillDate`-ийн өдөр) бол
  * тэр өдрийн ажил (`obyemDay`) суурьд ОРОХГҮЙ — `priorObyem`/`loadRows` өдөр бүрээс СҮҮЛИЙН жаазыг л тоолдог тул шинэ
@@ -816,17 +849,33 @@ export function buildFrame(
     const base = baseOf(r) ?? frameBase(r, sc, fillMs);
     for (let b = 0; b < nBld; b++) {
       /*
-       * `act[b]` нь обьём ÷ мөрийн Обьём — хуваарь буруу эсвэл хуримтлалыг
-       * хэт өндөр бичсэн үед 1-ээс давна (амьд жишээ: Багц 2-ын «1F цутгалт»
-       * 1.2456 = 124.56%). Тэр нүд бөглөх ХУУДСАНД түүхийгээрээ, шар тугтай
-       * харагдах ёстой (`actOver`) — хүн засах ёстой алдаа тул нуухгүй.
+       * 2026-12-09 (06-3, тайлбар засав): архивт ХУВЬ нь 100%-иар хязгаарлагдсан (`actAgg` = `clamp1(act)`) — гүйцэтгэлийн хувь,
+       * `frameRepair`-ийн тулгалттай нэг дүрэм. Төлөвлөснөөс их гүйцэтгэл хэвийн (CLAUDE.md 8) бөгөөд түүний бодит хэмжээ
+       * хуримтлагдсан ОБЬЁМ (доор, хязгааргүй) ба илүүдлийн баганад хадгалагдана; бөглөх хуудас `act`-аас 100%-иас дээшхийг харуулна.
        */
       a[sc.act[b]] = c[i].actAgg[b];
       a[sc.plan[b]] = c[i].plan[b];
       // Хуримтлагдсан обьём — хувийн ЭХ СУРВАЛЖ. Талбаргүй блок бий тул
       // шалгаж байж бичнэ; бүлгийн мөрд хоосон (нэгж нь зөрдөг).
       /* 2026-11-04: жаазанд тухайн ӨДРИЙН ажил бичигдэнэ (хуримтлал биш) — `dayObyem` */
-      if (sc.obyem[b]) a[sc.obyem[b]!] = dayObyem(c[i].obyem[b], base?.[b]);
+      if (sc.obyem[b]) {
+        /* 2026-12-08: илүүдлийн баганатай блокт мөрийн «Обьём»-оос давсан хэсэг тусдаа баганад (`splitIluu`) */
+        const il = sc.iluu?.[b];
+        if (il && !r.group) {
+          const sp = splitIluu(c[i].obyem[b], base?.[b], r.vol);
+          a[sc.obyem[b]!] = sp.day;
+          a[il] = sp.iluu;
+        } else {
+          a[sc.obyem[b]!] = dayObyem(c[i].obyem[b], base?.[b]);
+          if (il) a[il] = null;
+        }
+        /* 2026-12-08: бөглөсөн горим — тэр өдөр бөглөсөн нүдэнд л шинэчлэгдэнэ, бусад нь өмнөх жаазнаас хэвээр */
+        const gm = sc.gorim?.[b];
+        if (gm && !r.group) {
+          const mode = fillModeOf(c[i].obyem[b], base?.[b], r.vol);
+          if (mode) a[gm] = mode;
+        }
+      }
       if (sc.start[b]) a[sc.start[b]!] = c[i].startSrc[b] === "agg" ? null : c[i].start[b];
       if (sc.end[b]) a[sc.end[b]!] = c[i].endSrc[b] === "agg" ? null : c[i].end[b];
       /*
@@ -853,7 +902,15 @@ export function buildFrame(
     if (sc.f.hunHuch) a[sc.f.hunHuch] = r.hun;
     if (sc.f.mashin) a[sc.f.mashin] = r.mashin;
     // ОБЬЁМЫН НИЙЛБЭР — талбар байвал л бичнэ (шинэ багана, 10/10 багцад бий)
-    if (sc.f.obyemSum && !sc.obyem.includes(sc.f.obyemSum)) a[sc.f.obyemSum] = dayObyemSum(sc, c[i].obyem, base);
+    if (sc.f.obyemSum && !sc.obyem.includes(sc.f.obyemSum)) {
+      /* Нийлбэр = блокийн `obyem` баганад БИЧСЭН утгуудын нийлбэр (илүүдэл орохгүй — тэр өөрийн баганад) */
+      let s: number | null = null;
+      for (const col of sc.obyem) {
+        const v = col ? numLoose(a[col]) : null;
+        if (v != null) s = (s ?? 0) + v;
+      }
+      a[sc.f.obyemSum] = s == null ? null : Math.round(s * 1e6) / 1e6;
+    }
     /*
      * МӨНГӨН ДҮН (excel H) — ДЭЛГЭЦ ДЭЭР БОДОГДДОГ УТГЫГ АРХИВТ Ч БИЧНЭ.
      */

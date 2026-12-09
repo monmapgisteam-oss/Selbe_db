@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * ЭРХИЙН ТӨРӨЛ — 11 төрөл (2026-10-23-нд 10-аас — «Төлөвлөлтийн инженер» нэмэгдэв) × ХАРАХ тохиргоо (2026-09-25 · 2026-09-30).
+ * ЭРХИЙН ТӨРӨЛ — 12 төрөл (`TYPE_ORDER`; 2026-10-23-нд «Төлөвлөлтийн инженер» нэмэгдэв) × ХАРАХ тохиргоо (2026-09-25 · 2026-09-30).
  */
 
 import { requireSuper } from './who';
@@ -11,7 +11,7 @@ import { WORKFLOW_VIEWS } from './caps';
 
 const TPL_VIEWS = VIEWS.filter((v) => !WORKFLOW_VIEWS.includes(v.key));
 
-/** Сонгох 11 төрөл (2026-10-23: `tolovloltiin` нэмэгдэв) — дараалал нь урсгалын шат, дараа нь урсгалын бус, эцэст нь super */
+/** Сонгох 12 төрөл (2026-10-23: `tolovloltiin` нэмэгдэв) — дараалал нь урсгалын шат, дараа нь урсгалын бус, эцэст нь super */
 export const TYPE_ORDER: readonly Role[] = [
   'guitsetgegch', 'injener', 'menejer', 'tolovloltiin', 'eronhii', 'heltsiin', 'gazriin',
   'zahiral',

@@ -5,6 +5,16 @@ let sequence = 0;
 const pending = new Map<number, { resolve: (result: CenterlineResult) => void; reject: (error: Error) => void }>();
 
 /** Том замын тэнхлэг тооцоход газрын зургийг гацаахгүй — тусдаа worker ашиглана. */
+/**
+ * 2026-12-09 (03-10): ЦУЦЛАХ — хугацаа хэтэрсэн тооцоо хөтчийг ачаалсаар үлдэхгүй: worker-ийг зогсоож, хүлээгдэж буйг татгалзана.
+ */
+export function cancelCenterlines(reason = 'Centerline cancelled'): void {
+  for (const job of pending.values()) job.reject(new Error(reason));
+  pending.clear();
+  worker?.terminate();
+  worker = null;
+}
+
 export async function polygonCenterlinesAsync(rings: number[][][], options: CenterlineOptions): Promise<CenterlineResult> {
   if (typeof Worker === 'undefined') return polygonCenterlines(rings, options);
   if (!worker) {

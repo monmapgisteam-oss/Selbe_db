@@ -838,7 +838,7 @@ export function cardStat(
       return statOf(tr('Хүлээгдэж буй'), zn(TOLOV.wait), 'count', fewer(zn(TOLOV.wait)));
     case 'zovNo': {
       const bad = zov ? zov.filter((z) => z.tolov === TOLOV.no || z.tolov === 'unknown').length : null;
-      return statOf(tr('Зөвшөөрөөгүй'), bad, 'count', fewer(bad));
+      return statOf(tr('Зөвшөөрөөгүй / танигдаагүй'), bad, 'count', fewer(bad));
     }
     case 'gaz': {
       const pctV = fin(c?.pct);

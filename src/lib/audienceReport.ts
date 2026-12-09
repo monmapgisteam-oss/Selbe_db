@@ -10,7 +10,7 @@
  */
 import { t as tr } from '@/lib/i18nCore';
 import { dayKey, money2, num, pct } from '@/lib/format';
-import { execFindings, execPkgText, incidentLabel, LATE_GAP, measuredLabel, type ExecReport } from '@/lib/execReport';
+import { execFindings, execPkgText, householdsLabel, incidentLabel, LATE_GAP, measuredLabel, type ExecReport } from '@/lib/execReport';
 import { coverageOk } from '@/lib/planProgress';
 import { bandOf, type ExecDelta, type ExecDeltas, type ExecPeriod } from '@/lib/execPeriodCalc';
 import { PARCEL_CLEARED, HO_IPC } from '@/lib/services';
@@ -378,7 +378,7 @@ function housingLine(i: ReportInputs, no: string, group: number): Section {
     series: [{ label: tr('Төлөвлөгөө'), values: s?.housingPlan ?? [], dashed: true }, { label: tr('Бодит'), values: s?.housingActual ?? [] }],
   };
   const st = scheduleStatus(x);
-  const text = [st.sentence, ppDelta(tr('Орон сууцны биет гүйцэтгэл'), d, d?.housing.delta) ?? tr('{0} блок, {1} өрх — сүүлийн хэмжилт {2}.', num(x.prog.blocks), num(x.prog.households), x.prog.asOf || '—')];
+  const text = [st.sentence, ppDelta(tr('Орон сууцны биет гүйцэтгэл'), d, d?.housing.delta) ?? tr('{0} блок, {1} өрх — сүүлийн хэмжилт {2}.', num(x.prog.blocks), householdsLabel(x.prog), x.prog.asOf || '—')];
   /* 2026-11-09: хамгийн хуучин хэмжилтийн огноо — 1-р хэсгийн (kpiSummary) «хэмжилт …, хамгийн хуучин …»-тэй нэг */
   if (x.prog.asOfOldest && x.prog.asOf && x.prog.asOfOldest !== x.prog.asOf) text.push(tr('Хамгийн хуучин хэмжилт {0}.', x.prog.asOfOldest));
   if (!months.length) text.push(tr('Сарын цуваа уншигдаагүй тул график мэдээлэлгүй.'));
@@ -453,7 +453,7 @@ function social(i: ReportInputs, no: string, group: number, withHousing: boolean
   const started = rows.filter((r) => progressOf(r.pct) > 0).length;
   const done = rows.filter((r) => progressOf(r.pct) >= 100).length;
   const text: string[] = [];
-  if (withHousing) text.push(tr('Орон сууцны барилга угсралт {0}: {1} блок, {2} өрх.', pct(progressOf(i.x.prog.actual), 1), num(i.x.prog.blocks), num(i.x.prog.households)));
+  if (withHousing) text.push(tr('Орон сууцны барилга угсралт {0}: {1} блок, {2} өрх.', pct(progressOf(i.x.prog.actual), 1), num(i.x.prog.blocks), householdsLabel(i.x.prog)));
   if (i.niigem) {
     /* 0% нь эхлэх хугацаа болоогүй объектод хэвийн — хугацаа өнгөрсөн ба огноогүйг ялгаж хэлнэ; мөнгө нь нийт төсөвт ордоггүй */
     const unstarted = rows.filter((r) => progressOf(r.pct) === 0);

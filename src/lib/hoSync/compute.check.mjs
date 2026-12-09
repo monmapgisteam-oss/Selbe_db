@@ -27,7 +27,7 @@ assert.deepEqual(hoPkgParts('Багц 4-1'), ['4.1']);
 assert.deepEqual(hoPkgParts('Багц-4.1'), ['4.1']);
 assert.deepEqual(hoPkgParts('БАГЦ 4-2, Багц-4.1'), ['4.2', '4.1']);
 assert.deepEqual(hoPkgParts('БАГЦ 1-4'), ['1-4'], 'диапазон хэвээр');
-assert.deepEqual(phasesOf('ТЭЗҮ,Судалгаа'), ['ТЭЗҮ', 'Ажлын зураг төсөл']);
+assert.deepEqual(phasesOf('ТЭЗҮ,Судалгаа'), ['ТЭЗҮ', 'Ажлын зураг төсөл', 'Төсөв'], '2026-12-07: «Төсөв» үе шат тусдаа — зургийн гэрээний олголтын хүрээнд хэвээр');
 assert.deepEqual(phasesOf('ГИШСүлжээ'), ['Барилга угсралт']);
 assert.deepEqual(phasesOf('Барилга угсралт'), ['Барилга угсралт']);
 

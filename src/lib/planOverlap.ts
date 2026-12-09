@@ -82,7 +82,7 @@ export type OverlapResult = {
 type Geom = __esri.GeometryUnion;
 
 /**
- * НЭГ ХУУДАСНЫ УНШИЛТ — PBF, бүтэлгүйдвэл JSON; ХОЁУЛАА хугацаатай, нэвтрэх цонхгүй.
+ * НЭГ ХУУДАСНЫ УНШИЛТ — зөвхөн JSON (`executeQueryJSON`); хугацаатай, нэвтрэх цонхгүй.
  */
 const PAGE_TIMEOUT_MS = 45_000;
 export function queryPageSafe(u: string, q: Query): Promise<__esri.FeatureSet> {
@@ -111,7 +111,7 @@ async function fetchObjects(u: string, oid: string, outFields = [oid]): Promise<
       start,
       num: 2000,
     });
-    /* PBF (JSON-оос ~6 дахин жижиг) — дэмжихгүй үйлчилгээнд JSON руу буцна (`queryPageSafe`) */
+    /* JSON хуудас (`queryPageSafe`) */
     const res = await queryPageSafe(u, q);
     for (const f of res.features) if (f.geometry) out.push({ geometry: f.geometry as Geom, attributes: f.attributes ?? {} });
     if (!res.features.length) break;
@@ -338,14 +338,20 @@ export function computeOverlap(side: OverlapSide, onStep?: (msg: string) => void
   const sg: StepGen = { subs: new Set(), last: '' };
   stepGens.set(gen, sg);
   running.set(side, gen);
+  /** 2026-12-09 (03-10): хугацаа хэтэрсэн — дараагийн алхам ЗОГСОНО (урьд нь тооцоо хөтчийг ачаалсаар үлддэг байв) */
+  let timedOut = false;
   const step = (msg: string) => {
+    if (timedOut) throw new Error('timeout');
     if (!stepGens.has(gen)) return;
     sg.last = msg;
     for (const fn of sg.subs) fn(msg);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(tr('Тооцоо хэт удаж байна ({0} мин) — дахин нээж оролдоно уу.', OVERLAP_TIMEOUT_MS / 60_000))), OVERLAP_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error(tr('Тооцоо хэт удаж байна ({0} мин) — дахин нээж оролдоно уу.', OVERLAP_TIMEOUT_MS / 60_000)));
+    }, OVERLAP_TIMEOUT_MS);
   });
   const epoch = storeEpoch;
   const work = (async (): Promise<OverlapResult> => {

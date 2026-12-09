@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """
+ХУУЧИРСАН: гаралтыг апп уншдаггүй. CRF-ийн замыг 2026-09-07-нд хаяж, үерийг
+хөтөч дээр бодох болсон (`src/lib/uyrSim.ts`, өндрийн тор `tools/dem-mesh.py`).
+Доорх тайлбар нь түүхэн.
+
 ҮЕРИЙН ЗАГВАРЧЛАЛ: ArcGIS Flood Simulation CRF -> аппын bin + meta
 
   "C:/Program Files/ArcGIS/Pro/bin/Python/envs/arcgispro-py3/python.exe" tools/uyr-crf.py
 
 WARNING: BUILD-Д ОРОХГҮЙ. Гараар, ArcGIS Pro-ийн Python дээр л ажиллана
 (arcpy + Spatial Analyst). Гаралт нь репод орох public/uyr/selbe-flood.bin ба
-public/uyr/selbe-flood.json — тэдгээрийг аппын src/lib/uyr.ts уншина.
+public/uyr/selbe-flood.json — тэдгээрийг одоо АЛЬ Ч код уншдаггүй.
 
 ЗАРЧИМ (NEMA ANALYSIS WEB / nextjs_last-ийн FloodScene-тэй ИЖИЛ):
   ArcGIS Flood Simulation нь ЦАГ ХУГАЦААНЫ цуваа гаргадаг — ус тархах явцыг

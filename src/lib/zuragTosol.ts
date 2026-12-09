@@ -1,6 +1,8 @@
 /**
  * ТЭЗҮ · АЖЛЫН ЗУРАГ ТӨСӨЛ — шинэчлэх хэсгийн ЦЭВЭР логик (React-гүй, сүлжээгүй — тестлэгдэнэ).
- * Харагдац: `src/modules/ZuragTosol.tsx`. Тест: `src/lib/zuragTosol.check.mjs`.
+ * ХУУЧИРСАН (2026-12-09): «ТЭЗҮ · Ажлын зураг төсөл» харагдац 2026-11-16-оос энэ засварыг хэрэглэхгүй («Зургийн бүртгэл»-ээр).
+ * Одоо эндээс зөвхөн огнооны туслах ба «Үе шат оруулах» (`UyShatOruulah.tsx`, `uyShat.ts`)-ын функц хэрэглэгдэнэ.
+ * Тест: `src/lib/zuragTosol.check.mjs`.
  *
  * Хийх зүйл: `CASHFLOW_NEW`-ийн Excel мөрүүдээс (dd_kod) ТЭЗҮ ба Ажлын зураг төсөл үе шатын НАВЧ
  * мөрийн төлөвлөгөөт огноо (`guits_ehleh`/`guits_duusah`) ба явцыг (`guitsetgel_huvi`, 0–100) засна;
@@ -16,7 +18,7 @@ import {
 /* ══════════════════ Тогтмол ══════════════════ */
 
 /** Энэ хэсгийн үе шатууд */
-export const ZURAG_PHASES: readonly PhaseKind[] = ['tezu', 'zurag'];
+export const ZURAG_PHASES: readonly PhaseKind[] = ['tezu', 'zurag', 'tosov'];
 
 /**
  * Нэмсэн ажлын бүлгийн түлхүүр — ижил `etseg_kod` + ижил багц (Excel-ийн `dd_kod` давхардсан үед өөр эцгийн

@@ -299,8 +299,8 @@ export function mergeFlowDelta(base: Assign | null, next: Assign | null, fresh: 
 export function setAssign(
   user: string, stage: Stage, bagts: string[], grant = true, viewOnly = false,
 ): { ok: boolean; error?: string; sync?: Promise<boolean>; granted?: Promise<boolean> } {
-  requireSuper();
-  requireRootForAdmin(user);
+  /* 2026-12-09 (02-2): `scopedAcl.setGrants`-ийн адил — шидэхгүй, `{ ok: false, error }` */
+  try { requireSuper(); requireRootForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
   const u = user.trim().toLowerCase();
   if (!u) return { ok: false, error: tr('Аккаунтын нэрээ бичнэ үү') };
   if (isCodeSuper(u)) {

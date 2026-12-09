@@ -75,7 +75,7 @@ const DRAW_OF: Record<string, 'point' | 'polyline' | 'polygon'> = {
 /* ══════════════════ ГЭРЭЭНИЙ БАГЦ — «Дэд бүтэц» ангилал ══════════════════ */
 
 /**
- * ДЭД БҮТЦИЙН 24 БАГЦ — «Гүйцэтгэл»-ийн (`PkgProg`) «Дэд бүтэц» бүлэгтэй ЯГ
+ * ДЭД БҮТЦИЙН БАГЦУУД (`BUTETS_PACKS`, 2026-12-09-нд 25) — «Гүйцэтгэл»-ийн (`PkgProg`) «Дэд бүтэц» бүлэгтэй ЯГ
  * ИЖИЛ олонлог: блокгүй (`kind: 'infra'`) багцаас нийгмийн барилга (`soc`) ба
  * өндөржилт (`site`)-ийг хасна → үлдэх нь net · pow · src · com.
  */
@@ -621,8 +621,12 @@ export function DedButets({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void 
       if (!Number.isFinite(oid)) return;
       const o = Math.trunc(oid);
       if (msel.oids.length && msel.layerId !== id) {
-        setMsel({ layerId: id, oids: [o] });
-        showMsel(id, [o]);
+        /* 2026-12-09 (10-6): өөр давхарга — бичсэн утгатай бол эхлээд асууна (олноор засах маягт шинээр үүсэж утга алга болдог) */
+        askDropUnsaved(() => {
+          batchDirty.current = false;
+          setMsel({ layerId: id, oids: [o] });
+          showMsel(id, [o]);
+        });
         return;
       }
       const oids = msel.oids.includes(o) ? msel.oids.filter((x) => x !== o) : [...msel.oids, o];
@@ -1362,9 +1366,14 @@ export function DedButets({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void 
                     value={msel.layerId}
                     disabled={mselBusy}
                     onChange={(e) => {
-                      setMsel({ layerId: e.target.value, oids: [] });
-                      setMselOk('');
-                      setHighlight(null);
+                      const next = e.target.value;
+                      /* 2026-12-09 (10-6): бичсэн утгатай бол давхарга солихоос өмнө асууна */
+                      askDropUnsaved(() => {
+                        batchDirty.current = false;
+                        setMsel({ layerId: next, oids: [] });
+                        setMselOk('');
+                        setHighlight(null);
+                      });
                     }}
                   >
                     {BUTETS_PACKS.map((p) => {
@@ -1540,8 +1549,9 @@ export function DedButets({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void 
                 navSync.current();
                 const id = pick.layerId;
                 const created = pick.oid == null;
-                const closed = closeEdit();
-                setUndoable(closed && back ? { ...back, layerId: id } : null);
+                closeEdit();
+                /* 2026-12-09 (10-5): буцаалтын мэдээлэл самбар хаагдсан эсэхээс үл хамаарна (хэлбэрийн засвар асуултад хүлээгдэж байсан ч) */
+                setUndoable(back ? { ...back, layerId: id } : null);
                 if (n > 0) { refreshLayer(id); statusValsChanged(id); dropTotalsLater(); }
                 toast(created
                   ? tr('Шинэ объект нэмэгдлээ')

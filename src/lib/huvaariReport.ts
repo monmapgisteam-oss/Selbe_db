@@ -28,9 +28,11 @@ export type HuvaariReportInput = {
   rows: HvPdfRow[];
   /** Бодит гүйцэтгэл бүртгэгдсэн эсэх — үгүй бол төлөвийн багана/тоо гарахгүй (бүгд «хэмжигдээгүй») */
   hasActual: boolean;
+  /** Энэ багцын milestone (2026-12-08) — өгөгдөлд хадгалсан утгаар; `null` = уншигдаагүй, `undefined` = хэсэг гарахгүй */
+  ms?: { name: string; work: string; kind: string; ctl: number | null; date: number | null; delay: number | null }[] | null;
 };
 
-export function huvaariBlocks({ rows, hasActual }: HuvaariReportInput): DocBlock[] {
+export function huvaariBlocks({ rows, hasActual, ms }: HuvaariReportInput): DocBlock[] {
   const leaves = rows.filter((r) => !r.group);
   const planned = leaves.filter((r) => r.bar);
   const from = planned.reduce<number | null>((m, r) => (m == null || r.bar!.start < m ? r.bar!.start : m), null);
@@ -72,6 +74,18 @@ export function huvaariBlocks({ rows, hasActual }: HuvaariReportInput): DocBlock
       return c;
     }),
   });
+
+  /* ── Milestone ── */
+  if (ms !== undefined) {
+    out.push({ kind: 'h', level: 1, text: ms ? `Milestone: ${ms.length}` : 'Milestone' });
+    if (ms == null) out.push({ kind: 'p', text: tr('Milestone уншигдсангүй.'), italic: true, color: '777777' });
+    else if (!ms.length) out.push({ kind: 'p', text: tr('Milestone тавиагүй байна'), italic: true, color: '777777' });
+    else out.push({
+      kind: 'table',
+      head: [[tr('Нэр'), tr('Төрөл'), tr('Ажил'), tr('Хяналтын огноо'), tr('Таамаг огноо'), tr('Хоцролт (хоног)')]],
+      rows: ms.map((x) => [x.name, x.kind, x.work, day(x.ctl), day(x.date), x.delay == null ? '' : String(x.delay)]),
+    });
+  }
 
   /* ── Анхаарах ажил ── */
   if (hasActual) {

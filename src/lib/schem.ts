@@ -110,7 +110,7 @@ export const NODES: readonly SchemNode[] = [
   {
     id: 'barilga', col: 4, row: 1, view: 'guitsetgel', icon: 'building',
     get title() { return tr('Барилга угсралт'); },
-    get desc() { return tr('Блокийн биет гүйцэтгэл — «Гүйцэтгэл бөглөх» хуудсаар бөглөгдөнө'); },
+    get desc() { return tr('Блокийн биет гүйцэтгэл — «Гүйцэтгэл бөглөх» хуудсаар бөглөгдөж, «Төсөл төлөвлөгөө биелэлт»-д нэгтгэгдэнэ'); },
   },
   {
     id: 'habea', col: 4, row: 2, view: 'habea', icon: 'flame',
@@ -594,7 +594,7 @@ export function buildSchem(src: SchemSources, pkg: string | null = null): SchemL
       metrics: [
         { label: tr('Зөвшөөрсөн'), value: ok, kind: 'count' },
         { label: tr('Хүлээгдэж буй'), value: wait, kind: 'count' },
-        { label: tr('Татгалзсан'), value: no + unknown, kind: 'count' },
+        { label: tr('Зөвшөөрөөгүй / танигдаагүй'), value: no + unknown, kind: 'count' },
       ],
     };
   }

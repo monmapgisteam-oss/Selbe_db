@@ -85,12 +85,11 @@ export function paidShareOf(
    * хоосон, мужийн бичвэр таарахгүй тул огт тоологддоггүй байв (ТТБ-д 4 багцад хуваагдаж ордог). Таарах мөр алга бол `null`.
    */
   const contractedSet = new Set(contracted);
-  const noted = cfRows.filter((r) => str(r[F.amountNote]) === PAID_SHARE_CONTRACTED);
-  const listShare = (raw: unknown): number | null => {
-    const parts = hoPkgParts(raw);
-    if (parts.length < 2) return null;
-    const rows = noted.filter((r) => parts.includes(hoPkgParts(r[F.pkg])[0] ?? ''));
-    if (!rows.length) return null;
+  /* 2026-12-09 (08.16): мөрүүд `splitListPay`-тай НЭГ шүүлтээр (`listRowsOf`: үе шат нь ажлын төрлөөр, ижил гэрээний дугаар) —
+     урьд нь өөр үе шат, өөр гэрээний «Гэрээлсэн дүн» мөр жинд орж хувь зөрдөг байв */
+  const listShare = (r: Record<string, unknown>): number | null => {
+    const rows = listRowsOf(r[HO_IPC.contractFields.pkg], r[HO_IPC.contractFields.workType], cfRows, r[HO_IPC.contractFields.contractNo]);
+    if (!rows?.length) return null;
     const w = rows.map((r) => Math.max(nn(r[F.contractAmount]), 0));
     const tw = w.reduce((a, x) => a + x, 0);
     const inW = rows.reduce((a, r, i) => a + (contractedSet.has(r) ? (tw > 0 ? w[i] : 1) : 0), 0);
@@ -105,7 +104,7 @@ export function paidShareOf(
     if (n == null) continue;
     paidKnown += 1;
     paid += n;
-    const ls = listShare(r[HO_IPC.contractFields.pkg]);
+    const ls = listShare(r);
     if (ls != null) {
       paidContracted += n * ls;
       if (ls < 1 && isDesignPay(r)) paidDesign += n * (1 - ls);
@@ -140,16 +139,9 @@ export function splitListPay(
   /** HO мөрийн гэрээний дугаар (`geree_dugaar`) — 2026-11-30: `planPaidSync`-ийн `ownCfRows`-ийн адил ЭНЭ гэрээний мөрүүдэд л */
   contractNo?: unknown,
 ): { key: string; amount: number }[] | null {
-  const parts = hoPkgParts(raw);
-  if (parts.length < 2) return null;
+  const rows = listRowsOf(raw, workType, cfRows, contractNo);
+  if (!rows?.length) return null;
   const F = CASHFLOW_NEW.fields;
-  const matched = cfRows.filter((r) => cfMatches(r, parts, phasesOf(workType)) && !!pkgKeyOf(r[F.pkg]));
-  /* Ижил багцад ӨӨР гэрээний мөр байж болно — дугаар ижил (дугааргүй гэрээнд дугааргүй) мөр байвал зөвхөн тэдгээрт;
-     ийм мөр огт алга бол бүгд (182-т дугаар засагдсан үеийн нөөц — `ownCfRows`-тэй ижил санаа) */
-  const no = str(contractNo);
-  const own = matched.filter((r) => str(r[F.contractNo]) === no);
-  const rows = own.length ? own : matched;
-  if (!rows.length) return null;
   const w = rows.map((r) => Math.max(nn(r[F.contractAmount]), 0));
   const tw = w.reduce((a, x) => a + x, 0);
   const out = new Map<string, number>();
@@ -163,6 +155,24 @@ export function splitListPay(
     out.set(k, (out.get(k) ?? 0) + share);
   });
   return [...out].map(([key, v]) => ({ key, amount: v }));
+}
+
+/**
+ * Олон багцын жагсаалттай төлбөрийн хуваах мөрүүд — `splitListPay` ба `paidShareOf`-ийн НЭГ шүүлт (`planPaidSync`-ийн дүрэм):
+ * тэр багцуудын «Гэрээлсэн дүн» мөр, үе шат нь ажлын төрлөөр (`cfMatches`), багцын түлхүүртэй. Ижил багцад ӨӨР гэрээний мөр
+ * байж болно — дугаар ижил (дугааргүй гэрээнд дугааргүй) мөр байвал зөвхөн тэдгээр; ийм мөр огт алга бол бүгд (182-т дугаар
+ * засагдсан үеийн нөөц — `ownCfRows`-тэй ижил санаа). Жагсаалт биш бол `null`. Цэвэр.
+ */
+function listRowsOf(
+  raw: unknown, workType: unknown, cfRows: ReadonlyArray<Record<string, unknown>>, contractNo: unknown,
+): ReadonlyArray<Record<string, unknown>> | null {
+  const parts = hoPkgParts(raw);
+  if (parts.length < 2) return null;
+  const F = CASHFLOW_NEW.fields;
+  const matched = cfRows.filter((r) => cfMatches(r, parts, phasesOf(workType)) && !!pkgKeyOf(r[F.pkg]));
+  const no = str(contractNo);
+  const own = matched.filter((r) => str(r[F.contractNo]) === no);
+  return own.length ? own : matched;
 }
 
 /** HO мөрүүдээс багцад ХУВААГДААГҮЙ олон багцын олголтыг л үлдээнэ — «Хэд хэдэн багцад олгосон» (`rangePaysOf`)-ийн оролт */

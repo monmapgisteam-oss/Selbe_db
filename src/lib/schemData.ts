@@ -7,7 +7,7 @@ import {
   loadOverall, loadProgress, loadFinance, loadHabeaSummary,
 } from '@/lib/reportData';
 import { queryAll } from '@/lib/hyanalt';
-import { loadZov } from '@/lib/zovshoorol';
+import { loadPermitRows } from '@/lib/zovshoorol';
 import { loadBagtsRows } from '@/lib/execData';
 import { t as tr } from '@/lib/i18nCore';
 import { SOURCE_NAME, type Approvals, type MaLite, type SchemSources } from '@/lib/schem';
@@ -41,7 +41,8 @@ async function loadApprovals(): Promise<Approvals> {
 
 const NAME = SOURCE_NAME;
 
-const loadZovCached = cached(loadZov, SESSION_TTL_MS, ['ZOVSHOOROL'], (v) => v != null);
+/* 2026-12-09 (10-1): бусад самбартай НЭГ жагсаалт — «Төсөл төлөвлөгөө биелэлт»-ийн «Зөвшөөрөл» мөр + бүртгэл (`loadPermitRows`) */
+const loadZovCached = cached(loadPermitRows, SESSION_TTL_MS, ['ZOVSHOOROL', 'CASHFLOW_NEW'], (v) => v != null);
 const queryAllCached = cached(queryAll, SESSION_TTL_MS, ['HYANALT']);
 
 /**

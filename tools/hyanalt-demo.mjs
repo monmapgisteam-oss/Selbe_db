@@ -24,6 +24,15 @@ import { addRows, queryAll, HYANALT, F, STATUS, DECISION } from '@/lib/hyanalt';
 const D = (s) => Date.parse(s);
 const MARK = 'ЖИШЭЭ — ';
 
+/* 2026-12-09 (07-14): амьд хяналтын хүснэгтэд бичих / устгахаас ӨМНӨ бүх мөрийг `../Selbe_db-tezu-backups/` руу нөөцөлнө (CLAUDE.md 22) */
+{
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  mkdirSync('../Selbe_db-tezu-backups', { recursive: true });
+  const file = `../Selbe_db-tezu-backups/hyanalt-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  writeFileSync(file, JSON.stringify(await queryAll()));
+  console.log('Нөөц:', file);
+}
+
 if (process.argv.includes('--clean')) {
   const rows = await queryAll();
   const oids = rows.filter((r) => String(r[F.ajil] ?? '').startsWith(MARK)).map((r) => r[HYANALT.oid]);

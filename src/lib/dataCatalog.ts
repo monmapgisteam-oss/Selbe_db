@@ -387,7 +387,7 @@ function bagtsEntries(): CatEntry[] {
       purpose: () => tr('Багцын ажил × блокийн гүйцэтгэл, обьём, хуваарь — батлагдсан хувилбар бүр шинэ хуулбар болж архивлагдана.'),
       chain: () => [
         S(tr('Гүйцэтгэгч бөглөнө')),
-        S(tr('Ноорог · илгээлт (Selbe_Guitsetgel_Draft)'), 'draft'),
+        S(tr('Ноорог · илгээлт (Guitsetgel_talbe / 191)'), 'draft'),
         ...reviewSteps(),
         S(tr('Архивт шинэ хуулбар ({0})', p.service)),
         {
@@ -417,7 +417,7 @@ function guitsEntries(): CatEntry[] {
     {
       id: 'draft',
       name: tr('Гүйцэтгэлийн ноорог ба илгээлт'),
-      service: 'Selbe_Guitsetgel_Draft',
+      service: 'Guitsetgel_talbe / 191',
       layer: 'drafts',
       url: null,
       kind: 'table',
@@ -500,17 +500,17 @@ function guitsEntries(): CatEntry[] {
       aliases: [],
       styleSrc: [],
       views: sortViews(['guitsetgel', 'gdash', 'tailan']),
-      purpose: () => tr('Excel «Төсөл төлөвлөгөө биелэлт»-ийн ажлын задаргааны мод — жин, төлөвлөгөө, гүйцэтгэл, биелэлт (0–100).'),
+      purpose: () => tr('«Төсөл төлөвлөгөө биелэлт»-ийн ажлын задаргааны мод — жин, төлөвлөгөө, гүйцэтгэл, биелэлт (0–100).'),
       chain: () => [
-        { label: tr('Excel V3 (261007)'), with: [
+        { label: tr('«Төсөл төлөвлөгөө биелэлт»'), with: [
           { label: tr('Газар чөлөөлөлт'), ref: 'lyr:land:left' },
           { label: tr('Гүйцэтгэл бөглөх (батлагдсан)'), ref: 'bagts:b1_9f' },
         ] },
-        S(tr('Систем бодит гүйцэтгэлийг дэлгэцэнд нийлүүлнэ (хүснэгт рүү бичихгүй)')),
+        S(tr('Систем «Төсөл төлөвлөгөө биелэлт»-ээс энэ хүснэгтийг автоматаар шинэчилнэ')),
         S(tr('Гүйцэтгэл (Нэгтгэл) · Ерөнхий дашбоард · Тайлан')),
       ],
-      editors: () => [{ text: tr('Excel-ээс нийтэлсэн хүснэгт — порталаас засахгүй') }],
-      note: () => tr('Мод нь Excel-ийн томьёоноос (negtgelTree.ts); хүснэгтийн мөр өөрчлөгдвөл тэр файлыг дахин үүсгэнэ.'),
+      editors: () => [{ text: tr('Систем автоматаар бичнэ') }, { cap: 'finEdit', text: tr('Санхүүгийн бүртгэл засах') }],
+      note: () => tr('Мод нь системийн томьёоноос (negtgelTree.ts); хүснэгтийн мөр өөрчлөгдвөл тэр файлыг дахин үүсгэнэ.'),
     },
     {
       id: 'obyem-batlah',
@@ -593,7 +593,7 @@ function finEntries(): CatEntry[] {
         { cap: 'songonEdit', text: tr('Сонгон шалгаруулалт оруулах') },
         { cap: 'zovshoorolTtbEdit', text: tr('Зөвшөөрөл (төлөвлөгөө) оруулах') },
         { cap: 'ashiglaltEdit', text: tr('Ашиглалтад оруулах огноо оруулах') },
-        { cap: 'ttbSwitch', text: tr('ТТБ-ийн 4 унтраалга') },
+        { cap: 'ttbSwitch', text: tr('«Төсөл төлөвлөгөө биелэлт»-ийн 4 унтраалга') },
       ],
       note: () => tr('Устгасан мөрийг порталаас буцаах арга байхгүй (хувилбарын түүх асаагүй).'),
     },
@@ -684,7 +684,7 @@ function huvaariEntries(): CatEntry[] {
       purpose: () => tr('Батлагдаагүй хуваарийн санал — батлагдтал эх хуваарь хөдлөхгүй.'),
       chain: () => [
         S(tr('Гүйцэтгэгч (plan) зохионо')),
-        S(tr('Ноорог (Selbe_Guitsetgel_Draft · plan:…)'), 'draft'),
+        S(tr('Ноорог (Guitsetgel_talbe / 191 · plan:…)'), 'draft'),
         S(tr('«Батлуулах» → энэ хүснэгт (Хүлээгдэж буй)')),
         S(tr('Батлагч (planApprove) батлах / буцаах')),
         { label: tr('Bagts_* огноо'), ref: 'bagts:b1_9f', with: [{ label: tr('Сарын обьём'), ref: 'huvaari-obyem' }] },
@@ -828,12 +828,12 @@ function otherEntries(): CatEntry[] {
       views: [],
       purpose: () => tr('Хэн ямар харагдац, эрх, урсгалын шат, багцын хүрээтэй — нэвтрэх бүрд уншигдана.'),
       chain: () => [
-        S(tr('Super админ «Хэрэглэгч ба эрх» самбараас засна')),
+        S(tr('Эрхийн хүснэгтийн супер админ «Хэрэглэгч ба эрх» самбараас засна')),
         S(tr('энэ хүснэгт (мөрийн төрлөөр)')),
         S(tr('Нэвтрэхэд эрх, харагдац, шат тогтоно')),
       ],
       editors: () => [
-        { text: tr('Super админ (кодын хатуу жагсаалт)') },
+        { text: tr('Эрхийн хүснэгтийн супер админ') },
         { cap: 'docsGroups', text: tr('Баримтын сангийн бүлэг — зөвхөн баримтын бүлгийн мөр') },
       ],
       rows: () => [
@@ -861,7 +861,7 @@ function otherEntries(): CatEntry[] {
       styleSrc: [],
       views: [],
       purpose: () => tr('Устгагдсан үйлчилгээ — өгөгдөл Enterprise-ийн selbe_ET-ээс уншигдана.'),
-      chain: () => [S(tr('Устгагдсан (400)')), S(tr('SELBE_ALL_DATA_last_0917 руу шилжсэн'), 'lyr:et:24')],
+      chain: () => [S(tr('Устгагдсан (400)')), S(tr('selbe_ET руу шилжсэн'), 'lyr:et:24')],
       editors: NONE,
       closed: true,
     },

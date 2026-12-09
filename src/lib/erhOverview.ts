@@ -15,6 +15,7 @@
 import { PKG_GROUPS } from '@/modules/sheet/bagts.pkg';
 import { STAGE_ORDER, type Stage } from './hyanalt';
 import { ALL_BAGTS, scopeHas } from './scopedAcl';
+import { bagtsKey } from './services';
 import type { CapKey } from './caps';
 import { ROLE_CAPS, SCOPED_SYSTEMS, capSystem, rolesOfCap } from './aclRoleCaps';
 import { reviewerClashes, type Reviewer } from './chanarMs';
@@ -88,7 +89,7 @@ export type UserErh = {
   any: boolean;
   /**
    * ТАНИГДААГҮЙ БАГЦ (2026-10-19, аудит) — хуваарилалтад байгаа ч `PKG_GROUPS`-д алга нэр (нэр солигдсон, гараар
-   * засагдсан мөр). Тэр нэр ямар ч багцыг НЭЭХГҮЙ (`scope`-ийн `includes` хэзээ ч таарахгүй) — админ засах ёстой.
+   * засагдсан мөр). Тэр нэр ямар ч багцыг НЭЭХГҮЙ (`scopeHas`-ийн `bagtsKey` тулгалт таарахгүй) — админ засах ёстой.
    */
   unknownBagts: string[];
   hvType: { scope: 'all' | 'own'; bagts: string[] | null } | null;
@@ -101,10 +102,12 @@ const norm = (s: string) => s.trim().toLowerCase();
 const bagtsOf = (b: string[]): string[] | null =>
   (b.includes(ALL_BAGTS) ? null : b);
 
-const KNOWN = new Set<string>(PKG_GROUPS);
-/** `PKG_GROUPS`-д алга (ба `ALL_BAGTS` биш) багцын нэрс — давхардалгүй, эрэмбэтэй */
+/* 2026-12-09 (02-9): ажиллах үеийн хүрээтэй (`scopeHas` → `bagtsKey`) НЭГ тулгалт — «Багц-4.1» хэлбэрээр хадгалсан мөр ажилладаг
+   атал яг тэмдэгтээр тулгаж «Танигдаагүй багц» гэж гардаг байв */
+const KNOWN = new Set<string>(PKG_GROUPS.map((b) => bagtsKey(b)));
+/** `PKG_GROUPS`-д алга (ба `ALL_BAGTS` биш) багцын нэрс — `bagtsKey`-ээр тулгана, давхардалгүй, эрэмбэтэй */
 const unknownOf = (lists: (readonly string[] | null | undefined)[]): string[] =>
-  [...new Set(lists.flatMap((l) => l ?? []).filter((b) => b !== ALL_BAGTS && !KNOWN.has(b)))].sort();
+  [...new Set(lists.flatMap((l) => l ?? []).filter((b) => b !== ALL_BAGTS && !KNOWN.has(bagtsKey(b))))].sort();
 
 /** Нэг хүний бүх эрхийг цуглуулна */
 export function userErh(src: ErhSource, user: string): UserErh {

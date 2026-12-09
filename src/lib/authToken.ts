@@ -63,6 +63,19 @@ export function devTokenFor(o: { nodeEnv: string | undefined; appId: string; hos
 /** ArcGIS-ийн бичих төгсгөл — dev токеноор ХЭЗЭЭ Ч явахгүй (унших зориулалттай) */
 const WRITE_ENDPOINT = /\/(applyEdits|addFeatures|updateFeatures|deleteFeatures|calculate|append|truncate|createService|addToDefinition|updateDefinition|deleteFromDefinition|addItem|updateItem|deleteItem|share|unshare|delete|addAttachment|updateAttachment|deleteAttachments|update|createFolder|move|deleteItems|moveItems|shareItems|unshareItems|addResources|updateResources|removeResources|upload|addRelationship|deleteRelationship|updateUserRole)\/?$/i;
 export const isWriteEndpoint = (url: string): boolean => WRITE_ENDPOINT.test(url.split('?')[0]);
+/**
+ * 2026-12-09 (01-14): DEV ТОКЕНООР ЯВАХ УНШИХ ТӨГСГӨЛ — зөвшөөрөгдсөн жагсаалт. Урьд нь бичих төгсгөлийн нэрийн жагсаалтаар
+ * (`WRITE_ENDPOINT`) хаадаг тул жагсаалтад ороогүй шинэ бичих төгсгөл нээлттэй үлддэг байв. Одоо энд ороогүй бүх хүсэлт
+ * (`query.ts`) dev токеноор хаалттай (`devWriteAllowed` · `devWriteOpen` л нээнэ).
+ */
+const DEV_READ_END = /\/(query|queryAttachments|queryRelatedRecords|queryDomains|queryTopFeatures|search|self|info|data|layers|generateToken)\/?$/i;
+export const isDevReadEndpoint = (url: string): boolean => {
+  const path = url.split('?')[0];
+  return DEV_READ_END.test(path)
+    || /\/\d+\/attachments(\/\d+)?\/?$/i.test(path)
+    || /\/(FeatureServer|MapServer|ImageServer|VectorTileServer)(\/\d+)?\/?$/i.test(path)
+    || /\/sharing\/rest\/(content\/items|community\/users|community\/groups|portals)\/[^/]+\/?$/i.test(path);
+};
 export const DEV_WRITE_BLOCKED = (): string => tr('Нэвтрэлт унтраалттай dev горимд бичилт хаалттай — production өгөгдөл хөндөгдөхгүй.');
 
 /**

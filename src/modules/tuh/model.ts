@@ -420,7 +420,7 @@ export function buildModel(input: {
       mir,
       docs: mine,
       /* Гэрээгүй мөрийн дүн нь урьдчилсан төсөв — түүгээр EV/PV/SPI бодохгүй */
-      ev: earned(p.contracted ? p.cost : null, phys, planContract, covOk ? planContractor : null),
+      ev: earned(p.contracted ? p.contractAmount : null, phys, planContract, covOk ? planContractor : null),
       prog,
       months: allMonths,
       lag,

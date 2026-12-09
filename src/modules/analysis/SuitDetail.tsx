@@ -261,7 +261,7 @@ export function SuitDetail({
           <div className={s.dSect}>
             <h4>{tr('Хот төлөвлөлтийн үзүүлэлт')}</h4>
 
-            {/* Онооны профайл — 8 үзүүлэлт нэг дүрсээр */}
+            {/* Онооны профайл — 7 үзүүлэлт нэг дүрсээр */}
             <div className={s.chart}>
               <Radar
                 items={indicators.filter((i) => !i.ref && i.weight > 0).map((ind) => ({

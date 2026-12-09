@@ -43,4 +43,16 @@ assert.equal(auditRejected({ addResults: [{ success: true }] }, 3), 2, 'хари
 assert.equal(auditRejected({}, 2), 2, 'addResults алга');
 assert.equal(auditRejected(null, 1), 1);
 
+/* 2026-12-09 (08-9): 190 руу шууд бичилт — амжилттай мөр л түүхэнд */
+{
+  const { auditEntriesOf } = await import('./negtgelWrite.ts');
+  const e = auditEntriesOf('https://x/Guitsetgel_talbe/FeatureServer/190',
+    { adds: JSON.stringify([{ attributes: { a: 1 } }]), deletes: '[5, 6]' },
+    { addResults: [{ success: true, objectId: 9 }], deleteResults: [{ success: true }, { success: false }] });
+  assert.deepEqual(e, [
+    { table: 'Guitsetgel_talbe/190', oid: 9, op: 'add', values: { a: 1 } },
+    { table: 'Guitsetgel_talbe/190', oid: 5, op: 'delete', values: null },
+  ]);
+}
+
 console.log('auditLog.check: ✅');

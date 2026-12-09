@@ -1084,6 +1084,20 @@ export async function submitPlan(args: {
   }
 }
 
+/** Батлагдсан хуваарийн багцын milestone-ийг шинэчилнэ — алдаа нь батлалтыг зогсоохгүй, анхааруулга болно (2026-12-08) */
+async function refreshMsAfterPlan(pkgKey: string | null | undefined): Promise<string | undefined> {
+  try {
+    const { PKGS } = await import('@/modules/sheet/bagts.pkg');
+    const pkg = PKGS.find((p) => p.key === pkgKey);
+    if (!pkg) return undefined;
+    const { refreshMilestones } = await import('./milestoneStore');
+    const r = await refreshMilestones(pkg);
+    return r.errors.length ? tr('Milestone-ийн таамаг огноо шинэчлэгдсэнгүй ({0}).', r.errors.join('; ')) : undefined;
+  } catch (e) {
+    return tr('Milestone-ийн таамаг огноо шинэчлэгдсэнгүй ({0}).', errText(e));
+  }
+}
+
 /**
  * ШИЙДВЭР — батлах эсвэл буцаах.
  */
@@ -1107,8 +1121,9 @@ export async function decidePlan(args: {
   if (me && claimed && me === claimed) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
-  if (!args.approve && !args.reason?.trim()) {
-    return { ok: false, error: tr('Буцаах шалтгааныг бичнэ үү.') };
+  /* 2026-12-09 (05-4): доод урт серверийн талд ч (`reasonOk`) — урьд нь зөвхөн хоосон эсэхийг */
+  if (!args.approve && !reasonOk(args.reason ?? '')) {
+    return { ok: false, error: tr('Шалтгааныг сонгох эсвэл {0}-аас доошгүй тэмдэгтээр бичнэ үү.', REASON_MIN) };
   }
   if (!me) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
   const own = sameAsLogin(me);
@@ -1119,7 +1134,7 @@ export async function decidePlan(args: {
     const u = await tableUrl();
     if (!u) return { ok: false, error: tr('Батлах хүснэгт олдсонгүй — админд хандана уу.') };
     url = u;
-    cur = await query(`${F.oid} = ${Number(args.oid)}`, `${F.oid},${F.status},${F.approver},${F.approverAt},${F.author},${F.pkgGroup},${F.reason}`);
+    cur = await query(`${F.oid} = ${Number(args.oid)}`, `${F.oid},${F.status},${F.approver},${F.approverAt},${F.author},${F.pkgGroup},${F.pkgKey},${F.reason}`);
   } catch (e) {
     return { ok: false, error: errText(e) };
   }
@@ -1235,6 +1250,9 @@ export async function decidePlan(args: {
         console.warn('[selbe] төсөл төлөвлөгөөний огноо бичих алдаа:', e);
         warn = [warn, tr('«Төсөл төлөвлөгөө биелэлт»-ийн огноо/хувь бичигдсэнгүй ({0}).', errText(e))].filter(Boolean).join(' · ');
       }
+      /* 2026-12-08: хуваарь өөрчлөгдсөн тул тэр багцын milestone-ийн таамаг огноо, хоцролтыг дахин бодож бичнэ */
+      const mw = await refreshMsAfterPlan(s(cur[0][F.pkgKey]));
+      if (mw) warn = warn ? `${warn} · ${mw}` : mw;
     }
     return { ok: true, warn };
   } catch (e) {
@@ -1599,7 +1617,7 @@ export async function returnStuckPlan(args: { oid: number; approver: string; rea
   const me = args.approver.trim().toLowerCase();
   if (!me) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
   const why = args.reason.trim();
-  if (!why) return { ok: false, error: tr('Буцаах шалтгааныг бичнэ үү.') };
+  if (!reasonOk(why)) return { ok: false, error: tr('Шалтгааныг сонгох эсвэл {0}-аас доошгүй тэмдэгтээр бичнэ үү.', REASON_MIN) };
   const own = sameAsLogin(me);
   if (own) return own;
   let url: string;

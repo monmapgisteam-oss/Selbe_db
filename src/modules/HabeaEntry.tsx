@@ -40,7 +40,7 @@ function EntGate({ ok }: { ok: boolean }) {
   if (!habeaEntConfigured()) {
     return (
       <p className={e.muted} role="note">
-        {tr('Геопортал тохируулагдаагүй — бүртгэл нэвтрэлтгүй (нэргүй) хадгалагдана. Админд мэдэгдэнэ үү.')}
+        {tr('Геопортал тохируулагдаагүй — ХАБЭА-гийн бүртгэл хадгалагдахгүй. Админд мэдэгдэнэ үү.')}
       </p>
     );
   }
@@ -145,7 +145,7 @@ export function RegisterAddDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const ent = useEntSession();
-  const entOk = !!ent || !habeaEntConfigured();
+  /* 2026-12-09 (09-7): тохируулаагүй бол хадгалах хаалттай */ const entOk = !!ent && habeaEntConfigured();
 
   const pickKind = useCallback((k: string) => {
     setKind(k);
@@ -302,7 +302,7 @@ export function WasteAddDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const ent = useEntSession();
-  const entOk = !!ent || !habeaEntConfigured();
+  /* 2026-12-09 (09-7): тохируулаагүй бол хадгалах хаалттай */ const entOk = !!ent && habeaEntConfigured();
   /** Өмнө бүртгэгдсэн мөрүүд — «аль хэдийн оруулсан» анхааруулгад (2026-11-30, аудит); уншигдаагүй бол анхааруулга л гарахгүй */
   const [had, setHad] = useState<readonly WasteWeekRow[] | null>(null);
 

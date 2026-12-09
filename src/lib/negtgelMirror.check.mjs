@@ -71,3 +71,13 @@ console.log('negtgelMirror.check: OK');
   assert.deepEqual([s2.adds.length, s2.deletes.length], [0, 0]);
   console.log('✅ бүтцийн толь — нэмэх · устгах · хамгаалалт');
 }
+
+/* 2026-12-09 (08-7): автомат устгал — зөвхөн «Санхүүгийн бүртгэл засах» эрхтэй, цөөн мөр */
+{
+  const { autoDeletesAllowed, AUTO_DELETE_MAX } = await import('./negtgelMirror.ts');
+  assert.equal(autoDeletesAllowed(0, false), true, 'устгах мөргүй — саадгүй');
+  assert.equal(autoDeletesAllowed(1, false), false, 'эрхгүй сешн устгахгүй');
+  assert.equal(autoDeletesAllowed(AUTO_DELETE_MAX, true), true);
+  assert.equal(autoDeletesAllowed(AUTO_DELETE_MAX + 1, true), false, 'олон мөрийг автоматаар устгахгүй');
+  console.log('✅ автомат устгалын хязгаар');
+}

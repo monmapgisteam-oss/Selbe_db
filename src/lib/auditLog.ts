@@ -2,7 +2,8 @@
  * ӨӨРЧЛӨЛТИЙН ТҮҮХ (2026-11-20, хэрэглэгч: бодит ашиглалтад «хэн, хэзээ, юуг юу болгосон» харагдах ёстой).
  *
  * ХАМРАХ ХҮРЭЭ (2026-11-30, аудит — урьд «бүх бичилт» гэж бичсэн нь буруу байв): ЗӨВХӨН `tableWrite.applyAll`-аар явсан бичилт
- * ба эрхийн хүснэгтийн бичилт (`permsRemote` — эрх олгох · хасах). Шууд `applyEdits` дууддаг урсгалууд (гүйцэтгэл · хуваарь ·
+ * ба эрхийн хүснэгтийн бичилт (`permsRemote` — эрх олгох · хасах), 2026-12-09-өөс батлагдсан гүйцэтгэлийн нэгтгэлийн (190,
+ * `negtgelWrite`) шууд бичилт. Бусад шууд `applyEdits` дууддаг урсгалууд (гүйцэтгэл · хуваарь ·
  * ажил · тоо хэмжээний баталгаа, бөглөх хуудас, ХАБЭА г.м.) ЭНД БҮРТГЭГДЭХГҮЙ — тэд өөрийн төлөвийн мөртэй. Хуучин утга
  * хадгалагдахгүй (зөвхөн шинэ утга); устгалд багана · утга алга.
  *
@@ -14,6 +15,7 @@
 import { SYS_AUDIT } from '@/lib/services/env';
 import { arcgisPost } from './authToken';
 import { currentUser } from './who';
+import { serverNow } from './serverClock';
 
 export type AuditOp = 'add' | 'update' | 'delete';
 export type AuditEntry = { table: string; oid: number | null; op: AuditOp; values: Record<string, unknown> | null };
@@ -71,7 +73,8 @@ export function auditRejected(res: unknown, sent: number): number {
 /** Бичилтийг бүртгэнэ — алдаа гаргахгүй, үндсэн урсгалыг хүлээлгэхгүй */
 export function logAudit(entries: readonly AuditEntry[]): void {
   if (broken || !entries.length || !SYS_AUDIT || typeof window === 'undefined') return;
-  const rows = auditRows(entries, currentUser(), Date.now());
+  /* 2026-12-09 (01-11): серверийн цагаар — хөтчийн цаг буруу бол түүхийн дараалал эвдрэхгүй */
+  const rows = auditRows(entries, currentUser(), serverNow());
   void (async () => {
     for (let i = 0; i < rows.length; i += 500) {
       const part = rows.slice(i, i + 500);

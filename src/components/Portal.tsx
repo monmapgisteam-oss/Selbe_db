@@ -66,8 +66,8 @@ import { navDirtyLabels } from '@/lib/navGuard';
 import { num } from '@/lib/format';
 import { ReportButton } from '@/components/ReportButton';
 import { askConfirm } from '@/lib/confirm';
-/** «Тайлан» товч ГАРАХГҮЙ харагдацууд (2026-10-19, хэрэглэгч) — Санхүүжилт, Үйл ажиллагааны схем, Чанар (QAQC), БАТЛАХ бүлэг, ТУХ, Зөвшөөрөл (2026-11-24: «Багцын хамаарал» хасагдсан) */
-const NO_REPORT = new Set<string>(['finance', 'ipc', 'schem', 'qaqc', 'huvaariBatlah', 'ajilBatlah', 'chanar', 'ma', 'tuh', 'hyanaltHugatsaa', 'zovshoorol']);
+/** «Тайлан» товч ГАРАХГҮЙ харагдацууд (2026-10-19, хэрэглэгч) — Санхүүжилт, Үйл ажиллагааны схем, БАТЛАХ бүлэг, ТУХ, Зөвшөөрөл (2026-11-24: «Багцын хамаарал» хасагдсан) */
+const NO_REPORT = new Set<string>(['finance', 'ipc', 'schem', 'huvaariBatlah', 'ajilBatlah', 'ma', 'tuh', 'hyanaltHugatsaa', 'zovshoorol']);
 const ViewPanel = dynamic(() => import('@/modules/ViewPanel').then((m) => m.ViewPanel), { ssr: false });
 const AdminOpenCtx = createContext(false);
 function AdminLoading() {
@@ -445,9 +445,9 @@ function PortalContent(
   const auth = useAuth();
   /* Нийтийн вэбийн 6 хүснэгт — систем бичилт хийх бүрт ба нээгдэхэд автоматаар шинэчилнэ (2026-11-03, `lib/publicSync`) */
   usePublicSync(auth.status === 'signed-in');
-  /* HO (185) гэрээний түвшний талбар ← Cashflow (182) — ганц эх (2026-11-03, `lib/hoSync`) */
+  /* «Гэрээний төлбөрийн бүртгэл» (185) гэрээний түвшний талбар ← «Төсөл төлөвлөгөө биелэлт» (182) — ганц эх (2026-11-03, `lib/hoSync`) */
   useHoSync(auth.status === 'signed-in');
-  /* ТТБ (182) `guitsetgel_huvi` ← системийн тооцоо — бичилт бүрийн дараа ба нээгдэхэд (2026-11-05, `lib/projectPlanSync`).
+  /* «Төсөл төлөвлөгөө биелэлт» (182) `guitsetgel_huvi` ← системийн тооцоо — бичилт бүрийн дараа ба нээгдэхэд (2026-11-05, `lib/projectPlanSync`).
      Нэвтрэлт унтраалттай (`AUTH_OFF`) горимд юу ч бичихгүй. */
   usePlanSync(auth.status === 'signed-in');
   /* «Зургийн бүртгэл» → ТТБ — нээгдэхэд нэг удаа (2026-11-20, `lib/zuragPlanSync`) */

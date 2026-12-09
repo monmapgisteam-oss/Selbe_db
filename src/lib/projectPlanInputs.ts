@@ -187,7 +187,17 @@ async function loadTreeRows(): Promise<PlanStoredRow[]> {
   const rows = await loadPlanRows();
   if (!rows.length) return [];
   const [zb, lt] = await Promise.allSettled([loadZuragBurtgel(), loadLandStatus()]);
-  return planTreeRows(rows, zb.status === 'fulfilled' ? zb.value : null, lt.status === 'fulfilled' ? lt.value.comp : null);
+  return settledTreeRows(rows, zb, lt.status === 'fulfilled' ? lt.value.comp : null);
+}
+
+/**
+ * 2026-12-09 (08.4, CLAUDE.md 7): «Зургийн бүртгэл» уншигдаагүй бол мөнгөний ачаалагчид (нийт төсөв, гэрээлсэн дүн,
+ * ТЭЗҮ · зургийн мөнгө) хадгалсан мөрөөр ЧИМЭЭГҮЙ бодохгүй — алдаа шиднэ, дэлгэц «уншигдсангүй» гэж харуулна. Урьд нь
+ * ТЭЗҮ · зургийн мөр бүртгэлгүй бодогдож албан ёсны бус нийт төсөв харагддаг байв. Цэвэр.
+ */
+export function settledTreeRows(rows: readonly PlanStoredRow[], zb: PromiseSettledResult<readonly ZRow[]>, comp: number | null): PlanStoredRow[] {
+  if (zb.status === 'rejected') throw new Error(tr('«Зургийн бүртгэл» уншигдсангүй — төслийн нийт төсөв бодогдсонгүй'));
+  return planTreeRows(rows, zb.value, comp);
 }
 
 /**
@@ -224,7 +234,7 @@ export function designMoneyOf(tree: PlanTree): DesignMoney {
   const ms = moneySums(tree);
   let budget = 0, contract = 0, n = 0, contracted = 0;
   for (const p of tree.root.children) {
-    if (p.outside || (p.phase !== 'tezu' && p.phase !== 'zurag')) continue;
+    if (p.outside || (p.phase !== 'tezu' && p.phase !== 'zurag' && p.phase !== 'tosov')) continue;
     budget += vals.get(p)?.E ?? 0;
     contract += ms.get(p)?.contract ?? 0;
     /* 2026-11-23 (давтан аудит): «Гэрээт» — гэрээний дүнтэй навч л (урьд нь гэрээ > 0 бол БҮХ навч: 369/369) */
@@ -955,7 +965,7 @@ export async function loadProjectPlan(today: number = ubToday()): Promise<Projec
     const at = await loadProgressAt(new Date(today - 7 * DAY).toISOString().slice(0, 10));
     const pw = computePlan(plan.tree, makeInputs({ actual: { ...actual, ...at }, sched: null, landTotal, zurag, zov }), today);
     /* 2026-11-23 (аудит №5): үе шатын мөрийн өмнөх 7 хоног — одоогийнхтой ИЖИЛ (Төслийн нийтэд орсон) дамжуулалтаас */
-    plan.prevWeek = new Map(plan.tree.nodes.map((n) => [n, (n.parent === plan.tree.root ? pw.total?.values.get(n)?.S : undefined) ?? pw.values.get(n)?.S ?? null]));
+    plan.prevWeek = new Map(plan.tree.nodes.map((n) => [n, pw.values.get(n)?.S ?? null]));
     plan.prevWeek.set(plan.tree.root, pw.values.get(plan.tree.root)?.S ?? null);
   } catch (e) {
     console.warn('[selbe] өмнөх 7 хоногийн гүйцэтгэл бодогдсонгүй', e);

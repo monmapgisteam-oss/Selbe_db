@@ -128,6 +128,14 @@ const DB_NAME = 'selbe-sheet-frames';
 const DB_VER = 2;
 const OS = 'frames';
 
+/**
+ * ГАРАХАД САНГ УСТГАХ (2026-12-09, 01-12): түлхүүрт хэрэглэгч ордоггүй тул нэг компьютер дээр дараагийн хэрэглэгчид өмнөхийн
+ * татсан хүснэгтийн мөр дискэнд үлддэг байв. `AuthGate.signOut` хуудас бодитоор гарах үед дуудна. Алдааг залгина.
+ */
+export function clearFrameDb(): void {
+  try { globalThis.indexedDB?.deleteDatabase(DB_NAME); } catch { /* хувийн горим · дэмжлэггүй */ }
+}
+
 /** IndexedDB сан — байхгүй бол `null`. Алдаа бүр чимээгүй `null`/no-op (кэшгүй зам) */
 function idbStore(): FrameStore | null {
   let idb: IDBFactory | undefined;

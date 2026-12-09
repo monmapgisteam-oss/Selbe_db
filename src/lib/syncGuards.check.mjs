@@ -41,7 +41,7 @@ assert.deepEqual(names([{ user: 'a', editor: 'admin' }, { user: 'b', editor: 'a'
 assert.deepEqual(names([{ user: 'b', editor: 'a' }, { user: 'a', editor: 'admin' }]), ['a', 'b'], 'дарааллаас хамаарахгүй');
 assert.deepEqual(names([{ user: 'x', editor: 'y' }, { user: 'y', editor: 'x' }]), [], 'бие биеэ батлах тойрог итгэгдэхгүй');
 assert.deepEqual(names([{ user: 'n', editor: null }]), [], 'бичсэн хүн тодорхойгүй бол итгэхгүй');
-assert.deepEqual(names([{ user: 'legacy' }]), ['legacy'], 'талбар огт ирээгүй мөр шалгагдахгүй');
+assert.deepEqual(names([{ user: 'legacy' }]), [], '2026-12-09 (02-11): талбар огт ирээгүй мөр итгэгдэхгүй (хэн бичсэнийг мэдэхгүй)');
 
 /* ── Автомат sync зөвхөн санхүүгийн эрхтэй ── */
 CAPS._syncRemoteCaps([{ user: 'fin', caps: ['finEdit'] }, { user: 'appr', caps: ['ipcApprove'] }, { user: 'other', caps: ['zovshoorol'] }]);

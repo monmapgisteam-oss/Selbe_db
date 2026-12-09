@@ -2,7 +2,7 @@
  * ДЭД БҮТЦИЙН ЗАСВАРЫН ЭРХ — багцаар (2026-09-23).
  *
  * Шалгах зүйл: fail-closed, багцын хүрээ, давхарга → багц зураглал, super
- * хязгааргүй, `*` = бүх багц, `BUTETS_PACKS` нь «Дэд бүтэц» хуудасны 23 багцтай
+ * хязгааргүй, `*` = бүх багц, `BUTETS_PACKS` нь «Дэд бүтэц» хуудасны багцуудтай (2026-12-09-нд 25)
  * ижил (soc/site-гүй, зөвхөн `infra:*`).
  *
  * Ажиллуулах: node --experimental-transform-types --import ./tools/ts-alias.mjs --import ./tools/test-users.mjs src/lib/butetsAcl.check.mjs

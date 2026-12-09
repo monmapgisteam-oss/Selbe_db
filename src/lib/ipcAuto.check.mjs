@@ -118,6 +118,19 @@ const P = HO_IPC.payFields;
     pkg: 'Багц-3.3', code: 'Багц-3.3', day: '2026-09-09', obyem: 500, une: null,
   });
   assert.equal(noUne[LINK_FIELDS.zoruu], null, '⚠️ нэгж өртөггүй → зөрүүгүй');
+  /* 2026-12-09 (08.22): шинэ урсгал — AUTO мөрд `dun` алга, олгосон нь `PAY|…` мөрүүдээс (AUTO өдөр хүртэл) */
+  const K = 'Багц-3.3';
+  const auto1 = { [HO_IPC.oid]: 80, [P.id]: autoId('БАГЦ33', '2026-09-01'), [C.code]: K, [P.kind]: HO_IPC.kinds.work, [P.payDate]: '2026-09-01', [LINK_FIELDS.une]: 4e9 };
+  const auto2 = { [HO_IPC.oid]: 81, [P.id]: autoId('БАГЦ33', '2026-09-20'), [C.code]: K, [P.kind]: HO_IPC.kinds.work, [P.payDate]: '2026-09-20' };
+  const pays = [
+    { [P.id]: `PAY|${K}|1`, [C.code]: K, [P.kind]: HO_IPC.kinds.work, [P.ipcNo]: 1, [P.amount]: 3e9, [P.payDate]: '2026-09-10' },
+    { [P.id]: `PAY|${K}|2`, [C.code]: K, [P.kind]: HO_IPC.kinds.work, [P.ipcNo]: 2, [P.amount]: 5e9, [P.payDate]: '2026-10-05' },
+    { [P.id]: 'PAY|Багц-4.1|1', [C.code]: 'Багц-4.1', [P.kind]: HO_IPC.kinds.work, [P.ipcNo]: 1, [P.amount]: 9e9, [P.payDate]: '2026-09-02' },
+    { [P.id]: `PAY|${K}|A`, [C.code]: K, [P.kind]: HO_IPC.kinds.advance, [P.amount]: 7e9, [P.payDate]: '2026-08-01' },
+  ];
+  const all = [auto1, auto2, ...pays];
+  assert.equal(autoUpdate(auto1, { pkg: K, code: K, day: '2026-09-01', obyem: 1, une: 4e9 }, all)[LINK_FIELDS.zoruu], null, '9-01 хүртэл төлбөр алга → null (0 биш)');
+  assert.equal(autoUpdate(auto2, { pkg: K, code: K, day: '2026-09-20', obyem: 1, une: 2e9 }, all)[LINK_FIELDS.zoruu], 3e9 - 6e9, 'олгосон 3 (9-10) − хуримтлал 4 + 2 = −3 тэрбум; 10-05, өөр гэрээ, урьдчилгаа орохгүй');
 }
 
 /* ══ 6. planAuto — №1 агшинд НЭГ мөр ══ */

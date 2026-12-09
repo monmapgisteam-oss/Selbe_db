@@ -1,0 +1,65 @@
+/* «Milestone» хэсэг (2026-12-08) — «Хуваарь»-ийн цонхны загвартай нэг хэл (huvaari.module.css-ийн .md*) */
+.wide { width: min(1040px, 100%); }
+.h { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--ink); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.t { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.t th, .t td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.t th { position: sticky; top: 0; font-weight: 600; color: var(--ink-2); background: var(--surface-2); white-space: nowrap; }
+.t tr:last-child td { border-bottom: 0; }
+.name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.work { color: var(--ink-2); overflow-wrap: anywhere; min-width: 160px; }
+.nowrap { white-space: nowrap; }
+.late { color: var(--bad-ink, var(--bad)); font-weight: 600; }
+.early { color: var(--good-ink, var(--moss)); font-weight: 600; }
+.ontime { color: var(--ink); }
+.unknown { color: var(--ink-3); }
+.tag { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 10.5px; color: var(--warn-ink, var(--warn)); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.acts { display: flex; gap: 6px; white-space: nowrap; }
+.mini { font: inherit; font-size: 11px; height: 24px; padding: 0 8px; color: var(--ink-2); background: transparent; border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer; }
+.mini:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.mini:disabled { opacity: 0.4; cursor: not-allowed; }
+.empty { margin: 0; padding: 10px; font-size: 11.5px; color: var(--ink-3); }
+.form { display: grid; grid-template-columns: 150px 1fr; gap: 8px 10px; align-items: center; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface-2); }
+.form > label { font-size: 11.5px; color: var(--ink-2); }
+.form input[type='text'], .form input[type='number'], .form select { width: 100%; min-width: 0; box-sizing: border-box; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.lag { width: 90px !important; }
+.pick { height: auto !important; padding: 4px !important; }
+.checks { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--ink); }
+.checks label { display: flex; gap: 6px; align-items: flex-start; }
+.err { margin: 0; padding: 7px 10px; font-size: 11.5px; color: var(--bad-ink, var(--bad)); border: 1px solid var(--line-strong); border-radius: var(--r); }
+.note { margin: 0; font-size: 11px; color: var(--ink-3); }
+@media (max-width: 640px) {
+  .form { grid-template-columns: 1fr; }
+}
+
+/* ── 2026-12-08, UI / UX 2-р шат ── */
+/* Тойм + нэмэх товч — дээд мөр; нарийн дэлгэцэнд доошоо эвхэгдэнэ */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sum b { font-size: 13px; color: inherit; }
+.adds { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Төлөвийн шошго — тэмдэг + үг (өнгө ганцаараа биш) */
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; white-space: nowrap; }
+.chip.ontime { color: var(--ink-2); }
+.chip.unknown { border-style: dashed; }
+/* Амжилтын мэдэгдэл */
+.ok { margin: 0; padding: 7px 10px; font-size: 11.5px; color: var(--good-ink, var(--moss)); border: 1px solid currentColor; border-radius: var(--r); }
+/* Оруулах талбарын хүрээ — жагсаалтын дээр, тод хүрээтэй */
+.formBox { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--workspace-accent, var(--moss)); border-radius: var(--r); background: var(--surface-2); }
+.formBox .h { margin: 0; }
+.formBox .form { padding: 0; border: 0; background: transparent; }
+.col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bad { border-color: var(--bad-ink, var(--bad)) !important; }
+.preview { margin: 0; padding: 7px 10px; font-size: 12px; color: var(--ink); background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--r); font-variant-numeric: tabular-nums; }
+/* Мөрийн төлөв: ◆ тэмдгээс нээсэн мөр, засаж буй мөр */
+.focus td { background: color-mix(in oklab, var(--workspace-accent, var(--moss)) 12%, transparent); }
+.editing td { background: var(--surface-2); }
+.ask { font-size: 11px; color: var(--bad-ink, var(--bad)); font-weight: 600; }
+.danger { color: var(--bad-ink, var(--bad)); border-color: currentColor; }
+.mini { min-height: 28px; }
+.mini:focus-visible, .chip:focus-visible { outline: 2px solid var(--moss); outline-offset: 1px; }
+@media (max-width: 640px) {
+  .adds { width: 100%; }
+  .adds > button { flex: 1; }
+}

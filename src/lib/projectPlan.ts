@@ -26,7 +26,7 @@ export const METRICS: readonly Metric[] = ['N', 'P', 'Q', 'R', 'S'];
 
 /** L0 үе шат — `uy_shat`-аас таньна */
 export type PhaseKind =
-  | 'tezu' | 'zurag' | 'gazar' | 'zovshoorol' | 'songon'
+  | 'tezu' | 'zurag' | 'tosov' | 'gazar' | 'zovshoorol' | 'songon'
   | 'barilga' | 'huleelgeh' | 'zugshruulelt' | 'other';
 
 /** Хүснэгтэд хадгалсан нэг Excel мөр (жижиг үсэгтэй талбар; огноо = ms epoch) */
@@ -391,6 +391,8 @@ const ratio = (s: number | null, plan: number | null): number | null =>
 const PHASE_RX: [RegExp, PhaseKind][] = [
   [/ТЭЗҮ/i, 'tezu'],
   [/зураг/i, 'zurag'],
+  /* 2026-12-07 (хэрэглэгч: «ТЭЗҮ · зураг · төсөв тусдаа»): «Төсөв» үе шат — нэр нь ЯГ «Төсөв» (бусад нэр дэх «төсөв» үг таарахгүй) */
+  [/^ *төсөв *$/i, 'tosov'],
   [/газар\s*чөлөөл/i, 'gazar'],
   [/зөвшөөрөл/i, 'zovshoorol'],
   [/сонгон/i, 'songon'],
@@ -729,11 +731,6 @@ export type PlanResult = {
   get: (code: string) => PlanValues | undefined;
   /** «Төслийн нийтэд тооцохгүй» хамгийн дээд мөрүүд ба замын жин (0–1), 1-р түвшний жингийн нийлбэр — сарын цувааны үндэст */
   noTotal?: { tops: [PlanNode, number][]; W: number };
-  /**
-   * 2026-11-17: «Барилга угсралтад тооцохгүй» мөртэй үед — ТӨСЛИЙН НИЙТ мөрийн бодолт (тэр унтраалгыг үл харгалзсан бүтэн
-   * мод). Мөрүүдийн утга үүнээс БИШ; `monthlySeries` Төслийн нийт мөрийн цувааг эндээс авна.
-   */
-  total?: PlanResult;
   /** 2026-11-27: S нь дарагдсан (`PlanInputs.override`) мөрүүд — багцын гүйцэтгэл тэднийг навч гэж үзнэ (`packageProgress`) */
   overS?: ReadonlySet<PlanNode>;
 };
@@ -1231,12 +1228,6 @@ export function monthlySeries(
   } = {},
 ): Map<PlanNode, (number | null)[]> {
   const { root, nodes } = res.tree;
-  /* 2026-11-17: Төслийн нийт мөрийн цуваа — бүтэн модны бодолтоос (`computePlan`-тай ижил) */
-  if (res.total) {
-    const rows = monthlySeries({ ...res, total: undefined, noTotal: undefined }, months, inputs);
-    rows.set(root, monthlySeries(res.total, months, inputs).get(root)!);
-    return rows;
-  }
   const F = new Map<PlanNode, number | null>();
   for (const n of nodes) F.set(n, frac(res.values.get(n)!.F));
   const out = new Map<PlanNode, (number | null)[]>();

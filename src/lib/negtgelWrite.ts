@@ -13,6 +13,7 @@
 import { requireWriter } from './writeGuard';
 import { t as tr } from './i18nCore';
 import { agsFetch } from '@/modules/sheet/ags';
+import { logAudit, tableName, type AuditEntry } from './auditLog';
 import { BAGTS_NEGTGEL, bagtsKey, buildingKey, canonPkg, constructionWhere } from './services';
 import { invalidate } from './dataBus';
 import { PKGS, loadSchema, fillSchema } from '@/modules/sheet/bagts.pkg';
@@ -27,7 +28,31 @@ const F = BAGTS_NEGTGEL.fields;
  * ArcGIS алдааг HTTP 200-аар буцаадаг — биен доторх `error`-ыг ЗААВАЛ шалгана.
  */
 async function post(url: string, body: Record<string, string>) {
-  return (await agsFetch(url, body)) as Record<string, unknown>;
+  const res = (await agsFetch(url, body)) as Record<string, unknown>;
+  if (url.endsWith('/applyEdits')) auditEdits(url.slice(0, -'/applyEdits'.length), body, res);
+  return res;
+}
+
+/**
+ * 2026-12-09 (08-9): 190 руу шууд `applyEdits` (`applyAll` биш) — амжилттай мөрүүдийг өөрчлөлтийн түүхэнд (`logAudit`) бичнэ.
+ * Цэвэр биш (бүртгэл үндсэн бичилтийг хэзээ ч зогсоохгүй).
+ */
+export function auditEntriesOf(url: string, body: Record<string, string>, res: Record<string, unknown>): AuditEntry[] {
+  const table = tableName(url);
+  const parse = (k: string): unknown[] => { try { const v = body[k] ? JSON.parse(body[k]) : []; return Array.isArray(v) ? v : []; } catch { return []; } };
+  const okAt = (k: string, i: number): { ok: boolean; oid: number | null } => {
+    const r = (res[k] as { success?: boolean; objectId?: number }[] | undefined)?.[i];
+    return { ok: !!r && r.success !== false, oid: typeof r?.objectId === 'number' ? r.objectId : null };
+  };
+  const out: AuditEntry[] = [];
+  parse('adds').forEach((f, i) => { const r = okAt('addResults', i); if (r.ok) out.push({ table, oid: r.oid, op: 'add', values: (f as { attributes?: Record<string, unknown> })?.attributes ?? null }); });
+  parse('updates').forEach((f, i) => { const r = okAt('updateResults', i); if (r.ok) out.push({ table, oid: r.oid, op: 'update', values: (f as { attributes?: Record<string, unknown> })?.attributes ?? null }); });
+  const dels = body.deletes ? body.deletes.replace(/[[\]\s]/g, '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n)) : [];
+  dels.forEach((oid, i) => { if (okAt('deleteResults', i).ok) out.push({ table, oid, op: 'delete', values: null }); });
+  return out;
+}
+function auditEdits(url: string, body: Record<string, string>, res: Record<string, unknown>): void {
+  try { logAudit(auditEntriesOf(url, body, res)); } catch (e) { console.warn('[selbe] өөрчлөлтийн түүх (190):', e); }
 }
 
 const num = (v: unknown): number | null =>
@@ -692,8 +717,9 @@ export async function registerApproved(
     const canon = canonPkg(bagts);
     const bagtsIn = `${F.bagts} IN (${[...new Set([canon, bagts])].map((v) => `N'${v.replace(/'/g, "''")}'`).join(', ')})`;
 
-    const now = new Date();
-    const todayCut = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 1;
+    /* 2026-12-09 (08-25): Улаанбаатарын өдрийн төгсгөл (хөтчийн цагийн бүсээс үл хамаарна) — UB-ийн хөтчид урьдынхтай ижил */
+    const UB_OFF = 8 * 3_600_000;
+    const todayCut = Math.floor((Date.now() + UB_OFF) / DAY) * DAY + DAY - UB_OFF - 1;
     const prev = (await post(`${BAGTS_NEGTGEL.url}/query`, {
       where: `${bagtsIn} AND ${F.date} <= ${ts(Math.min(s.at, todayCut))}`,
       outFields: `${F.date},${F.progress}`,

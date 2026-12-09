@@ -18,6 +18,19 @@ export function srKind(wkid: number | null | undefined): SrKind {
 }
 
 /**
+ * 2026-12-09 (10-7): SR ТОДОРХОЙГҮЙ геометр — координатын хэмжээгээр таньна (`measureKind`-ийн «аюулгүй тал» дүрэмтэй нэг):
+ * бүгд градусын мужид (|x| ≤ 180, |y| ≤ 90) бол газарзүйн; |x| > 2·10⁶ бол Web Mercator (энэ бүсэд UTM-ийн x < 10⁶); бусад нь метрийн проекц.
+ */
+export function inferSrKind(kind: SrKind, coords: readonly (readonly number[])[]): SrKind {
+  if (kind !== 'unknown') return kind;
+  const pts = coords.filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
+  if (!pts.length) return 'projected';
+  if (pts.every((c) => Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90)) return 'geographic';
+  if (pts.some((c) => Math.abs(c[0]) > 2e6)) return 'webmerc';
+  return 'projected';
+}
+
+/**
  * Хэмжих арга — давхаргын SR-ээс. Мэдэгдэхгүй SR-д ГЕОДЕЗИЙН (аюулгүй тал:
  * хавтгай нь зөвхөн метрийн проекцод зөв).
  */
@@ -70,7 +83,7 @@ function pathLength(path: number[][], kind: SrKind): number {
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1];
     const b = path[i];
-    if (kind === 'projected' || kind === 'unknown') {
+    if (kind === 'projected' || kind === 'unknown') { // 'unknown' — `inferSrKind`-ийн дараа гарахгүй
       s += Math.hypot(b[0] - a[0], b[1] - a[1]);
       continue;
     }
@@ -97,7 +110,7 @@ function pathLength(path: number[][], kind: SrKind): number {
 export function geomLengthM(g: unknown, fallbackWkid: number | null = null): number | null {
   const paths = (g as { paths?: number[][][] } | null)?.paths;
   if (!Array.isArray(paths) || !paths.length) return null;
-  const kind = srKind(geomWkid(g) ?? fallbackWkid);
+  const kind = inferSrKind(srKind(geomWkid(g) ?? fallbackWkid), paths.flat());
   let s = 0;
   let any = false;
   for (const p of paths) {
@@ -116,7 +129,7 @@ export function geomLengthM(g: unknown, fallbackWkid: number | null = null): num
 export function geomAreaM2(g: unknown, fallbackWkid: number | null = null): number | null {
   const rings = (g as { rings?: number[][][] } | null)?.rings;
   if (!Array.isArray(rings) || !rings.length) return null;
-  const kind = srKind(geomWkid(g) ?? fallbackWkid);
+  const kind = inferSrKind(srKind(geomWkid(g) ?? fallbackWkid), rings.flat());
   let total = 0;
   let any = false;
   let phi0 = 0;

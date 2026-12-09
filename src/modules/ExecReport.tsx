@@ -228,8 +228,9 @@ export function ExecReport() {
           title={tr('Сэлбэ 20 минутын хотын удирдлагын тайлан')}
           sub={tr('Ерөнхий дашбоард · Багцын гүйцэтгэл · Багцын санхүү · Зөвшөөрөл')}
           figLabel={tr('Орон сууцны блокийн явц')}
-          value={x?.prog.actual ?? null}
-          plan={x?.prog.planned ?? null}
+          /* 2026-12-09 (12-2): доорх `PlanMeter`-тэй нэг хүрээ — хуваарьгүй багц хасагдсан бол `actualLag`, хамралт дутуу бол төлөвлөгөөгүй */
+          value={(x ? (x.prog.planExcluded?.length ? x.prog.actualLag : x.prog.actual) : null) ?? null}
+          plan={x && coverageOk(x.prog.planCoverage) ? x.prog.planned : null}
           loading={q.state === 'loading'}
           note={x && <>
             {tr('Төлөвлөсөн')} {pct(x.prog.planned, 1)}{coverageNote(x.prog.planCoverage) ? ` (${coverageNote(x.prog.planCoverage)})` : ''}
@@ -416,7 +417,7 @@ export function ExecReport() {
                         <KpiRow items={[
                           { label: tr('Ажиллаж буй хүн'), value: num(x.gdash.hse.workers) },
                           { label: tr('Техник хэрэгсэл'), value: num(x.gdash.hse.equipment) },
-                          { label: tr('Хүн цаг (ажилтан × 8 цаг, тооцоолсон)'), value: num(x.gdash.hse.manHours) },
+                          { label: tr('Хүн цаг (маягтаар)'), value: num(x.gdash.hse.manHours) },
                         ]} />
                         <p className={r.note}>{tr('Тоо нь өдөр тутмын хуримтлал биш, сүүлийн бүртгэлийн агшны байдал.')}</p>
                       </>
@@ -545,7 +546,7 @@ export function ExecReport() {
                         <tr>
                           <td className={e.warn}>{tr('Багцын мөрд ороогүй гэрээ, олголт')}</td>
                           <td className={`${r.num} ${e.warn}`}>{x.fin.planUnlisted > 0 ? money2(x.fin.planUnlisted) : '—'}</td>
-                          <td className={`${r.num} ${e.warn}`}>{money2(x.fin.givenUnlisted)}</td>
+                          <td className={`${r.num} ${e.warn}`}>{x.fin.givenUnlisted > 0 ? money2(x.fin.givenUnlisted) : '—'}</td>
                           <td className={`${r.num} ${e.warn}`}>—</td>
                         </tr>
                       )}

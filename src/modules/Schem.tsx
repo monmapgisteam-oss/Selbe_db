@@ -233,7 +233,7 @@ function Node({
         </span>
       )}
 
-      {/* ХЯНАЛТЫН ЗУРГААН ЦЭГ — «Ерөнхий» горимд төлөвийн машиныг ил үлдээнэ. */}
+      {/* ХЯНАЛТЫН ДОЛООН ЦЭГ (`STAGE_ORDER`) — «Ерөнхий» горимд төлөвийн машиныг ил үлдээнэ. */}
       {st && rail && (
         <span className={c.rail}>
           {rail.map((r, i) => (
@@ -294,12 +294,14 @@ function Node({
 /* ══════════════════ Дэлгэрэнгүй самбар ══════════════════ */
 
 function Panel({
-  id, src, pkg, allowed, onGo, onClose,
+  id, src, pkg, allowed, view, onGo, onClose,
 }: {
   id: SchemId;
   src: SchemSources;
   pkg: string;
   allowed: boolean;
+  /** 2026-12-09 (10-2): дарсан КАРТЫН харагдац — картын «эрхгүй» тэмдэгтэй нэг (алга бол бүлгийнх) */
+  view: ViewKey | null;
   onGo: (v: ViewKey) => void;
   onClose: () => void;
 }) {
@@ -388,9 +390,9 @@ function Panel({
         </section>
       )}
 
-      {n.view && (
+      {view && (
         <button type="button" className={c.goBtn} disabled={!allowed}
-          onClick={() => n.view && onGo(n.view)}>
+          onClick={() => onGo(view)}>
           {allowed ? tr('Харагдац руу очих') : tr('Энэ харагдац танд нээлттэй биш')}
         </button>
       )}
@@ -594,6 +596,9 @@ export function Schem({
     return () => document.removeEventListener('keydown', onKey);
   }, [pick]);
 
+  const pickView: ViewKey | null = pick
+    ? ([...FINE_CARDS, ...COARSE_CARDS].find((x) => x.id === pick.card)?.view ?? NODE_BY_ID[pick.group].view ?? null)
+    : null;
   const toggle = useCallback((cardId: string, g: SchemId) => {
     /* ЯГ ТЭР картыг дахин дарвал хаана; өөр картыг дарвал самбар СОЛИГДОНО */
     setPick((cur) => (cur?.card === cardId ? null : { card: cardId, group: g }));
@@ -672,7 +677,7 @@ export function Schem({
                   openCard={pick?.card ?? null} onOpen={toggle} />
                 {pick && (
                   <Panel key={pick.card} id={pick.group} src={src} pkg={pkgSel}
-                    allowed={allowed(NODE_BY_ID[pick.group].view)}
+                    allowed={allowed(pickView)} view={pickView}
                     onGo={go} onClose={() => setPick(null)} />
                 )}
               </div>

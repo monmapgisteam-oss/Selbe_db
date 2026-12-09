@@ -6,7 +6,7 @@
 import { t as tr } from '@/lib/i18nCore';
 import type { DocBlock } from '@/lib/docx';
 import {
-  CATEGORIES, SCORE_LEVELS, PARKING_SOURCES, GREEN_SOURCES,
+  CATEGORIES, SCORE_LEVELS, PARKING_SOURCES, GREEN_SOURCES, levelOf,
   type Indicator, type ParkingOpt, type GreenOpt,
 } from '@/lib/analysis/config';
 import { passesNorm, normGap, scoreLabel } from '@/lib/analysis/score';
@@ -99,11 +99,12 @@ export function suitBlocks(x: SuitReportInput, shots: SuitShots = {}): DocBlock[
 
   /* ════════ 1. ХОТ ТӨЛӨВЛӨЛТ ════════ */
   out.push({ kind: 'h', level: 1, text: tr('1. Хот төлөвлөлт') });
-  p(tr('Үзүүлэлт бүр норм хангавал 100 оноо, зөрчвөл 44-өөс дээшгүй оноо авна. Бүсийн хот төлөвлөлтийн оноо нь үзүүлэлтүүдийн жигнэсэн дундаж; өгөгдөлгүй үзүүлэлт жингээс хасагдана. Босго утга БНБД 30-01-24-өөс.'));
+  p(tr('Үзүүлэлт бүр норм хангавал 100 оноо, зөрчвөл 44-өөс дээшгүй оноо авна. Бүсийн хот төлөвлөлтийн оноо нь үзүүлэлтүүдийн жигнэсэн дундаж; өгөгдөлгүй үзүүлэлт жингээс хасагдана. Босго утга Барилгын норм ба дүрэм 30-01-24-өөс.'));
   img('urban', tr('Бүсийн хот төлөвлөлтийн оноо ({0})', SCORE_KEY));
 
   /* Үнэлгээний түвшин — дугуй */
-  const lvCount = SCORE_LEVELS.map((lv) => scoredVals.filter((v) => v >= lv.min && v < lv.max).length);
+  /* 2026-12-09 (04-20): бүхэлчилсэн оноогоор (`levelOf`) — дэлгэцийн түвшинтэй адил */
+  const lvCount = SCORE_LEVELS.map((_, i) => scoredVals.filter((v) => levelOf(v) === i).length);
   const noData = x.ranked.length - scoredVals.length;
   const lvCats = [...SCORE_LEVELS.map((lv) => lv.label), ...(noData ? [tr('Өгөгдөлгүй')] : [])];
   const lvVals = [...lvCount, ...(noData ? [noData] : [])];
@@ -158,7 +159,8 @@ export function suitBlocks(x: SuitReportInput, shots: SuitShots = {}): DocBlock[
 
   /* Зогсоол — `Urban.Parking`-ийн томьёо */
   {
-    const withNeed = x.scored.filter((r) => r.parkingNeed != null);
+    /* 2026-12-09 (04-21): `Urban.Parking`-тэй ижил шүүлт (`parkingGap` ч заавал) */
+    const withNeed = x.scored.filter((r) => r.parkingNeed != null && r.parkingGap != null);
     const supply = withNeed.reduce((a, r) => a + r.parkingSupply, 0);
     const need = withNeed.length ? withNeed.reduce((a, r) => a + (r.parkingNeed as number), 0) : null;
     const il = withNeed.reduce((a, r) => a + r.etIl, 0);
@@ -282,7 +284,7 @@ export function suitBlocks(x: SuitReportInput, shots: SuitShots = {}): DocBlock[
     const st = items.map((i) => ({ i, s: stat(i) }));
     table(
       tr('{0}: жин, норм, хангалт', c.label),
-      tr('{0} үзүүлэлтийн жин, БНБД-ийн норм ба оноололд орсон бүсийн хэд нь нормыг хангасныг харуулав.', fmt(items.length)),
+      tr('{0} үзүүлэлтийн жин, Барилгын норм ба дүрмийн норм ба оноололд орсон бүсийн хэд нь нормыг хангасныг харуулав.', fmt(items.length)),
       [tr('Үзүүлэлт'), tr('Жин (%)'), tr('Норм'), tr('Норм хангасан'), tr('Хувь'), tr('Дундаж оноо')],
       st.map(({ i, s }) => [
         nameOf(i), fmt(wPct(i), 2), normLine(i), s.total ? `${s.pass} / ${s.total}` : '', s.pct == null ? '' : `${fmt(s.pct, 2)}%`, fmt(s.score, 1),
@@ -347,13 +349,13 @@ export function suitBlocks(x: SuitReportInput, shots: SuitShots = {}): DocBlock[
     );
   }
 
-  /* Тээврийн хүртээмж — БНБД 10.22: ойрын буудал ≤ 500 м */
+  /* Тээврийн хүртээмж — Барилгын норм ба дүрэм 10.22: ойрын буудал ≤ 500 м */
   {
     const d = simDef('transit');
     const list = simTop('transit', true);
     const ok = list.filter((q) => q.v <= TRANSIT_NORM_M).length;
     out.push({ kind: 'h', level: 2, text: d.label });
-    p(tr('Ойрын буудал хүртэлх зай {0} м-ээс ихгүй байх ёстой (БНБД 30-01-24, 10.22). Өгөгдөлтэй {1} бүсийн {2} нь нормыг хангаж, {3} нь хангаагүй; дундаж зай {4} м.',
+    p(tr('Ойрын буудал хүртэлх зай {0} м-ээс ихгүй байх ёстой (Барилгын норм ба дүрэм 30-01-24, 10.22). Өгөгдөлтэй {1} бүсийн {2} нь нормыг хангаж, {3} нь хангаагүй; дундаж зай {4} м.',
       String(TRANSIT_NORM_M), fmt(list.length), fmt(ok), fmt(list.length - ok), fmt(mean(list.map((q) => q.v)))));
     img('transit', tr('Ойрын буудал хүртэлх зай, м ({0})', HEAT_KEY));
     const far = list.filter((q) => q.v > TRANSIT_NORM_M);
@@ -383,7 +385,7 @@ export function suitBlocks(x: SuitReportInput, shots: SuitShots = {}): DocBlock[
     chart(
       tr('Хамгийн их аялал үүсгэх {0} бүс', String(Math.min(TOP, list.length))),
       /* 2026-11-30 (аудит): нэгж нь «аялал/ц» (бүсийн загвар машин эзлэх хувь, суудал дүүргэлтээр хуваадаггүй) — урьд «машин/цаг» гэж
-         бичсэн нь барилгын түвшний «машин/ц»-тэй (4 дахин бага) андуурагддаг байв */
+         бичсэн нь барилгын түвшний «аялал/ц»-тэй (4 дахин бага) андуурагддаг байв */
       tr('Оргил цагт хамгийн олон аялал (аялал/ц) үүсгэх бүсүүд; оршин суугч ба хүчин чадлаас тооцов.'),
       {
         type: 'bar',

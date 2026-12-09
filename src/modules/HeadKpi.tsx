@@ -79,7 +79,7 @@ export function HeadKpi({ bagts, extra }: {
       lead: true,
     },
     {
-      v: h == null ? dots(hq) : hVal(h, h.investTotal, (n) => money2(n)), unit: tr('₮'), label: tr('Төслийн нийт төсөв'), q: hq,
+      v: h == null ? dots(hq) : hVal(h, h.investTotal, (n) => money2(n)), unit: tr('₮'), label: h?.investFallback ? `⚠ ${tr('Төслийн нийт төсөв')} — ${tr('албан ёсны нийт уншигдсангүй, мөрийн нийлбэр')}` : tr('Төслийн нийт төсөв'), q: hq,
       title: tr('Орон сууцны хороолол ба Гадна инженерийн шугам сүлжээний хүрээний төсөвт өртөг («Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт мөр); нийгмийн дэд бүтэц, газар чөлөөлөлт, бондын хүү ОРОХГҮЙ'),
     },
     ...(extra ?? []),
@@ -93,7 +93,7 @@ export function HeadKpi({ bagts, extra }: {
             <b className={`${String(t.v).length >= 10 ? o.tileValLong : ''} num`}>
               {t.v === ERR_MARK && t.q ? <FailVal q={t.q} /> : <FitText>{t.v}</FitText>}
             </b>
-            {t.unit && <i>{tr(t.unit)}</i>}
+            {t.unit && <i>{t.unit}</i>}
           </span>
           <span className={o.tileLabel}>{t.label}</span>
         </div>

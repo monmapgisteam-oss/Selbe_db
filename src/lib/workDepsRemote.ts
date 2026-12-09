@@ -165,7 +165,7 @@ export function afterWrite(now: unknown, json: string | null, lost: boolean): 'o
 export type SaveRes = { ok: true; refs: WorkRef[]; wrote: boolean } | { ok: false; error: string };
 
 /** Архивлалт · нэмэлт ажлын буулгалт явж байна уу — бол шалтгаан (толгой; уншиж чадахгүй бол ч шалтгаан) */
-async function busyWhy(pkg: Pkg): Promise<string | null> {
+export async function busyWhy(pkg: Pkg): Promise<string | null> {
   try {
     const [{ archivingBusy }, { ajilApplyBusyFor }] = await Promise.all([import('./submission'), import('./ajilBatlah')]);
     const arch = await archivingBusy(pkg.key);

@@ -109,6 +109,8 @@ export function ansCls(code: unknown, label: unknown): AnsCls {
      (код 1/2, нэр «Тийм»/«Үгүй» → 'other') — үгийн хилийг кирилл үсэгтэй нь гараар шалгана */
   if (/^yes\b/.test(t) || CYR_YES.test(t)) return 'conf';
   if (/^no\b/.test(t) || CYR_NO.test(t)) return 'major';
+  /* 2026-12-09 (09-6): үгүйсгэлийг эхэлж — «Non-Conformance» (major/minor үггүй), «үл нийцсэн» нь нийцсэн биш */
+  if (/non-?\s?conform|үл нийц|нийцээгүй/.test(t)) return 'major';
   if (/conform|нийцсэн/.test(t)) return 'conf';
   return 'other';
 }

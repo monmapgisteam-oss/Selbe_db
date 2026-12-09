@@ -464,7 +464,12 @@ async function publicChat(req, res, origin, kind) {
     json(res, 403, { error: "Энэ эх сурвалжид зөвшөөрөл алга" });
     return;
   }
-  if (kind === "adm" && PUBLIC_ADMIN_SECRET && !secretMatches(req.headers["x-public-admin-secret"], PUBLIC_ADMIN_SECRET)) {
+  /* 2026-12-09 (13-10): нууц ЗААВАЛ — тохируулаагүй бол админ чат хаалттай (Origin толгойг хөтөч биш дуудагч хуурамчаар өгч чадна) */
+  if (kind === "adm" && !PUBLIC_ADMIN_SECRET) {
+    json(res, 503, { error: "Админы AI тохируулагдаагүй (PUBLIC_ADMIN_SECRET) — админд хандана уу" });
+    return;
+  }
+  if (kind === "adm" && !secretMatches(req.headers["x-public-admin-secret"], PUBLIC_ADMIN_SECRET)) {
     json(res, 403, { error: "Энэ эх сурвалжид зөвшөөрөл алга" });
     return;
   }
@@ -516,6 +521,8 @@ async function publicChat(req, res, origin, kind) {
         model: MODEL, max_tokens: K.maxTokens,
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         messages: clean.messages,
+        /* 2026-12-09 (13-4): `api` горимд ч `K.effort` (`claude-code` горимтой адил) */
+        ...(K.effort && !/haiku/i.test(MODEL) ? { output_config: { effort: K.effort } } : {}),
       }, { signal: ac.signal });
     }
     const reply = (out.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
@@ -718,6 +725,6 @@ server.listen(PORT, '127.0.0.1', () => {
   );
   console.log(`[agent-proxy] зөвшөөрсөн эх: ${ALLOWED.join(", ")}`);
   console.log(`[agent-proxy] нийтийн чат (/public-chat): ${PUB.origins.join(", ")} · IP-д цагт ${PUB.perHour} · өдөрт нийт ${PUB.perDay}`);
-  console.log(`[agent-proxy] админы AI (/public-admin): IP-д цагт ${PUB.admin.perHour} · өдөрт нийт ${PUB.admin.perDay} · нууц: ${PUBLIC_ADMIN_SECRET ? "шаардана" : "тохируулаагүй (зөвхөн Origin)"}`);
+  console.log(`[agent-proxy] админы AI (/public-admin): IP-д цагт ${PUB.admin.perHour} · өдөрт нийт ${PUB.admin.perDay} · нууц: ${PUBLIC_ADMIN_SECRET ? "шаардана" : "тохируулаагүй — /public-admin ХААЛТТАЙ (503)"}`);
   console.log(`[agent-proxy] өдрийн төсөв: ${DAILY_TOKEN_BUDGET ? `${DAILY_TOKEN_BUDGET} токен/хэрэглэгч` : "унтраалттай"} · заавар гарын үсэг: ${PROMPT_HMAC ? "асаалттай" : "унтраалттай"}`);
 });

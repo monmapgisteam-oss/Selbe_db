@@ -42,7 +42,7 @@ export function cfClassOf(n: PlanNode): CfClass | null {
   /* өвгүүд: [гүн 1, гүн 2, …, өөрөө] */
   const chain: PlanNode[] = [];
   for (let x: PlanNode | null = n; x && x.row; x = x.parent) chain.unshift(x);
-  if (n.phase === 'tezu' || n.phase === 'zurag') {
+  if (n.phase === 'tezu' || n.phase === 'zurag' || n.phase === 'tosov') {
     const eng = /инженерийн/i.test(nameOf(chain[1])) && chain.length > 2;
     return {
       ...EMPTY, bagts_tuvshin1: '1', ajil_tuvshin1: 'ТЭЗҮ, ЗУРАГ ТӨСӨЛ',

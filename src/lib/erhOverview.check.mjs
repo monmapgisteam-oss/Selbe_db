@@ -462,6 +462,10 @@ console.log('✅ устгагдсан аккаунтын хуучин мөр г�
   assert.deepEqual(userErh(src, 'u1').unknownBagts, ['Багц 99 (хуучин)']);
   assert.deepEqual(userErh(src, 'u2').unknownBagts, ['Хуучин нэр'], '«*» танигдаагүй гэж тоологдов');
   assert.deepEqual(userErh(src, 'u3').unknownBagts, []);
+  /* 2026-12-09 (02-9): өөр бичлэгтэй ч ижил түлхүүртэй нэр («Багц 4.1» ↔ «БАГЦ-4.1») — ажиллах үеийн хүрээ таньдаг тул танигдаагүй биш */
+  const alt = G1.toLowerCase().replace(/-/g, ' ');
+  assert.notEqual(alt, G1);
+  assert.deepEqual(userErh({ ...empty(), users: ['u5'], ajil: [{ user: 'u5', grants: [{ role: 'editor', bagts: [alt] }] }] }, 'u5').unknownBagts, [], alt);
   assert.deepEqual(unknownPkgUsers(src).map((x) => x.user).sort(), ['u1', 'u2']);
   const legacy = { ...empty(), users: ['u4'], obyem: [{ user: 'u4', grants: [{ role: 'author', bagts: [G0] }], bagts: ['Хуучин багц'] }] };
   assert.deepEqual(userErh(legacy, 'u4').unknownBagts, ['Хуучин багц'], 'хуучин `bagts` танигдаагүй багцад орсонгүй');

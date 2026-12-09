@@ -50,6 +50,8 @@ type State =
   | {
     k: 'ready'; rows: AjilSubmission[]; /** батлагдсан ч буугаагүй (2026-09-24) */ approved: AjilSubmission[];
     returned: AjilSubmission[];
+    /** 2026-12-09 (07-17): «Буцаасан — сүүлийн 30 хоног» уншигдаагүй бол алдааны бичвэр (чимээгүй хоосон биш) */
+    returnedErr: string;
     at: number;
   };
 
@@ -156,9 +158,11 @@ export function AjilBatlah() {
                 : tr('Нэмэлт ажлын батлах хүснэгт олдсонгүй — админд мэдэгдэнэ үү.') });
           return;
         }
-        const [rows, approved, returned] = await Promise.all([loadAllPending(), loadAllApproved(), loadAllReturned(30).catch(() => [])]);
+        let returnedErr = '';
+        const [rows, approved, returned] = await Promise.all([loadAllPending(), loadAllApproved(),
+          loadAllReturned(30).catch((e: unknown) => { returnedErr = userError(e); return [] as AjilSubmission[]; })]);
         if (!alive) return;
-        setSt({ k: 'ready', rows, approved, returned, at: serverNow() });
+        setSt({ k: 'ready', rows, approved, returned, returnedErr, at: serverNow() });
         resetDetail();
       } catch (e) {
         if (alive) setSt({ k: 'error', msg: userError(e) });
@@ -572,6 +576,12 @@ export function AjilBatlah() {
               </div>
             )}
 
+            {st.returnedErr && (
+              <div className={s.note} role="alert" style={{ marginTop: 18 }}>
+                {tr('«Буцаасан — сүүлийн 30 хоног» уншигдсангүй: {0}', st.returnedErr)}
+                <button className={s.clear} onClick={reload}>{tr('Дахин оролдох')}</button>
+              </div>
+            )}
             {returned.length > 0 && (
               <details className={s.list} style={{ marginTop: 18 }}>
                 <summary className={s.groupHead}>

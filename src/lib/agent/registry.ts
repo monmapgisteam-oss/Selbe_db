@@ -59,7 +59,7 @@ export function allowedLayers(scope: AgentScope): LayerDef[] {
 /** Зөвшөөрөгдсөн өгөгдлийн эх сурвалжууд — `Dataset.view` эрхэд байх ёстой */
 export function allowedDatasets(scope: AgentScope): Dataset[] {
   if (scope === 'all') return DATASETS;
-  return DATASETS.filter((d) => scope.includes(d.view));
+  return DATASETS.filter((d) => scope.includes(d.view) || (d.alsoViews ?? []).some((v) => scope.includes(v)));
 }
 
 const layerSource = (l: LayerDef): AgentSource => {

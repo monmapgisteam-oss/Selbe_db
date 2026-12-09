@@ -156,6 +156,15 @@ export function mirrorStructure(
 }
 
 const CHUNK = 200;
+/**
+ * 2026-12-09 (08-7): АВТОМАТ УСТГАЛЫН ХЯЗГААР. Хосгүй 187-ийн мөрийг автоматаар зөвхөн «Санхүүгийн бүртгэл засах» (`finEdit`) эрхтэй
+ * хүний сешнээс, нэг удаад `AUTO_DELETE_MAX`-аас ихгүй бол устгана. Илүү бол устгахгүй — `only187`-д үлдэж анхааруулна
+ * (нөөцтэй `tools/negtgel-rebuild.mjs`-ээр цэвэрлэнэ). Нэмэлт ба утгын шинэчлэлт хэвээр.
+ */
+export const AUTO_DELETE_MAX = 5;
+export function autoDeletesAllowed(n: number, canFinEdit: boolean): boolean {
+  return n === 0 || (canFinEdit && n <= AUTO_DELETE_MAX);
+}
 
 /**
  * Амьд бичилт. `plan` — БҮРЭН уншигдсан (`failed` хоосон) төлөвлөгөө; дуудагч шалгана. Шидэж болно — дуудагч барина.
@@ -176,13 +185,18 @@ export async function mirrorNegtgel(plan: import('@/lib/projectPlanInputs').Proj
   const roots = negRootOf(stored) ?? [];
   const m = mirrorUpdates(rows, stored, { vals, stored: roots.length === 1 ? roots[0] : null });
   let n = 0;
-  for (let i = 0; i < m.updates.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: m.updates.slice(i, i + CHUNK) })).n;
+  for (let i = 0; i < m.updates.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: m.updates.slice(i, i + CHUNK) }, { system: 'negtgelMirror' })).n;
   /* Бүтэц — зөвхөн БҮРЭН уншигдсан төлөвлөгөөгөөр (хагас уншилтаар мөр устгахгүй) */
   if (plan.failed.length) return { n, only182: m.only182, only187: m.only187 };
   const st = mirrorStructure(rows, stored);
   if (st.blocked) return { n, only182: m.only182, only187: m.only187, blocked: true };
-  for (let i = 0; i < st.adds.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { adds: st.adds.slice(i, i + CHUNK) })).n;
-  for (let i = 0; i < st.deletes.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { deletes: st.deletes.slice(i, i + CHUNK) })).n;
+  for (let i = 0; i < st.adds.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { adds: st.adds.slice(i, i + CHUNK) }, { system: 'negtgelMirror' })).n;
+  const { canSyncNegtgel } = await import('@/lib/negtgelAuto');
+  if (!autoDeletesAllowed(st.deletes.length, canSyncNegtgel())) {
+    const keep = new Set(st.deletes);
+    return { n, only182: [], only187: stored.filter((r) => keep.has(r.oid)).map((r) => r.code || String(r.oid)) };
+  }
+  for (let i = 0; i < st.deletes.length; i += CHUNK) n += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { deletes: st.deletes.slice(i, i + CHUNK) }, { system: 'negtgelMirror' })).n;
   return { n, only182: [], only187: [] };
 }
 
@@ -205,7 +219,7 @@ export async function rebuildNegtgel(plan: import('@/lib/projectPlanInputs').Pro
   };
   const adds = [{ ...mirrorAttrs(root, phases, now), [F.phase]: null }, ...rows.map((r) => mirrorAttrs(r, phases, now))];
   let deleted = 0, added = 0;
-  for (let i = 0; i < oldOids.length; i += CHUNK) deleted += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { deletes: [...oldOids.slice(i, i + CHUNK)] })).n;
-  for (let i = 0; i < adds.length; i += CHUNK) added += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { adds: adds.slice(i, i + CHUNK) })).n;
+  for (let i = 0; i < oldOids.length; i += CHUNK) deleted += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { deletes: [...oldOids.slice(i, i + CHUNK)] }, { system: 'negtgelMirror' })).n;
+  for (let i = 0; i < adds.length; i += CHUNK) added += (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { adds: adds.slice(i, i + CHUNK) }, { system: 'negtgelMirror' })).n;
   return { deleted, added };
 }

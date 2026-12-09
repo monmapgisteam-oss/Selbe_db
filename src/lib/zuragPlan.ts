@@ -33,6 +33,15 @@ import { pkgCodeOf } from './hoSync/compute';
 /** ТЭЗҮ-ийн бүлэг — эх Excel-ийн «001. ТЭЗҮ, БАРИЛГАЖИЛТЫН ТӨСӨЛ» */
 export const isTezuBuleg = (buleg: string): boolean => buleg.trim().startsWith('001');
 
+/**
+ * БАРИМТЫН ГУРВАН ХЭСЭГ (2026-12-07, хэрэглэгч: «ТЭЗҮ · зураг · төсөв тусдаа»): ТЭЗҮ = бүлэг «001», ТӨСӨВ = `turul` «tosov»
+ * (бүлэг «005»), ЗУРАГ = бусад. «Зургийн бүртгэл»-ийн 3 таб ба «Төсөл төлөвлөгөө биелэлт»-ийн 3 үе шат НЭГ дүрмээр.
+ */
+export type ZKind = 'tezu' | 'zurag' | 'tosov';
+export const zKindOf = (r: Pick<ZRow, 'buleg' | 'turul'>): ZKind => (isTezuBuleg(r.buleg) ? 'tezu' : r.turul === 'tosov' ? 'tosov' : 'zurag');
+/** Шинэ мөрийн бүлгийн нэрээр — `toZRow`-ийн дүрэмтэй ижил («005…» = төсөв) */
+export const zKindOfBuleg = (buleg: string): ZKind => (isTezuBuleg(buleg) ? 'tezu' : buleg.trim().startsWith('005') ? 'tosov' : 'zurag');
+
 const fin = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** Мөнгөн дүн — өөрийнх › (нийлбэрт орох) хүүхдүүдийн нийлбэр (`computePlan`-ийн E-тэй ижил дүрэм) */
@@ -97,9 +106,13 @@ const isProtected = (r: PlanStoredRow) => foreign(r) || String(r.geree_dugaar ??
 function build(rows: readonly PlanStoredRow[], z: readonly ZRow[]): { out: PlanStoredRow[]; gen: PlanStoredRow[]; old: PlanStoredRow[]; held: PlanStoredRow[] } {
   const same = { out: [...rows], gen: [], old: [], held: [] };
   if (!z.length) return same;
-  const tezu = z.filter((r) => isTezuBuleg(r.buleg));
-  const zurag = z.filter((r) => !isTezuBuleg(r.buleg));
   const tree = buildTree(rows);
+  /* 2026-12-07: «Төсөв» үе шатын мөр хүснэгтэд байвал төсвийн баримт (005) ТЭНД; байхгүй бол хуучнаараа «Ажлын зураг төсөл»-д
+     (мөр нэмэгдэхээс өмнө төсвийн мөнгө модноос алга болохгүй) */
+  const hasTosov = tree.root.children.some((n) => n.phase === 'tosov' && n.row);
+  const tezu = z.filter((r) => zKindOf(r) === 'tezu');
+  const tosov = hasTosov ? z.filter((r) => zKindOf(r) === 'tosov') : [];
+  const zurag = z.filter((r) => zKindOf(r) === 'zurag' || (!hasTosov && zKindOf(r) === 'tosov'));
   const money = moneySums(tree);
   const drop = new Set<PlanStoredRow>();
   const swap = new Map<PlanStoredRow, PlanStoredRow>();
@@ -112,7 +125,7 @@ function build(rows: readonly PlanStoredRow[], z: readonly ZRow[]): { out: PlanS
   };
   const phases: { n: PlanNode; priced: boolean }[] = [];
   for (const n of tree.root.children) {
-    const docs = n.phase === 'tezu' ? tezu : n.phase === 'zurag' ? zurag : [];
+    const docs = n.phase === 'tezu' ? tezu : n.phase === 'zurag' ? zurag : n.phase === 'tosov' ? tosov : [];
     if (!docs.length || !n.row) continue;
     /* 2026-11-18 (хэрэглэгч: «1-ийг зас»): урьд нь БҮХ баримт үнэтэй үед л мөнгө ордог байсан — үнэгүй ганц баримт нэмэхэд
        үе шатын бүх баримтын төсөв хүснэгтээс арилж нийт төсөв буурдаг байв. Одоо НЭГ Ч баримт үнэтэй бол үнэтэй нь
@@ -123,7 +136,7 @@ function build(rows: readonly PlanStoredRow[], z: readonly ZRow[]): { out: PlanS
     dropAll(n, n);
     const groups = groupZ(docs);
     /* ТЭЗҮ — ганц бүлэг («001»): бүлгийн давхаргыг алгасаж дэд бүлгүүд шууд үе шатын доор */
-    const flat = n.phase === 'tezu' && groups.length === 1 && groups[0].subs.some((s) => s.ded);
+    const flat = (n.phase === 'tezu' || n.phase === 'tosov') && groups.length === 1 && groups[0].subs.some((s) => s.ded);
     /* Баримт бүр — навч мөр: нэр, өөрийн төлөвийн хувь, тэнцүү жин */
     const leaves = (parent: string, ds: readonly ZRow[]) => {
       ds.forEach((d, k) => add.push({
@@ -148,6 +161,8 @@ function build(rows: readonly PlanStoredRow[], z: readonly ZRow[]): { out: PlanS
       });
     };
     if (flat) { put(n.code, groups[0].subs, docs.length, groups[0].buleg); continue; }
+    /* Төсөв — ганц бүлэг («005»), дэд бүлэггүй: баримтууд шууд үе шатын доор (бүлгийн давхар мөргүй) */
+    if (n.phase === 'tosov' && groups.length === 1) { leaves(n.code, docs); continue; }
     groups.forEach((g, i) => {
       const gd = g.subs.flatMap((s) => s.rows);
       const gc = `${n.code}.${i + 1}`;

@@ -420,7 +420,9 @@ export function pkgProgressOf(
     const fill = kn ? known / kn : 1;
     let sum = 0, wsum = 0, n = 0;
     for (const key of keys) {
-      const w = (weights && kn ? weights.get(key) : null) ?? fill;
+      /* 2026-12-09 (07-8): 0 эсвэл сөрөг жин — дундаж жин (`weightOf`-ийн дүрэм) */
+      const w0 = weights && kn ? weights.get(key) : null;
+      const w = w0 != null && w0 > 0 ? w0 : fill;
       wsum += w;
       const c = pm.get(key);
       if (c == null || !Number.isFinite(c.overall)) continue; // тайлагнаагүй — 0%

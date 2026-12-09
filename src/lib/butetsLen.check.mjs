@@ -146,4 +146,12 @@ assert.equal(lenFieldValue(1234.5678, 'km'), '1.235');
 assert.equal(lenFieldValue(1234.5678, 'm', true), '1235', 'бүхэл талбарт бүхэлчилнэ');
 assert.equal(lenFieldValue(-1, 'm'), '', 'сөрөг — бичихгүй');
 
+/* 2026-12-09 (10-7): SR тодорхойгүй — координатаар таньна */
+{
+  const { inferSrKind } = await import('./butetsLen.ts');
+  assert.equal(inferSrKind('unknown', [[106.9, 47.9], [107, 48]]), 'geographic');
+  assert.equal(inferSrKind('unknown', [[11_900_000, 6_090_000]]), 'webmerc');
+  assert.equal(inferSrKind('unknown', [[640_000, 5_310_000]]), 'projected');
+  assert.equal(inferSrKind('projected', [[106.9, 47.9]]), 'projected', 'мэдэгдэж буй SR хэвээр');
+}
 console.log('butetsLen.check: OK');

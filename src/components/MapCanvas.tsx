@@ -71,6 +71,7 @@ import { num, pct, date, text, dateLocale } from '@/lib/format';
 import { registerMapView } from '@/lib/mapShots';
 import { formLayerPending, isFormUrl, resolveFormLayer } from './formLayer';
 import { formSource } from '@/lib/uzlegReport';
+import { strayMargin } from '@/lib/hesegChange';
 import { TUBE_NEAR_SCALE, extrudeRenderer, flatLineRenderer, pillarRenderer, tubeElevation, tubeRenderer } from './extrude3d';
 import s from './map.module.css';
 
@@ -3237,7 +3238,8 @@ export const MapCanvas = memo(function MapCanvas({
         return d
           ? d.toLocaleString(dateLocale(), {
             year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+            /* 2026-12-09 (03-4): Улаанбаатарын цагаар (урьд нь UTC — 8 цаг хоцордог байв) */
+            hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ulaanbaatar',
           })
           : '';
       } catch { return ''; }
@@ -3859,7 +3861,8 @@ export const MapCanvas = memo(function MapCanvas({
               graphics.push(new Graphic({
                 geometry: new Point({
                   x: (c as __esri.Point).x,
-                  y: (c as __esri.Point).y + g.m,
+                  /* 2026-12-09 (03-3): тойрог газрын метрээр (`geodesicBuffer`) — 3857-д газрын m метр = m·cosh(y/R) нэгж */
+                  y: (c as __esri.Point).y + (c.spatialReference?.isWebMercator ? strayMargin(g.m, (c as __esri.Point).y) : g.m),
                   spatialReference: c.spatialReference,
                 }),
                 symbol: {

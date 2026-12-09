@@ -660,7 +660,9 @@ assert.deepEqual(sCurve([row({ share: 0 })]), []);
   const { readFileSync } = await import('node:fs');
   const gd = readFileSync(new URL('../modules/GeneralDash.tsx', import.meta.url), 'utf8');
   const ex = readFileSync(new URL('./execReport.ts', import.meta.url), 'utf8');
-  assert.match(gd, /wbsGroupPct\(wbs\.data\.rows, wbs\.data\.calc, spec\.wbs \?\? \[\]\)/);
+  /* 2026-12-07: кодыг нэрээр олно (`wbsCodeByName`) — «Төсөв» үе шат нэмэгдэж дугаар шилжсэн */
+  assert.match(gd, /wbsGroupPct\(wbs\.data\.rows, wbs\.data\.calc, codes\)/);
+  assert.match(gd, /wbsCodeByName\(wbs\.data\.rows, spec\.find\[0\], spec\.find\[1\]\)/);
   assert.match(gd, /wbs: \[\.\.\.DESIGN_WBS\]/);
   assert.match(ex, /design: wbsGroupPct\(f\.rows, f\.calc, DESIGN_WBS\)\.pct/);
   assert.ok(!/phase !== 'tezu'/.test(ex), 'удирдлагын тайлан өөр жингээр (ТТБ-ийн E) бодохгүй');

@@ -436,7 +436,7 @@ export function PlanOverlapPanel({
                             {!selected?.zone && <span className={s.rowVal}>
                               {/* Урт нь ЗӨВХӨН шугамаас (цэг/талбай — зөвхөн тоонд; Pro-той ижил) */}
                               {r.lengthM > 0 ? fmtLen(r.lengthM) : '—'}
-                              <small>{' · '}{num(r.count)} {tr('объект')}</small>
+                              <small>{' · '}{num(r.count)} {tr('огтлолцол')}</small>
                             </span>}
                           </button>
                         </li>

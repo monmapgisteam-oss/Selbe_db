@@ -877,7 +877,8 @@ export function maxStamp(d: HDDraft | null | undefined): number {
 export const hlcNext = (seen: number, now = Date.now()): number => Math.max(now, Math.floor(seen) + 1);
 
 /**
- * `cleared`-ЭЭС ӨМНӨХ НҮДИЙГ ХАСНА — нүд тус бүрээр (`at <= cleared`). Tombstone хэвээр.
+ * `cleared`-ЭЭС ӨМНӨХ НҮДИЙГ ХАСНА — нүд тус бүрээр (`at <= cleared`), гэхдээ `HD_DEL_TTL` (7 хоног)-оос залуу нүд
+ * хэвээр үлдэнэ (өөр табын саяхны засварыг алдахгүйн тулд). Tombstone хэвээр.
  */
 export function dropCleared(d: HDDraft, cleared: number, now = Date.now()): HDDraft {
   if (!cleared) return d;

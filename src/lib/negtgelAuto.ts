@@ -1,7 +1,7 @@
 /**
  * НЭГТГЭЛ ГҮЙЦЭТГЭЛ — Excel «Төсөл төлөвлөгөө биелэлт»-ийн ЗАГВАР + СИСТЕМИЙН БОДИТ ГҮЙЦЭТГЭЛ.
  *
- * ── ЭХ ── `TUSUL_NEGTGEL` = `Negtgel_guitsetgel_1013/199` (906 мөр = тэр хуудасны 6–911-р мөр, B…W багана).
+ * ── ЭХ ── `TUSUL_NEGTGEL` = `Guitsetgel_talbe/187` (906 мөр = тэр хуудасны 6–911-р мөр, B…W багана).
  *    ЗӨВХӨН уншина (Query). Хувь нь 0–100 (`TUSUL_NEGTGEL.scale`) — энд 0–1 болгоно. «ТӨСЛИЙН НИЙТ» (WBS «0»)
  *    мөрийг мөрийн жагсаалтад ОРУУЛАХГҮЙ — таб/дашбоард 1-р түвшнээс өөрсдөө бодно (Excel-ийн 6-р мөрийн томьёо).
  *
@@ -780,11 +780,11 @@ const liveWrite = async (ups: Record<string, unknown>[]): Promise<number> => {
   if (!tokenParam().token) throw new Error(tr('Нэвтрэлтийн токен алга — бичсэнгүй'));
   const { applyAll } = await import('@/lib/tableWrite');
   try {
-    return (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: ups })).n;
+    return (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: ups }, { system: 'negtgelAuto' })).n;
   } catch (e) {
     if (!isTokenError((e as { code?: unknown })?.code, (e as Error)?.message)) throw e;
     await ensureFreshToken(true);
-    return (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: ups })).n;
+    return (await applyAll(TUSUL_NEGTGEL.url, TUSUL_NEGTGEL.oid, { updates: ups }, { system: 'negtgelAuto' })).n;
   }
 };
 

@@ -273,7 +273,7 @@ export function guitsetgelRows(plan: ProjectPlan, inp: GuitsetgelInputs): PubRow
   out.push(row({ kod: PUB_TOTAL, etseg: null, tuvshin: 'tosol', ner: 'Төслийн нийт', pct: rootV?.S, dates: contractDates(rootV), ail: ailTotal }));
   if (build) {
     /* Төслийн нийтэд ОРСОН хувь (`result.total`) — «Барилга угсралтад тооцохгүй» мөртэй үед мөрийн хувиас өөр (2026-11-23) */
-    const bv = result.total?.values.get(build) ?? result.values.get(build);
+    const bv = result.values.get(build);
     out.push(row({ kod: PUB_BUILD, etseg: PUB_TOTAL, tuvshin: 'shat', ner: txt(build.row?.ajil_uilchilgee) || 'Барилга угсралт', pct: bv?.S, dates: contractDates(bv), ail: ailTotal }));
   }
   out.push(...pkgRows);

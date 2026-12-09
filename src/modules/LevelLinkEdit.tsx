@@ -116,8 +116,11 @@ export function useLinkEdit(on: boolean, pkgs: readonly PkgInfo[], onExit: () =>
   const pairs = useMemo(() => (g ? pkgPairs(g) : []), [g]);
   const retryLegacy = legacyQ.retry;
   const tried = useRef(new Set<string>());
+  /* 2026-12-09 (07-13): «Холбоос засах» асаахад асуултгүй устгадаг байв — одоо зөвхөн ЭНЭ горимд «Хадгалах» амжилттай
+     болсны дараа (бүлгийн холбоо хадгалагдмагц) устгана; өмнө нь хамрагдсаныг жагсаалтын «Устгах»-аар гараар устгана */
+  const [savedTick, setSavedTick] = useState(0);
   useEffect(() => {
-    if (!on || !g || !legacy.length) return;
+    if (!on || !g || !legacy.length || savedTick === 0) return;
     const cov = legacy.filter((d) => (legacyCovered(pairs, d, sheetsOfPkgKey) || legacyCovered(pairs, { ...d, from: d.to, to: d.from }, sheetsOfPkgKey)) && !tried.current.has(`${d.from}>${d.to}`));
     if (!cov.length) return;
     for (const d of cov) tried.current.add(`${d.from}>${d.to}`);
@@ -125,7 +128,7 @@ export function useLinkEdit(on: boolean, pkgs: readonly PkgInfo[], onExit: () =>
       if (r.ok) retryLegacy?.();
       else setErr(userError(r.error));
     });
-  }, [on, g, legacy, pairs, retryLegacy]);
+  }, [on, g, legacy, pairs, retryLegacy, savedTick]);
   const removeLegacy = useCallback(async (d: Dep) => {
     if (!(await askConfirm(tr('Хуучин «{0}» → «{1}» холбоог устгах уу?', d.from, d.to), { danger: true, ok: tr('Устгах') }))) return;
     setBusy(true);
@@ -220,7 +223,7 @@ export function useLinkEdit(on: boolean, pkgs: readonly PkgInfo[], onExit: () =>
     setDels((cur) => new Map([...cur].filter(([, h]) => bad.has(h))));
     if (errs.length) setErr(tr('Хадгалагдаагүй ({0}): {1}', num(errs.length), errs.join(' · ')));
     else setMsg(tr('Хадгалагдлаа ({0} бүлэг)', num(wrote)));
-    if (wrote) reload();
+    if (wrote) { setSavedTick((n) => n + 1); reload(); }
   }, [g, busy, dirty, adds, saved, dels, orphans, reload]);
 
   const exit = useCallback(async () => {
@@ -388,15 +391,17 @@ export function useLinkEdit(on: boolean, pkgs: readonly PkgInfo[], onExit: () =>
       {legacy.length > 0 && (
         <div className={s.warn} role="note">
           <strong>{tr('Хуучин багц хоорондын холбоо — бүлгээр нь холбож шилжүүлнэ үү')}</strong>{' '}
-          {tr('Бүлгийн холбоо хадгалагдмагц тухайн хуучин холбоо автоматаар устна.')}
+          {tr('Бүлгийн холбоог «Хадгалах»-аар хадгалмагц тухайн хуучин холбоо автоматаар устна.')}
           <ul className={s.lkList}>
             {legacy.map((d) => {
               const ok = sheetsOfPkgKey(legacyPkgKey(d.from)).length > 0 && sheetsOfPkgKey(legacyPkgKey(d.to)).length > 0;
+              const covered = ok && (legacyCovered(pairs, d, sheetsOfPkgKey) || legacyCovered(pairs, { ...d, from: d.to, to: d.from }, sheetsOfPkgKey));
               return (
                 <li key={`${d.from}>${d.to}`}>
                   <span><b>{legacyLabel(d.from)}</b> → <b>{legacyLabel(d.to)}</b></span>
                   {!ok && <small>{tr('бөглөх хуудасгүй багц — шилжүүлэх боломжгүй')}</small>}
-                  {!ok && <button type="button" className={s.btn} disabled={busy} onClick={() => { void removeLegacy(d); }}>{tr('Устгах')}</button>}
+                  {covered && <small>{tr('бүлгээр холбогдсон')}</small>}
+                  {(!ok || covered) && <button type="button" className={s.btn} disabled={busy} onClick={() => { void removeLegacy(d); }}>{tr('Устгах')}</button>}
                 </li>
               );
             })}

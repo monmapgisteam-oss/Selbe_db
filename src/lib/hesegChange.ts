@@ -6,7 +6,7 @@ import Polyline from '@arcgis/core/geometry/Polyline';
 import * as projectOperator from '@arcgis/core/geometry/operators/projectOperator';
 import SpatialReference from '@arcgis/core/geometry/SpatialReference';
 import { LAYER_BY_ID, layerUrl, oidOf, ZONE_LAYER, ZONE_FIELDS, zoneCanon, zoneType } from '@/lib/services';
-import { polygonCenterlinesAsync } from '@/lib/polygonCenterlineAsync';
+import { cancelCenterlines, polygonCenterlinesAsync } from '@/lib/polygonCenterlineAsync';
 import { queryPageSafe } from '@/lib/planOverlap';
 import { register } from '@/lib/dataBus';
 import { subscribeTotals } from '@/lib/totals';
@@ -275,7 +275,11 @@ export function computeChange(): Promise<ChangeResult> {
   if (changeCache) return changeCache;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(tr('Тооцоо хэт удаж байна ({0} мин) — дахин нээж оролдоно уу.', CHANGE_TIMEOUT_MS / 60_000))), CHANGE_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      /* 2026-12-09 (03-10): хугацаа хэтэрвэл тэнхлэгийн worker-ийг зогсооно (урьд нь ажилласаар үлддэг байв) */
+      cancelCenterlines('timeout');
+      reject(new Error(tr('Тооцоо хэт удаж байна ({0} мин) — дахин нээж оролдоно уу.', CHANGE_TIMEOUT_MS / 60_000)));
+    }, CHANGE_TIMEOUT_MS);
   });
   const work = (async (): Promise<ChangeResult> => {
     const failed: string[] = [];

@@ -45,7 +45,7 @@ export function hoPkgParts(v: unknown): string[] {
     .filter(Boolean);
 }
 
-const PH_DESIGN: readonly string[] = ['ТЭЗҮ', 'Ажлын зураг төсөл'];
+export const PH_DESIGN: readonly string[] = ['ТЭЗҮ', 'Ажлын зураг төсөл', 'Төсөв'];
 const PH_BUILD: readonly string[] = ['Барилга угсралт'];
 /**
  * БАГЦЫН СТАНДАРТ КОД (2026-11-19, аудит: «хүснэгтүүд нэрийн бичвэрээр холбогддог») — «Багц 4-1» · «БАГЦ-4.1» · «4.1» →

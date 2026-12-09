@@ -43,7 +43,7 @@ export function FillRows({
   backChgDates = EMPTY_KEYS,
   locked, noEdit, say, canPerf, perfWhy, busy, pctOnly, pctHintRef, setVal, cellSeed, setEdit, hitKey, noPerf, pasteBlock,
   inputRef, prevHint, val, commit, nextEditable, nextBlockEditable, pendDate, setPick, asOf, asOfOrig, warn,
-  restoring = false, remainHint, pastePrev = null, extra = [], compact = false, clearLocked, maBlock, matNorms,
+  restoring = false, remainHint, remainFill, pastePrev = null, extra = [], compact = false, clearLocked, maBlock, matNorms,
   winGap = null, gapRow,
 }: {
   vis: number[]; winFrom: number; winTo: number;
@@ -68,6 +68,7 @@ export function FillRows({
   warn?: (msg: string) => void;
   restoring?: boolean;
   remainHint?: CellT['remainHint'];
+  remainFill?: CellT['remainFill'];
   pastePrev?: PastePrev | null;
   extra?: ExtraCol[];
   compact?: boolean;
@@ -365,6 +366,7 @@ export function FillRows({
                           }
                         >
                           {cellOpen ? (
+                            <>
                             <input
                               {...{
                                 autoFocus: true,
@@ -406,6 +408,26 @@ export function FillRows({
                                 },
                               }}
                             />
+                            {/* 2026-12-08: «Үлдэгдлийг бүрэн бөглөх» — систем үлдэгдлийг бүтэн нарийвчлалаар бичнэ (хуримтлал яг 100%).
+                                mousedown-ыг зогсооно: оролтын blur нь хоосон утгаар хадгалахаас сэргийлнэ. */}
+                            {(() => {
+                              const full = remainFill?.(r, bi, ovBase.get(r.oid)) ?? null;
+                              if (full == null) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  className={st.fillFull}
+                                  aria-label={tr('Үлдэгдлийг бүрэн бөглөх')}
+                                  title={tr('Үлдэгдлийг бүрэн бөглөх') + '\n' + tr('Үлдсэн обьёмыг систем яг тооцож бичнэ — хуримтлал мөрийн Обьёмтой тэнцэнэ (100%).')}
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={(e) => { e.stopPropagation(); commit(r, bi, full); }}
+                                >
+                                  {/* Нарийн нүдэнд багтах богино шошго + нэмэгдэх хэмжээ */}
+                                  ✓ {tr('Бүрэн')} <span className="num">+{fillMode === "pct" ? pc(Number(full) / 100, 1) : qty(Number(full))}</span>
+                                </button>
+                              );
+                            })()}
+                            </>
                           ) : (
                             <span className={st.cellVol}>
                               {fillMode === "pct" ? pc(c.act[bi], 1) : qty(c.obyem[bi])}
@@ -424,13 +446,38 @@ export function FillRows({
                           <span
                             className={cls("cellPct calcPct" + (c.actOver[bi] ? " pctOver" : ""))}
                             title={c.actOver[bi]
-                              ? tr('100%-иас их — нэгтгэлд 100% гэж тооцов. Мөрийн Обьём эсвэл хуримтлалыг шалгана уу.')
+                              ? tr('Төлөвлөсөн обьёмоос давсан. Давсан хэсэг «Илүүдэл» болж тусдаа хадгалагдана; нэгтгэлд 100% гэж тооцно.')
                               : undefined}
                           >
                             {fillMode === "pct"
                               ? qty(c.obyem[bi])
                               : pc(c.act[bi], 1)}
                           </span>
+                          {/* 2026-12-08: обьёмын илүүдэл = хуримтлал − мөрийн «Обьём» (өгөгдөлд `…_obyem_iluu` баганад) */}
+                          {c.actOver[bi] && !r.group && r.vol != null && r.vol > 0 && c.obyem[bi] != null && (
+                            <small
+                              className={`${cls("pctOver")} ${st.cellSub}`}
+                              title={tr('Илүүдэл: төлөвлөсөн обьёмоос давж бөглөсөн хэмжээ')}
+                            >
+                              {tr('Илүүдэл')} +{qty(c.obyem[bi]! - r.vol)}
+                            </small>
+                          )}
+                          {/* 2026-12-08: бөглөсөн горим — өгөгдөлд хадгалсан утгаар (`…_boglosn_gorim`): бүрэн / гараар */}
+                          {(() => {
+                            const gc = sc.gorim?.[bi];
+                            const mv = gc && !r.group ? r.raw?.[gc] : null;
+                            if (mv !== 'buren' && mv !== 'garaar') return null;
+                            return (
+                              <small
+                                className={mv === 'buren' ? st.modeFull : st.modeManual}
+                                title={mv === 'buren'
+                                  ? tr('Сүүлийн бөглөлтөөр үлдэгдлийг бүрэн бөглөсөн (хуримтлал = Обьём).')
+                                  : tr('Сүүлийн бөглөлтийн хэмжээг гараар оруулсан.')}
+                              >
+                                {mv === 'buren' ? `✓ ${tr('бүрэн')}` : `✎ ${tr('гараар')}`}
+                              </small>
+                            );
+                          })()}
                         </td>
                       );
                     })}

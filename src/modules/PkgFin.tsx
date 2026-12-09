@@ -19,7 +19,7 @@ import {
 } from '@/modules/Finance';
 import { coverageNote } from '@/lib/planProgress';
 import { useAsync, type Async } from '@/lib/useAsync';
-import { loadProjectContractTotal, loadProjectLandComp } from '@/lib/projectPlanInputs';
+import { loadProjectBudgetTotal, loadProjectContractTotal, loadProjectLandComp } from '@/lib/projectPlanInputs';
 import { HUE, catOf, aggregateMonths, type PackCat } from '@/modules/pkgShared';
 import { housingSeries, pkgCostWeight, cfWeightRow, contractedScope, gapPts } from '@/lib/gdash';
 import { FIN_PKG_ALIAS, rangePaysOf, type RangePay } from '@/lib/pkgAlias';
@@ -1375,6 +1375,9 @@ function FinCard({
   const [kpiOpen, setKpiOpen] = useState(true);
   const d = finQ.state === 'ready' ? finQ.data : null;
   const C = CASHFLOW_NEW.fields;
+  /* 2026-12-07 (08.13, CLAUDE.md 9 · 12): багц сонгоогүй үед АЛБАН ЁСНЫ нийт төсөв («Төсөл төлөвлөгөө биелэлт»-ийн «Төслийн нийт») ч харагдана */
+  const officialQ = useAsync(() => loadProjectBudgetTotal(), []);
+  const official = officialQ.state === 'ready' ? officialQ.data : null;
 
   // Дата бэлэн бол сарын цэг, нийт дүн, хоцрогдлыг урьдчилан бодно — badge-ийг
   // гарчигт (нэрний хажууд) ба note-д (баруун талд) тавихад хэрэгтэй.
@@ -1468,6 +1471,8 @@ function FinCard({
     total > 0 ? (
       <span className={ts.totNote}>
         {tr('Багцын гэрээ/төсвийн дүн (гэрээгүй бол төсвөөр):')} <b>{money2(total)} ₮</b>
+        {!p && official != null && <>{' · '}{tr('Төслийн нийт төсөв:')} <b>{money2(official)} ₮</b></>}
+        {!p && officialQ.state === 'error' && <>{' · '}{tr('Төслийн нийт төсөв уншигдсангүй')}</>}
       </span>
     ) : undefined;
 

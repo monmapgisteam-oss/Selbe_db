@@ -72,7 +72,11 @@ export async function applyAll(
     updates?: Record<string, unknown>[];
     deletes?: number[];
   },
-  opts?: { cap?: CapKey },
+  /**
+   * 2026-12-09 (01-7): ЗААВАЛ — `cap` (хэрэглэгчийн засах эрх энд шалгагдана) эсвэл `system` (автомат синк / эрхийн самбар:
+   * дуудагч өөрөө эрхээ шалгасан — шалтгааныг нэрлэнэ). Урьд нь cap-гүй дуудлага эрх шалгалгүй бичдэг байв (fail-open).
+   */
+  opts: { cap: CapKey } | { system: string },
 ): Promise<EditResult> {
   const drop = CF_URL.test(url) ? CF_VIRTUAL : undefined;
   const adds = (edit.adds ?? []).map((a) => {
@@ -97,7 +101,8 @@ export async function applyAll(
   if (updates.length) body.updates = JSON.stringify(updates);
   if (deletes.length) body.deletes = deletes.join(',');
 
-  if (opts?.cap) requireCap(opts.cap);
+  if ('cap' in opts && opts.cap) requireCap(opts.cap);
+  else if (!('system' in opts) || !String(opts.system ?? '').trim()) throw new Error(tr('Бичих эрхийн шалгалт заагаагүй — бичилт зогсов'));
   const j = await post(`${url}/applyEdits`, body);
   const oids = check((j.addResults ?? []) as ApplyResult[], tr('Мөр нэмэх'), adds.length);
   const nUpd = check((j.updateResults ?? []) as ApplyResult[], tr('Утга засах'), updates.length).length;

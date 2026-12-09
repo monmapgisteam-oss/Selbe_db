@@ -14,7 +14,7 @@ export type PhaseVal = { P: number | null; S: number | null; E: number | null };
 
 /** Схемд хэрэглэх үе шатууд — «Төсөл төлөвлөгөө биелэлт»-ийн 1-р түвшний мөрүүд */
 export const PLAN_PHASES = [
-  'tezu', 'zurag', 'gazar', 'zovshoorol', 'songon', 'barilga', 'huleelgeh', 'zugshruulelt',
+  'tezu', 'zurag', 'tosov', 'gazar', 'zovshoorol', 'songon', 'barilga', 'huleelgeh', 'zugshruulelt',
 ] as const satisfies readonly PhaseKind[];
 export type PlanPhase = (typeof PLAN_PHASES)[number];
 

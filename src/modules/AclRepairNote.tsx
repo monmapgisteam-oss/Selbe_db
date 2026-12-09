@@ -29,7 +29,8 @@ import s from './erhAcl.module.css';
 /** Хуудас → хуваарилалтын систем (`null` — аккаунтаар олгодог энгийн эрхийн хуудас) */
 export const repairSysOf = (pane: ErhPane): RepairSys | null => {
   if (pane === 'guits') return 'flow';
-  if (pane === 'huvaari' || pane === 'ajil' || pane === 'obyem' || pane === 'chanar' || pane === 'butets') return pane;
+  /* 2026-12-09 (02-3): «ХАБЭА — багцаар харах» ч хуваарилалтын систем ('habea') — унасан бичилтийн «Дахин илгээх», устгагдсан аккаунтын цэвэрлэгээ */
+  if (pane === 'huvaari' || pane === 'ajil' || pane === 'obyem' || pane === 'chanar' || pane === 'butets' || pane === 'habea') return pane;
   return null;
 };
 

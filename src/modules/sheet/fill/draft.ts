@@ -2,6 +2,7 @@ import type { NewRow } from "@/lib/submission";
 import { fmtInc, parseInc } from "../bagtsSheet";
 import { unionBld } from "../sheetFrame";
 import { serverNow } from "@/lib/serverClock";
+import { currentUser } from "@/lib/who";
 
 // ── Нийтлээгүй засварын НООРОГ (localStorage) ──
 // «Гүйцэтгэл бөглөх» (Pivot)-ын хамгаалалттай ижил зорилго: таб санамсаргүй
@@ -358,6 +359,28 @@ export function holdStaleLocal(d: Draft, now: number = serverNow()): Draft {
  */
 
 const DRAFT_PREFIX = "selbe-fillnew-draft:";
+/**
+ * ЛОКАЛ НООРОГИЙН ТҮЛХҮҮР — ХЭРЭГЛЭГЧТЭЙ (2026-12-09, 06-8): `selbe-fillnew-draft:<хэрэглэгч>:<багц>`. Урьд нь зөвхөн багцаар тул нэг
+ * компьютер дээр өөр аккаунтаар нэвтэрвэл өмнөх хэрэглэгчийн ноорог шинэ хэрэглэгчийнхтэй нийлдэг байв. Хэрэглэгч тодорхойгүй
+ * (Node · нэвтрэлт унтраалттай) бол хуучин хэлбэр.
+ */
+const draftKey = (pkgKey: string): string => {
+  const u = (currentUser() ?? '').trim().toLowerCase();
+  return u ? `${DRAFT_PREFIX}${u}:${pkgKey}` : DRAFT_PREFIX + pkgKey;
+};
+/**
+ * Хуучин (хэрэглэгчгүй) түлхүүрийн ноорог — алсад хадгалагдаагүй засвартай (`isUnsynced`) бол одоогийн хэрэглэгчийн түлхүүр рүү
+ * НЭГ удаа шилжүүлнэ (шинэчлэлтийн өмнө бичсэн өөрийн засвар алдагдахгүй); алсад бүрэн хуулбартай бол зүгээр устгана.
+ */
+function migrateDraftKey(pkgKey: string): void {
+  const k = draftKey(pkgKey);
+  const old = DRAFT_PREFIX + pkgKey;
+  if (k === old) return;
+  const raw = localStorage.getItem(old);
+  if (raw == null) return;
+  if (localStorage.getItem(k) == null && isUnsynced(pkgKey)) localStorage.setItem(k, raw);
+  localStorage.removeItem(old);
+}
 /**
  * НООРОГИЙН АМЬДРАХ ХУГАЦАА — ЭХ СУРВАЛЖААР ЯЛГААТАЙ (2026-09-08, хэрэглэгчийн
  * шууд заавар: «локалыг 3 хоног, ArcGIS-ийг хэзээ ч устахгүй болгоё»).
@@ -812,12 +835,13 @@ export const isUnsynced = (pkgKey: string): boolean => {
 
 export const readDraft = (pkgKey: string): Draft | null => {
   try {
-    const raw = localStorage.getItem(DRAFT_PREFIX + pkgKey);
+    migrateDraftKey(pkgKey);
+    const raw = localStorage.getItem(draftKey(pkgKey));
     if (!raw) return null;
     const dl = parseDraft(raw, 'local');
     const dr = !dl && isUnsynced(pkgKey) ? parseDraft(raw, 'remote') : null;
     const d = dl ?? (dr ? holdStaleLocal(dr) : null);
-    if (!d) localStorage.removeItem(DRAFT_PREFIX + pkgKey);
+    if (!d) localStorage.removeItem(draftKey(pkgKey));
     return d;
   } catch {
     return null;
@@ -828,7 +852,7 @@ export const readDraft = (pkgKey: string): Draft | null => {
  */
 export const saveDraftLS = (pkgKey: string, d: Draft): boolean => {
   try {
-    localStorage.setItem(DRAFT_PREFIX + pkgKey, JSON.stringify(d));
+    localStorage.setItem(draftKey(pkgKey), JSON.stringify(d));
     return true;
   } catch {
     /* дүүрсэн/private горим — зөвхөн энэ сешнд үйлчилнэ */
@@ -890,6 +914,7 @@ export const newNonce = (): string => {
 };
 export const clearDraftLS = (pkgKey: string) => {
   try {
+    localStorage.removeItem(draftKey(pkgKey));
     localStorage.removeItem(DRAFT_PREFIX + pkgKey);
   } catch {
     /* байхгүй */

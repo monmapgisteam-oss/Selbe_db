@@ -75,7 +75,8 @@ console.log('  ✓ ажиллагаа — localhost л; LAN/домэйн/SSR/pro
   assert.equal(isWriteEndpoint('https://x/sharing/rest/content/users/u/items/1/delete'), true);
   assert.equal(isWriteEndpoint('https://x/FeatureServer/0/query'), false);
   const q = readFileSync('src/lib/query.ts', 'utf8');
-  assert.ok(q.includes('userTok.token === devToken() && !readReq && isWriteEndpoint(full)'), 'query.ts: dev токеноор бичихгүй');
+  /* 2026-12-09 (01-14): зөвшөөрөгдсөн унших төгсгөлийн жагсаалтаар */
+  assert.ok(q.includes('userTok.token === devToken() && !readReq && !isDevReadEndpoint(full)'), 'query.ts: dev токеноор бичихгүй');
   const a = readFileSync('src/lib/authToken.ts', 'utf8');
   assert.ok(a.includes('if (isWriteEndpoint(p.url)) throw new Error(DEV_WRITE_BLOCKED())'), 'JS API-ийн бичилт ч хаалттай');
   /* 2026-12-07: dev хэрэглэгч (`NEXT_PUBLIC_DEV_USER`) — бичилтийг ЗӨВХӨН dev токен хүчинтэй үед нээнэ */

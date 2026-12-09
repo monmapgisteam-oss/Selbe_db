@@ -485,6 +485,18 @@ export function lvl3Pct(rows: readonly Pick<CfRow, 'lvl3' | 'cost' | 'progress'>
 export const DESIGN_WBS: readonly string[] = ['1', '2'];
 
 /**
+ * ҮЕ ШАТЫН КОДЫГ НЭРЭЭР ОЛОХ (2026-12-07) — «Төсөв» үе шат 3-р мөр болж бусад үе шатын дугаар шилжсэн тул чарт кодыг хатуу
+ * бичихгүй: 1-р түвшний (цэггүй кодтой) мөрийн нэрээр хайна. `sub` өгвөл тэр үе шатын ДООРХ, нэр нь таарах эхний мөр. Цэвэр.
+ */
+export function wbsCodeByName(rows: readonly { code: string; name: string }[], top: RegExp, sub?: RegExp): string[] {
+  const t = rows.find((r) => !r.code.includes('.') && top.test(r.name));
+  if (!t) return [];
+  if (!sub) return [t.code.trim()];
+  const s = rows.find((r) => r.code.startsWith(`${t.code.trim()}.`) && sub.test(r.name.trim()));
+  return s ? [s.code.trim()] : [];
+}
+
+/**
  * «НЭГТГЭЛ ГҮЙЦЭТГЭЛ»-ИЙН КОДЫН БҮЛГИЙН ГҮЙЦЭТГЭЛ (2026-11-27, аудит: дашбоард ба удирдлагын тайлан «ТЭЗҮ, зураг төсөл»-ийг
  * өөр жингээр боддог байв) — `inProject`-оор жигнэсэн `actPct`; хэмжилтгүй мөр 0%-иар хуваарьт. Жингүй (мөнгөгүй) бол
  * хэмжилттэй мөрүүдийн энгийн дундаж. Эхний ижил кодтой мөр л. Дашбоардын чарт ба `execReport` ЭНЭ функцийг дуудна. Цэвэр.

@@ -19,7 +19,7 @@ import { ubToday } from '@/lib/projectPlan';
 import { dropWorkCache } from '@/lib/workDepsRemote';
 import { buildXlsx, downloadXlsx } from '@/lib/xlsx';
 import {
-  BAR_TEXT, DAY, MS_TEXT, activeRange, buildL1, buildL2, buildL3, buildL4, buildLook, dayCols, dropSheetDetail, failLabel, fmtDay,
+  BAR_TEXT, BEHIND_PP, DAY, MS_TEXT, activeRange, buildL1, buildL2, buildL3, buildL4, buildLook, dayCols, dropSheetDetail, failLabel, fmtDay,
   fmtMD, fmtMonth, ganttAxis, gParents, hBlockParents, heatLevel, levelLinks, levelWorkbook, loadLevelData, loadSheetDetail, monthIdx,
   notDone, packagesOf, visibleGantt, visibleHeat, weekCols, xMonths,
   type Axis, type BarStatus, type BlockDetail, type Col, type GFilter, type GRow, type HRow, type HSection, type LevelData,
@@ -154,7 +154,7 @@ export function LevelPlan() {
       <header className={s.head}>
         <h1 className={s.h1}>{tr('6 түвшний хуваарь')}</h1>
         <p className={s.sub}>
-          {tr('Төслийн төлөвлөгөөг мастер хуваариас өдөр тутмын төлөвлөгөө хүртэл 6 түвшинд задална. Тоо нь Excel-ийн төлөвлөгөө, Хуваарь ба бөглөх хуудаснаас автоматаар бодогдоно.')}
+          {tr('Төслийн төлөвлөгөөг мастер хуваариас өдөр тутмын төлөвлөгөө хүртэл 6 түвшинд задална. Тоо нь «Төсөл төлөвлөгөө биелэлт», Хуваарь ба бөглөх хуудаснаас автоматаар бодогдоно.')}
         </p>
       </header>
       <Data q={q} loading={tr('Ачаалж байна…')} minH={320}>
@@ -186,6 +186,9 @@ export function LevelPlanBody({ d, initial = 1, initialPkg = '', canLink = false
   useEffect(() => { writeUrl(lvl, pkOk); }, [lvl, pkOk]);
   /* Ажлын холбоос (2026-11-13) — 6 түвшин бүрт; бөглөх хуудсаас (L1/L2-т ч ачаална, ачаалагдтал сумгүй) */
   const sq = useAsync(loadSheetDetail, []);
+  /* 2026-12-08: хэрэглэгчийн тавьсан milestone — 2-р түвшинд багц бүрийн доор */
+  const msq = useAsync(async () => { const m = await import('@/lib/milestoneStore'); const r = await m.loadAllMilestones(); return { map: m.levelMs(r.items), failed: r.failed }; }, []);
+  const userMs = msq.state === 'ready' ? msq.data.map : null;
   const work = sq.state === 'ready' ? sq.data.links : null;
   /* 2026-11-24: засах горим — хадгалаагүй нэмэлт холбоо ч зурагдана (`staged`, горимгүй бол хоосон) */
   const [linkOn, setLinkOn] = useState(false);
@@ -199,7 +202,7 @@ export function LevelPlanBody({ d, initial = 1, initialPkg = '', canLink = false
     return (
       <div className={s.notice}>
         <strong>{tr('Төслийн төлөвлөгөө импортлогдоогүй байна')}</strong>
-        <p>{tr('Excel-ийн «Төсөл төлөвлөгөө биелэлт» хуудсыг санхүүжилтийн хүснэгтэд импортлосны дараа 6 түвшний хуваарь энд харагдана.')}</p>
+        <p>{tr('«Төсөл төлөвлөгөө биелэлт»-д мөр бүртгэгдсэний дараа 6 түвшний хуваарь энд автоматаар харагдана.')}</p>
       </div>
     );
   }
@@ -221,7 +224,7 @@ export function LevelPlanBody({ d, initial = 1, initialPkg = '', canLink = false
     try {
       const det = await loadSheetDetail().then((x) => x.blocks).catch(() => null);
       const day = fmtDay(today).replace(/\./g, '-');
-      downloadXlsx(`6-tuvshnii-huvaari-${day}.xlsx`, buildXlsx(levelWorkbook(d, shown, det)));
+      downloadXlsx(`6-tuvshnii-huvaari-${day}.xlsx`, buildXlsx(levelWorkbook(d, shown, det, userMs)));
     } catch (e) {
       setXlsErr(userError(e));
     } finally {
@@ -332,11 +335,15 @@ export function LevelPlanBody({ d, initial = 1, initialPkg = '', canLink = false
         </button>
       </div>
       {xlsErr && <div className={s.warn} role="alert">{xlsErr}</div>}
+      {lvl === 2 && msq.state === 'error' && <div className={s.warn} role="alert">{tr('Хэрэглэгчийн тавьсан milestone уншигдсангүй: {0}', msq.error.message)}</div>}
+      {lvl === 2 && msq.state === 'ready' && msq.data.failed.length > 0 && (
+        <div className={s.warn} role="alert">{tr('Эдгээр хуудасны milestone уншигдсангүй: {0}', msq.data.failed.join(', '))}</div>
+      )}
       {le.ui}
       <p className={s.lvlSub}>{LEVEL_SUB[lvl]()}</p>
 
       {lvl === 1 && <Gantt rows={buildL1(d.plan, today)} links={links} today={today} vo={vo} mw={SCALE_MW[scale]} ed={ed} />}
-      {lvl === 2 && <Gantt rows={buildL2(d.plan, shown, d.marks, today)} links={links} today={today} vo={vo} mw={SCALE_MW[scale]} ed={ed} />}
+      {lvl === 2 && <Gantt rows={buildL2(d.plan, shown, d.marks, today, userMs)} links={links} today={today} vo={vo} mw={SCALE_MW[scale]} ed={ed} />}
       {lvl === 3 && (
         <WithSheet>
           {(det) => <Gantt rows={buildL3(d.plan, shown, det, today)} links={links} today={today} vo={vo} mw={SCALE_MW[scale]} ed={ed} />}
@@ -920,7 +927,7 @@ function Legend({ lvl }: { lvl: Level }) {
         <span className={s.lgItem}><span className={s.lgNow} />{tr('Өнөөдөр')}</span>
         <LinkLegend />
         <p className={s.foot}>
-          {tr('Барилгын ажлын эхлэх огноо = гүйцэтгэгчийн бодит төлөвлөгөөт эхлэх (багцын хамгийн эрт блок). «Хоцорсон» = төлөвлөгөөт хувиас {0}-аас дээш пунктээр доогуур.', 10)}
+          {tr('Барилгын ажлын эхлэх огноо = гүйцэтгэгчийн бодит төлөвлөгөөт эхлэх (багцын хамгийн эрт блок). «Хоцорсон» = төлөвлөгөөт хувиас {0}-аас дээш пунктээр доогуур.', BEHIND_PP)}
         </p>
       </div>
     );

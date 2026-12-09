@@ -666,7 +666,7 @@ export function Suitability({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => voi
       const v = tCtx.demand.edgeDemand[idx];
       if (!e || !(v > 0)) return null;
       const t = tCtx.demand.max > 0 ? v / tCtx.demand.max : 0;
-      return tr('\n        <div class="t">\n          <b>Замын хэрчим</b>\n          <span class="st" style="background:{0};color:#1a1205">{1}</span>\n        </div>\n        <div class="sub2">{2} м урт</div>\n        <dl>\n          {3}\n          {4}\n        </dl>\n        <div class="fails"><div><span>Эрэлт — хүчин чадалтай харьцуулаагүй</span><em>V/C биш</em></div></div>', tColor(tMode, t), Math.round(t * 100), nf(e.length / tCtx.net.unitsPerMeter), dt(tr('Эрэлт'), tr('{0} машин/ц', nf(v))), dt(tr('Хамгийн ихээс'), `${nf(t * 100, 2)}%`));
+      return tr('\n        <div class="t">\n          <b>Замын хэрчим</b>\n          <span class="st" style="background:{0};color:#1a1205">{1}</span>\n        </div>\n        <div class="sub2">{2} м урт</div>\n        <dl>\n          {3}\n          {4}\n        </dl>\n        <div class="fails"><div><span>Эрэлт — хүчин чадалтай харьцуулаагүй</span><em>ачаалал/хүчин чадлын харьцаа биш</em></div></div>', tColor(tMode, t), Math.round(t * 100), nf(e.length / tCtx.net.unitsPerMeter), dt(tr('Эрэлт'), tr('{0} аялал/ц', nf(v))), dt(tr('Хамгийн ихээс'), `${nf(t * 100, 2)}%`));
     }
 
     const st = tCtx.stops[idx];
@@ -779,9 +779,7 @@ export function Suitability({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => voi
       /* Дохиотой нь дахин — кэш нь дохиогүй сүлжээг хадгалдаггүй (`netSources`) */
       onRetry: () => { setRoadErr(null); setRoadNet(null); setNetCapErr({}); },
       flat: dim !== '2d',
-      /** «Шинэ зам» — машингүй, зөвхөн газрын зурагт харагдана */
-      carsOff: !netCars,
-      /** Харьцуулах замын сүлжээ сонгогч (Бодит/Төлөвлөгөө/Шинэ зам) */
+      /** Харьцуулах замын сүлжээ сонгогч (Бодит/Төлөвлөгөө) */
       net: netSel,
       /** Гэрлэн дохионы зохицуулалт — ээлж барьж асаах сонгогч */
       signal: {
@@ -868,7 +866,7 @@ export function Suitability({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => voi
       <Shell
         left={
           <>
-            {/* Тээвэр-идэвхийн 7 дүрслэл — ЗҮҮН талд ГАНЦААРАА. */}
+            {/* Тээвэр-идэвхийн 6 дүрслэл — ЗҮҮН талд ГАНЦААРАА. */}
             {mode === 'simulation' && (
               <TransportPanel
                 mode={tMode}
@@ -1068,7 +1066,7 @@ export function Suitability({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => voi
                 }
               >
                 <p className={`${s.muted} ${s.small}`}>
-                  {tr('Үзүүлэлт бүр')} <b>{tr('норм хангавал 100 оноо')}</b>{tr(', зөрчвөл 44-өөс дээшгүй оноо авна. Жин нь нийлбэрээрээ 100% болж автоматаар нормчилогдоно. Босго утгыг БНБД 30-01-24-өөс авсан бөгөөд доорх талбарт засварлаж болно.')}
+                  {tr('Үзүүлэлт бүр')} <b>{tr('норм хангавал 100 оноо')}</b>{tr(', зөрчвөл 44-өөс дээшгүй оноо авна. Жин нь нийлбэрээрээ 100% болж автоматаар нормчилогдоно. Босго утгыг Барилгын норм ба дүрэм 30-01-24-өөс авсан бөгөөд доорх талбарт засварлаж болно.')}
                 </p>
                 <Weights indicators={indicators} setIndicators={setIndicators} totalW={totalW} />
               </Card>

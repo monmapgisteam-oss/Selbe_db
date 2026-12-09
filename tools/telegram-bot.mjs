@@ -350,7 +350,7 @@ async function requestAccess(from, chatId) {
         text:
           `🔔 Шинэ хандалтын хүсэлт\n\n` +
           `${nameOf(from)}\nID: ${id}\n\n` +
-          `Зөвшөөрвөл төслийн БҮХ өгөгдөлд (санхүүгээс бусад) хандана.`,
+          `Зөвшөөрвөл таны өөрийн хүрээнд (${(() => { const s = ADMINS.get(adminId); return s === 'all' ? 'бүх харагдац' : s.join(', '); })()}) хандана.`,
         reply_markup: {
           inline_keyboard: [
             [
@@ -396,6 +396,13 @@ async function handleCallback(cb) {
     }
   } else {
     const own = ADMINS.get(adminId);
+    /* 2026-12-09 (13-2): байгаа хэрэглэгчийн бичлэгийг `canRevoke`-тэй НЭГ дүрмээр — хязгаартай админ хуучин товчоор өргөн эрхтэй
+       хэрэглэгчийг нарийсгаж (дарж бичиж) чаддаг байв */
+    const prev = usersStore.get(targetId);
+    if (prev && !canRevoke(own, prev.views)) {
+      await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Энэ хэрэглэгч таны хүрээнээс өргөн эрхтэй — зөвхөн бүх эрхтэй админ өөрчилнө', show_alert: true });
+      return;
+    }
     const views = grantWithin(action === 'plan' ? PLAN_VIEWS : FULL_VIEWS, own);
     if (!views.length) {
       await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Таны эрхийн хүрээнд олгох харагдац алга', show_alert: true });

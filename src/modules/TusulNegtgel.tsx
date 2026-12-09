@@ -186,7 +186,7 @@ export function TusulNegtgel() {
           />
           {d.tree === 'code' && (
             <p className={n.syncNote} role="status">
-              {tr('Хүснэгтийн мөрүүд Excel-ийн модтой таарахгүй байна — модыг кодоор угсарлаа; эцэг-хүүхдийн холбоо Excel-ээс зөрж болно.')}
+              {tr('Хүснэгтийн мөрүүдийн эцэг-хүүхдийн холбоо бүрэн биш тул модыг кодоор угсарлаа.')}
             </p>
           )}
           <NegBody d={d} onDirty={setDirty} reloadFailed={held != null && q.state === 'error'} onReload={() => { dropNegtgelFull(); q.retry?.(); }} />
@@ -360,7 +360,7 @@ function NegBody({ d: live, onDirty, reloadFailed, onReload }: {
   const toolbar = canEdit ? (
     <span className={n.edBar}>
       {svcOff && !edit && (
-        <span className={n.edWhy} title="Negtgel_guitsetgel_1013 · Settings → Enable editing (Update)">{tr('Засах боломжгүй: энэ хүснэгтэд засвар хаалттай байна — админд мэдэгдэнэ үү.')}</span>
+        <span className={n.edWhy} title="Guitsetgel_talbe · Settings → Enable editing (Update)">{tr('Засах боломжгүй: энэ хүснэгтэд засвар хаалттай байна — админд мэдэгдэнэ үү.')}</span>
       )}
       {edit && (
         <button type="button" className={`${f.editBtn} ${f.pubBtn}`} disabled={!count || saving} onClick={() => { void publish(); }}>

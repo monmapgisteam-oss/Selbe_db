@@ -3,6 +3,7 @@
  */
 
 import { t as tr } from './i18nCore';
+import { STAGE_LIMIT_DAYS } from './hyanaltWait';
 
 /**
  * ЗУРГААН төлөв, гэхдээ ГУРВАН өнгө.
@@ -88,7 +89,8 @@ export const overlapLevel = (n: number | null): Level =>
 /**
  * ГҮЙЦЭТГЭЛИЙН ХЯНАЛТАД ХҮЛЭЭГДЭХ ХУГАЦАА, хоног.
  */
-export const REVIEW_STALE_DAYS = 7;
+/* 2026-12-09 (07-6): «Хяналтын хугацаа» дэлгэцтэй НЭГ босго — шатанд орсноос хойшхи хоног (`pendingAging` ба `hyanaltWait` хоёулаа) */
+export const REVIEW_STALE_DAYS = STAGE_LIMIT_DAYS;
 export const reviewAgeLevel = (days: number | null): Level =>
   days == null ? 'unknown' : days > REVIEW_STALE_DAYS ? 'bad' : 'good';
 

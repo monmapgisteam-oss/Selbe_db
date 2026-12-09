@@ -24,7 +24,7 @@ Telegram  →  [бот процесс: src/lib/agent цөм]  →  Cloudflare р
 | Ботын токен | Telegram → `@BotFather` → `/newbot` |
 | Өөрийн Telegram ID (админ) | Telegram → `@userinfobot` |
 | `BOT_SECRET` нууц | `openssl rand -hex 32` |
-| Linux сервер | Docker **эсвэл** Node 24+ |
+| Linux сервер | Docker **эсвэл** Node 22 (22.9-ээс 23 хүртэл, `package.json`-ийн `engines`) |
 
 ---
 

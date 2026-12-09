@@ -17,7 +17,7 @@ import type { NetKind } from './netSources';
 import type { SignalPlan } from './traffic';
 import c from './simulation.module.css';
 
-/** Харьцуулах замын сүлжээний сонголт (Бодит/Төлөвлөгөө/Шинэ зам) */
+/** Харьцуулах замын сүлжээний сонголт (Бодит/Төлөвлөгөө) */
 export type NetSel = {
   kind: NetKind;
   setKind: (k: NetKind) => void;
@@ -41,11 +41,6 @@ export type RoadState = {
   stats: TrafficStats | null;
   /** 3D горим — машины давхарга зурагдахгүй (хавтгай проекц нийцэхгүй) */
   flat: boolean;
-  /**
-   * Сонгосон сүлжээнд МАШИН ЯВАХГҮЙ («Шинэ зам») — зөвхөн газрын зурагт
-   * харагдана. Ийм үед «сүлжээ ачаалж байна» гэж мөнхөд эргэлдэх ёсгүй.
-   */
-  carsOff?: boolean;
   /** Харьцуулах замын сүлжээ сонгогч */
   net?: NetSel;
   /** Гэрлэн дохионы зохицуулалтын сонголт */
@@ -344,7 +339,7 @@ function readout(kind: SimKind, ranked: Ranked[], road?: RoadState): Cell[] {
 /* ══════════════════ Замын сүлжээ сонгогч ══════════════════ */
 
 /**
- * ХАРЬЦУУЛАХ замын сүлжээ сонгох — Бодит / Төлөвлөгөө / Шинэ зам / Тест.
+ * ХАРЬЦУУЛАХ замын сүлжээ сонгох — Бодит / Төлөвлөгөө.
  */
 export function NetSelector({ net }: { net?: NetSel }) {
   if (!net) return null;
@@ -439,17 +434,6 @@ function RoadStatus({ road }: { road?: RoadState }) {
       <p className={c.err} role="alert">
         {tr('Замын сүлжээ ачаалж чадсангүй:')} {road.error}
         {road.onRetry && <>{' '}<button type="button" className={c.segBtn} onClick={road.onRetry}>{tr('Дахин оролдох')}</button></>}
-      </p>
-    );
-  }
-  if (road.carsOff) {
-    return (
-      <p className={c.warn}>
-        <Icon name="road" size={14} />
-        <span>
-          {tr('Шинэ замын санал')} <b>{tr('газрын зурагт')}</b> {tr('харагдана. Хөдөлгөөн зөвхөн')}
-          <b> {tr('Бодит')}</b> {tr('ба')} <b>{tr('Төлөвлөгөө')}</b> {tr('сүлжээнд гүйнэ.')}
-        </span>
       </p>
     );
   }

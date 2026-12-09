@@ -249,7 +249,7 @@ function readCache(key: string): Cached | null {
 }
 
 /**
- * ТОРЫГ ТАТНА — нэг өдрийн 24 цаг, 25 цэг, НЭГ хүсэлт.
+ * ТОРЫГ ТАТНА — нэг өдрийн 24 цаг, 153 цэг (19 × 8 + зангуу), НЭГ хүсэлт.
  */
 export async function loadWindField(date: string): Promise<WindField> {
   const key = keyOf(date);

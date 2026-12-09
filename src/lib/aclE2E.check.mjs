@@ -26,6 +26,8 @@ const SV = await import('@/lib/services.ts');
 const { ROLE_BY_USER } = SV;
 const SUPER = Object.entries(ROLE_BY_USER).find(([, r]) => r === 'super')[0];
 fake.owner = SUPER;
+/* 2026-12-09 (02-11): засварлагчийн талбаргүй super мөрд итгэхгүй болсон — сервер шиг бичилт бүрд засварлагч тавина (үндсэн админ) */
+fake.editor = SUPER;
 
 const P = await import('@/lib/permissions.ts');
 const CAPS = await import('@/lib/caps.ts');
@@ -751,10 +753,10 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     { username: `__huvaari__:${ghost}`, views: G([{ role: 'author', bagts: [p1, p2] }]) },
     { username: `__obyem__:${ghost}`, views: G([{ role: 'editor', bagts: ['*'] }]) },
     { username: `__flow__:${ghost}`, views: JSON.stringify({ stage: 'engineer', bagts: [p1, p2] }) },
-    { username: `__huvaari__:${S2}`, views: G([{ role: 'author', bagts: [p1, p2] }]) },
-    { username: `__obyem__:${S2}`, views: G([{ role: 'approver', bagts: [p1] }]) },
-    { username: `__flow__:${S2}`, views: JSON.stringify({ stage: 'manager', bagts: [p1, p2] }) },
-    { username: `__cap__:${S2}`, views: JSON.stringify(directCaps) },
+    { username: `__huvaari__:${S2}`, views: G([{ role: 'author', bagts: [p1, p2] }]), last_edited_user: SUPER },
+    { username: `__obyem__:${S2}`, views: G([{ role: 'approver', bagts: [p1] }]), last_edited_user: SUPER },
+    { username: `__flow__:${S2}`, views: JSON.stringify({ stage: 'manager', bagts: [p1, p2] }), last_edited_user: SUPER },
+    { username: `__cap__:${S2}`, views: JSON.stringify(directCaps), last_edited_user: SUPER },
   ]);
   await roundTrip();
   ok(!P.listUsers().some((x) => x.username.toLowerCase() === ghost), `${tag}: ghost порталд алга (устгагдсан)`);
@@ -1001,7 +1003,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   eq(sorted(HV.huvaariScope(vSc, 'approver')), [], `${tag} remote: батлагчийн хүрээ хоосон`);
 
   /* цэвэрлэнэ — дараагийн хэсгүүдэд нөлөөлөхгүй (`vUser`-ийн мөр админы бичсэн ганц мөр болсон — хэвээр үлдэнэ) */
-  fake.editor = null;
+  fake.editor = SUPER;
   fake.rows = fake.rows.filter((r) => !cleanup.includes(r.username) || (baseOids.has(r.objectid) && r.username === vLock));
   for (const r of fake.rows) delete r.last_edited_user;
   await roundTrip();

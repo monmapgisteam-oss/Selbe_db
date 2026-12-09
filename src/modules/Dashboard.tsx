@@ -182,7 +182,19 @@ function useFinData(): Async<FinData> {
 
 const loadLeftParcels = cached<Row[]>(
   () => queryFeatures(PARCEL_LEFT.url, {
-    outFields: [PL.progress, PL.block, PL.status, PL.area, PL.areaAlt, PL.parcelNo, PARCEL_SHAPE_AREA, PL.landuse, PL.landuseFull, PL.note],
+    outFields: [PL.progress, PL.block, PL.status, PL.area, PL.areaAlt, PL.parcelNo, PARCEL_SHAPE_AREA, PL.landuse, PL.landuseFull],
+  }),
+  SESSION_TTL_MS,
+  ['PARCEL_LEFT'],
+);
+/**
+ * 2026-12-09 (11-10): ТЭМДЭГЛЭЛГҮЙ талбарын төлөв л — тэмдэглэлийн текстийг (хувийн мэдээлэл агуулж болно) хөтөч рүү татахгүй
+ * (`ceo/land.ts`-ийн дүрэм). «Тэмдэглэлгүй талбар — төлөвөөр» самбарт.
+ */
+const loadNoNoteParcels = cached<Row[]>(
+  () => queryFeatures(PARCEL_LEFT.url, {
+    where: `(${PL.note} IS NULL OR ${PL.note} = '' OR ${PL.note} = N'—')`,
+    outFields: [PL.status],
   }),
   SESSION_TTL_MS,
   ['PARCEL_LEFT'],
@@ -1260,7 +1272,7 @@ function ScopeDetail({ bagts, d, flt, onFlt }: {
       <Panel title={tr('Төслийн цар хүрээ')}>
         <Stats cols={2}>
           <Stat accent color={HUE[0]} value={h == null ? dots(d.headline) : hVal(h, h.areaHa, (v) => num(v, 1))} unit={tr('га')} label={tr('Төслийн талбай')} />
-          <Stat accent color={HUE[1]} value={prog.actual != null ? num(prog.actual, PCT_DEC) : d.fin.state === 'loading' ? '…' : '—'} unit="%" label={tr('Орон сууцны блокийн явц')} />
+          <Stat accent color={HUE[1]} value={prog.actual != null ? num(prog.actual, PCT_DEC) : d.fin.state === 'ready' ? '—' : dots(d.fin)} unit="%" label={tr('Орон сууцны блокийн явц')} />
           <Stat accent color={HUE[2]} value={h == null ? dots(d.headline) : hVal(h, h.investTotal, (v) => money2(v))} unit={tr('₮')} label={tr('Нийт төсөв')} />
           <Stat accent color={HUE[3]} value={blocks == null ? dots(bagts) : num(blocks)} unit={tr('блок')} label={tr('Орон сууцны блок')} />
           <Stat accent color={HUE[4]} value={ail == null ? dots(bagts) : num(ail)} unit={tr('өрх')} label={tr('Айл өрх')} />
@@ -2057,6 +2069,56 @@ const FAMILY_LABEL: Record<PkgFamily, string> = {
 const familyPacks = (f: PkgFamily): string[] =>
   [...new Set((PKG_BY_FAMILY[f] ?? []).map((id) => bagtsKey(LAYER_BY_ID[id]?.note)))].filter(Boolean);
 
+/**
+ * MILESTONE — «Орон сууцны бүс» хэсэгт (2026-12-08). Өгөгдөлд ХАДГАЛСАН таамаг огноо, хоцролтоор; хоцорч буй нь эхэнд.
+ * `sel` — сонгосон багцын түлхүүр (`bagtsKey`); тэр багцад milestone байхгүй бол бүгдийг харуулна. Уншигдаагүй хуудсыг нэрлэнэ.
+ */
+const MS_SHOW = 12;
+function MsPanel({ sel }: { sel: string | null }) {
+  const q = useAsync(async () => {
+    const m = await import('@/lib/milestoneStore');
+    const r = await m.loadAllMilestones();
+    return { items: m.msTop(r.items, r.items.length), late: m.msLateCount(r.items), failed: r.failed };
+  }, []);
+  const day = (ms: number | null) => (ms == null ? '—' : new Date(ms).toISOString().slice(0, 10));
+  return (
+    <Panel title={tr('Milestone')} note={q.state === 'ready' ? tr('нийт {0} · хоцорч буй {1}', num(q.data.items.length), num(q.data.late)) : undefined}>
+      <Data q={q} loading={tr('Татаж байна…')}>
+        {(d) => {
+          const mine = sel ? d.items.filter((i) => bagtsKey(i.pkg.group) === sel) : [];
+          const list = mine.length ? mine : d.items;
+          return (
+            <>
+              {d.failed.length > 0 && (
+                <p role="status" style={{ margin: '0 0 6px', fontSize: '0.75rem', color: 'var(--bad-ink)' }}>
+                  {tr('Эдгээр хуудасны milestone уншигдсангүй: {0}', d.failed.join(', '))}
+                </p>
+              )}
+              {list.length === 0 ? <Empty label={tr('Milestone тавиагүй байна')} /> : (
+                <Rows
+                  items={list.slice(0, MS_SHOW).map((i) => {
+                    const dl = i.rec.delay;
+                    return {
+                      key: `${dl == null ? '○' : dl > 0 ? '▲' : dl < 0 ? '▼' : '●'} ${i.rec.name} · ${i.pkg.group}`,
+                      tone: dl != null && dl > 0 ? '--bad' : undefined,
+                      value: `${day(i.rec.date ?? i.rec.ctl)} · ${dl == null ? tr('хоцролт бодогдоогүй') : dl > 0 ? tr('{0} хоног хоцорно', num(dl)) : dl < 0 ? tr('{0} хоног эрт', num(-dl)) : tr('хугацаандаа')}`,
+                    };
+                  })}
+                />
+              )}
+              {list.length > MS_SHOW && (
+                <p className={o.panelNote} style={{ margin: '6px 0 0' }}>
+                  {tr('Эхний {0}-г харуулав — бүгдийг «Хуваарь» → «Milestone»-оос харна.', num(MS_SHOW))}
+                </p>
+              )}
+            </>
+          );
+        }}
+      </Data>
+    </Panel>
+  );
+}
+
 function BagtsDetail({ q, prog, hist, pkgProg, pkgVol, planPkg, flt, onFlt }: {
   q: Async<BagtsRow[]>;
   /** 2026-11-24: БАГЦЫН ГҮЙЦЭТГЭЛ — «Багц бүрийн явц», «Төлөвлөгөө vs бодит — багцаар» */
@@ -2338,6 +2400,9 @@ function BagtsDetail({ q, prog, hist, pkgProg, pkgVol, planPkg, flt, onFlt }: {
         })()}
       </Panel>
 
+      {/* 2026-12-08: хэрэглэгчийн тавьсан milestone («Хуваарь» → «Milestone»), багц сонгосон бол тэр багцынх */}
+      <MsPanel sel={sel} />
+
       <Panel title={tr('Багц бүрийн гүйцэтгэгч')}>
         <Rows
           items={rows.map((r) => ({
@@ -2360,6 +2425,7 @@ function LandDetail({ parcels, land, flt, onFlt }: {
   const selSt = sel?.startsWith('st:') ? sel : null;
   const selHa = sel?.startsWith('ha:') ? sel : null;
   const selReason = sel && !/^(st|ha):/.test(sel) ? sel : null;
+  const noNoteQ = useAsync(async () => Promise.all([loadLeftParcels(), loadNoNoteParcels()]), []);
 
   return (
     <>
@@ -2712,18 +2778,19 @@ function LandDetail({ parcels, land, flt, onFlt }: {
           чөлөөлсөн талбарт тэмдэглэл дутуу байх нь хэвийн (ажил дууссан), харин
           ҮЛДСЭН талбарт дутуу байх нь хяналтын цоорхой. */}
       <Panel title={tr('Тэмдэглэлгүй талбар — төлөвөөр')} note={tr('тэмдэглэл бичээгүй')}>
-        <Data q={parcels} loading={tr('Татаж байна…')}>
-          {(rows) => {
+        <Data q={noNoteQ} loading={tr('Татаж байна…')}>
+          {(pair) => {
+            const [rows, empty] = pair;
             const m = new Map<string, { no: number; all: number }>();
-            rows.forEach((r) => {
+            const bump = (src: readonly Row[], k: 'no' | 'all') => src.forEach((r) => {
               const s2 = String(r[PL.status] ?? '').trim();
               if (!s2) return;
-              const v = String(r[PL.note] ?? '').trim();
               const cur = m.get(s2) ?? { no: 0, all: 0 };
-              cur.all += 1;
-              if (!v || v === '—') cur.no += 1;
+              cur[k] += 1;
               m.set(s2, cur);
             });
+            bump(rows, 'all');
+            bump(empty, 'no');
             const list = [...m.entries()]
               .map(([label, v]) => ({ key: label, label, ...v, pct: v.all ? (v.no / v.all) * 100 : 0 }))
               .filter((x) => x.no > 0)
@@ -3966,7 +4033,7 @@ function FinanceDetail({ budget, flt, onFlt }: { budget: Async<Budget> } & FltPr
     <>
       <Panel title={tr('Гол үзүүлэлт')}>
         <Stats cols={2}>
-          <Stat accent color={HUE[0]} value={money2(bg.total)} unit={tr('₮')} label={tr('Төслийн нийт төсөвт өртөг')} />
+          <Stat accent color={HUE[0]} value={money2(bg.total)} unit={tr('₮')} label={bg.totalFallback ? `⚠ ${tr('Төслийн нийт төсөвт өртөг')} — ${tr('албан ёсны нийт уншигдсангүй, мөрийн нийлбэр')}` : tr('Төслийн нийт төсөвт өртөг')} />
           <Stat accent color={HUE[1]} value={money2(bg.orderTotal)} unit={tr('₮')} label={tr('Захирамжийн нийт дүн')} />
           <Stat accent color={HUE[2]} value={money2(bg.contract)} unit={tr('₮')} label={tr('Гэрээ байгуулсан дүн')} />
           {/* Энэ хувь нь урьд нь ЗӨВХӨН зүүн жагсаалтын мөрөнд байсан —
@@ -3991,7 +4058,7 @@ function FinanceDetail({ budget, flt, onFlt }: { budget: Async<Budget> } & FltPr
           }))}
         />
         <p className={o.note}>
-          {tr('Захирамжгүй')} <b>{tug(Math.max(0, bg.total - bg.orderTotal))}</b> {tr('· гэрээгүй')} <b>{tug(Math.max(0, bg.orderTotal - bg.contract))}</b>.
+          {tr('Захирамжгүй')} <b>{tug(Math.max(0, bg.total - bg.orderTotal))}</b> {tr('· гэрээгүй')} <b>{tug(Math.max(0, bg.orderTotal - bg.contractWork))}</b>.
         </p>
       </Panel>
   

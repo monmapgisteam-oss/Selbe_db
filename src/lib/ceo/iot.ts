@@ -8,7 +8,7 @@
  */
 
 import { cached } from '@/lib/live';
-import { loadSensors, outOfRange, SENSOR_STALE_H, UB_OFFSET_MS, type MetricSeries, type SensorLive } from '@/lib/sensors';
+import { loadSensors, outOfRange, HIGHER_IS_GOOD, SENSOR_STALE_H, UB_OFFSET_MS, type MetricSeries, type SensorLive } from '@/lib/sensors';
 import { num } from '@/lib/format';
 import { t as tr } from '@/lib/i18nCore';
 import { cell, table, kpiComplete, type Cell, type KpiIssue, type KpiResult, type Level } from './kpi';
@@ -22,8 +22,9 @@ export const IOT_ETA_NEAR_H = 24;
 
 /**
  * Утга ИХ байх нь САЙН хэмжигдэхүүнүүд — `sensor.key:metric.key`.
+ * Нэг эх сурвалж: `sensors.ts`-ийн `HIGHER_IS_GOOD`.
  */
-export const IOT_HIGHER_IS_GOOD: ReadonlySet<string> = new Set(['soil:moisture']);
+export const IOT_HIGHER_IS_GOOD: ReadonlySet<string> = HIGHER_IS_GOOD;
 
 /* ══════════════ Төрлүүд ══════════════ */
 

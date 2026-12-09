@@ -128,6 +128,7 @@ export const perfTotal = (rows: readonly PerfRow[]): number =>
 
 /**
  * IPC ҮҮСГЭХ — баримтын мөр нэмж, сонгосон гүйцэтгэлийг түгжинэ. Алдаатай бол `string`.
+ * ЗӨВХӨН ТЕСТ дуудна (2026-12-09) — ажиллах код ашигладаггүй.
  */
 export function createIpc(
   code: string,
@@ -157,7 +158,7 @@ export function createIpc(
   };
 }
 
-/** Урьдчилгааны баримт — багц бүрт нэг, «Гэрээ үүсгэх»-ээс (2026-11-04) */
+/** Урьдчилгааны баримт — багц бүрт нэг, «Гэрээ үүсгэх»-ээс (2026-11-04). ЗӨВХӨН ТЕСТ дуудна (2026-12-09). */
 export function createAdvance(code: string, pkg: string, amount: number, no: number, day: string): Row {
   return {
     [P.id]: docId(code, no),

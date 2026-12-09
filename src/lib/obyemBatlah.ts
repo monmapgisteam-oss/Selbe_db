@@ -16,6 +16,16 @@ import { invalidate } from './dataBus';
 import { cached } from '@/lib/live';
 import { REASON_MAX, sameClaimAt, serverNow, syncServerClock } from './huvaariBatlah';
 import { requireSelf } from './writeGuard';
+import { capLabel } from '@/modules/capText';
+
+/**
+ * 2026-12-09 (07-2): ЭРХИЙН ТУГ — багцын хүрээ (`obyemScope`) дээр нэмж «Обьём засах» / «Обьём батлах» эрх (`ajilBatlah`-ийн
+ * `requireCap`-ийн адил, тоолуур `countObyemPending` аль хэдийн шалгадаг). Шидэхгүй — алдааны бичвэр, эрхтэй бол null.
+ */
+function obyemCapDeny(me: string | null, cap: 'obyemEdit' | 'obyemApprove'): string | null {
+  if (!AUTH.appId || typeof window === 'undefined' || !me) return null;
+  return hasCap(me, cap) ? null : tr('Энэ үйлдэлд эрхгүй — админаас «{0}» эрх авна уу.', capLabel(cap));
+}
 
 /** Илгээлтийн төлөв */
 export const OBYEM_STATUS = {
@@ -329,6 +339,8 @@ export async function submitObyem(args: {
     if (typeof window !== 'undefined' && !meNow) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
     const own = sameAsLogin(args.author);
     if (own) return own;
+    const capNo = obyemCapDeny(meNow, 'obyemEdit');
+    if (capNo) return { ok: false, error: capNo };
     const sc = obyemScope(meNow ?? args.author, 'editor');
     if (!scopeHas(sc, args.pkgGroup))
       return { ok: false, error: tr('Энэ багцад обьём илгээх эрхгүй.') };
@@ -400,7 +412,8 @@ function claimHolder(a: Attrs, now = serverNow()): string | null {
   const who = s(a[F.approver])?.toLowerCase() ?? null;
   const at = Number(a[F.approverAt]);
   if (!who || !Number.isFinite(at) || at <= 0) return null;
-  return now - at < CLAIM_TTL ? who : null;
+  /* 2026-12-09 (07-1): ирээдүйн огноотой тэмдэг (цаг зөрсөн) хэзээ ч тайлагдахгүй байв — `ajilBatlah`-ийн адил хүчингүй */
+  return now - at < CLAIM_TTL && at - now < CLAIM_TTL ? who : null;
 }
 /**
  * Жагсаалтын мөрөөс түгжигчийг уншина (`claimHolder`-тай ИЖИЛ дүрэм) — 2026-10-12 (дарааллын аудит),
@@ -411,7 +424,8 @@ export function claimHolderOf(sub: Pick<ObyemSubmission, 'status' | 'approver' |
   const who = sub.approver?.trim().toLowerCase() || null;
   const at = sub.approverAt;
   if (!who || at == null || !Number.isFinite(at) || at <= 0) return null;
-  return now - at < CLAIM_TTL ? who : null;
+  /* 2026-12-09 (07-1): ирээдүйн огноотой тэмдэг (цаг зөрсөн) хэзээ ч тайлагдахгүй байв — `ajilBatlah`-ийн адил хүчингүй */
+  return now - at < CLAIM_TTL && at - now < CLAIM_TTL ? who : null;
 }
 const heldMsg = (holder: string) => tr('{0} энэ илгээлтийг яг одоо батлаж байна — хэсэг хугацааны дараа хуудсаа шинэчилнэ үү.', holder);
 const decidedMsg = (by: string | null, st: string | null) => (by
@@ -457,6 +471,8 @@ function obyemAuthzDeny(cur: Attrs, me: string): string | null {
   if (AUTH.appId) {
     const meNow = currentUser();
     if (typeof window !== 'undefined' && !meNow) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
+    const capNo = obyemCapDeny(meNow, 'obyemApprove');
+    if (capNo) return capNo;
     const sc = obyemScope(meNow ?? me, 'approver');
     if (!scopeHas(sc, String(cur[F.pkgGroup] ?? ''))) return tr('Энэ багцын обьёмыг батлах эрхгүй.');
   }
@@ -674,6 +690,8 @@ export async function decideObyem(args: {
   if (AUTH.appId) {
     const meNow = currentUser();
     if (typeof window !== 'undefined' && !meNow) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
+    const capNo = obyemCapDeny(meNow, 'obyemApprove');
+    if (capNo) return { ok: false, error: capNo };
     const sc = obyemScope(meNow ?? me, 'approver');
     if (!scopeHas(sc, String(cur[0][F.pkgGroup] ?? '')))
       return { ok: false, error: tr('Энэ багцын обьёмыг батлах эрхгүй.') };
@@ -787,6 +805,8 @@ export async function returnStuckObyem(args: { oid: number; approver: string; re
     const meNow = currentUser();
     if (typeof window !== 'undefined' && !meNow) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
     const who = meNow ?? me;
+    const capNo = obyemCapDeny(meNow, 'obyemApprove');
+    if (capNo) return { ok: false, error: capNo };
     const sc = obyemScope(who, 'approver');
     if (!scopeHas(sc, String(cur[0][F.pkgGroup] ?? '')))
       return { ok: false, error: tr('Энэ багцын обьёмыг батлах эрхгүй.') };

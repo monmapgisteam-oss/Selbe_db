@@ -387,9 +387,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     /* Итгэмжлэлийг хуудас БОДИТООР гарах үед л устгана — хөтчийн «Хуудаснаас гарах уу?» асуултад «Үлдэх» сонгосон
        хэрэглэгч итгэмжлэлгүй үлдэхгүй. `Гүйцэтгэл`-ийн хяналтын ноорог synthetic beforeunload-д харагддаггүй тул урьдчилан мэдэх боломжгүй. */
+    /* 2026-12-09 (01-12): хүснэгтийн мөрийн кэш (IndexedDB) ч — дараагийн хэрэглэгчид үлдэхгүй */
+    const { clearFrameDb } = await import('@/lib/sheetCache');
     armSignOutCleanup(() => {
       try { esriId.destroyCredentials(); } catch { /* хуудас гарч байна */ }
       clearPermsCache();
+      clearFrameDb();
     });
     watchNavCancel(cancelSignOut, 2_000);
     const back = encodeURIComponent(location.origin + location.pathname);

@@ -4,6 +4,7 @@ import {
   Fragment, useState, useEffect, useMemo, useRef, useId, type MouseEvent, type ReactNode,
 } from 'react';
 import { t as tr } from '@/lib/i18nCore';
+import { setFinNavDirty } from '@/lib/finEdit';
 import {
   Data, Empty, userError, tabFocusNav,
 } from '@/components/ui';
@@ -11,7 +12,7 @@ import { askConfirm } from '@/lib/confirm';
 import { MainSpanButton } from '@/modules/huvaari/MainSpan';
 import { useAsync } from '@/lib/useAsync';
 import {
-  queryFeatures, arcgisPost,
+  queryFeatures,
 } from '@/lib/query';
 import { cached } from '@/lib/live';
 
@@ -32,7 +33,8 @@ import {
 import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { MAP_PKG_ALIAS } from '@/lib/pkgAlias';
 import { loadHoRows, groupHo, type HoContract } from '@/lib/ipc';
-import { splitListPay } from '@/lib/paidShare';
+import { isDesignPay, splitListPay } from '@/lib/paidShare';
+import { moneyBaseOf } from '@/lib/monthlyMoney';
 import {
   finXlRowHidden, finXlChartCat,
 } from '@/lib/finExcelLayout';
@@ -41,9 +43,6 @@ import {
 } from '@/lib/format';
 import { fitLabels, textW, useChartWidth } from '@/lib/chartFit';
 import { CHART, lineSegments } from '@/lib/chartStyle';
-import {
-  invalidate,
-} from '@/lib/dataBus';
 import {
   hasCap, subscribeCaps,
 } from '@/lib/caps';
@@ -84,12 +83,6 @@ function planFailedLabels(failed: readonly string[]): string[] {
    МӨР (гэрээ/багц) БҮРД тусдаа график: сар бүр хэдэн хувьд гүйцэтгэж,
    хэдэн төгрөг ТӨЛӨВЛӨСӨН (PLAN слот) ба IPC-ээр хэдийг ОЛГОСОН (ACT слот).
    ═══════════════════════════════════════════════════════════ */
-
-/** Утгыг тоо руу — ArcGIS Double эсвэл "0" мэт мөр ирдэг */
-const n = (v: unknown): number => {
-  const x = Number(v);
-  return Number.isFinite(x) ? x : 0;
-};
 
 /** IPC огноог "YYYY-MM" болгох ("2026.05.04" ба "2026-05-04" 2-уул) */
 /**
@@ -789,7 +782,8 @@ export function pkgGivenOf(
   for (const r of ipc) {
     const amt = hoAmount(r);
     if (amt == null || amt === 0) continue;
-    if (/тэзү|судалгаа/i.test(String(r[HC.workType] ?? ''))) continue;
+    /* 2026-12-07 (08.14): ТЭЗҮ · судалгаа · «зураг төсөл»-ийн олголтыг таних НЭГ томьёо — `paidShare.isDesignPay` */
+    if (isDesignPay(r)) continue;
     const k0 = pkgKeyOf(r[HC.pkg]);
     const parts = k0 ? [{ key: k0, amount: amt }] : splitListPay(r[HC.pkg], r[HC.workType], amt, contracts, r[HC.contractNo]) ?? [];
     const raw = ym(hoPayDate(r));
@@ -834,7 +828,8 @@ async function loadFinDataRaw(): Promise<FinData> {
     contracts.forEach((r) => {
       const k = pkgKeyOf(r[CFN.pkg2]) || pkgKeyOf(r[CFN.pkg]);
       if (!k || k === '0') return;
-      const v = n(r[CFN.contractAmount]) || n(r[CFN.budget]);
+      /* 2026-12-07 (08.12): «Гэрээлсэн дүн» тэмдэгтэй мөрд л гэрээний дүн, бусдад төсөв — `moneyBaseOf` (хуучин `geree_dun` орохгүй) */
+      const v = moneyBaseOf(r) ?? 0;
       if (!v) return;
       planTotal.set(k, (planTotal.get(k) ?? 0) + v);
     });
@@ -863,64 +858,22 @@ async function loadFinDataRaw(): Promise<FinData> {
  * акт /107). Хуучин комбо графикууд (ComboChart) энэ харагдацаас ХАСАГДСАН —
  * ComboChart нь «Багцын хяналт» (Tsogts)-д ХЭВЭЭР ашиглагдана.
  */
-/** Үйлчилгээний талбарын тодорхойлолт — нэр, харагдах alias, төрөл */
-type FieldDef = {
-  name: string;
-  alias: string;
-  type: string;
-  /**
-   * Үйлчилгээний `codedValue` domain-ий сонголтууд — байвал нүд нь чөлөөт
-   * бичвэр биш СОНГОЛТ болно.
-   */
-  choices?: string[];
-};
-type FinTables = {
-  cashflow: Row[]; ipc: Row[];
-  cfFields: FieldDef[]; ipcFields: FieldDef[];
-  /**
-   * Баганын метадата татагдсангүй (2026-09-23). Урьд нь `loadFields` алдаанд
-   * `[]` буцааж, тэр хоосон жагсаалт 5 минут КЭШЛЭГДЭЖ хүснэгт баганагүй
-   * харагддаг байв — шалтгаан нь хаана ч гардаггүй. Одоо тэмдэглэгдэж,
-   * «Дахин оролдох» нь кэшийг хаяна.
-   */
-  fieldsError: boolean;
-};
-
 /**
- * Давхаргын талбарын метадата (`?f=json`) — alias нь хүний уншихуйц баганын нэр.
+ * 2026-12-09 (08-19): баганын метадатаг (182, 185 `?f=json`) татахаа больсон — хэрэглэгддэггүй байв (зөвхөн «Баганын мэдээлэл
+ * ачаалагдсангүй» анхааруулгад).
  */
-async function loadFields(url: string): Promise<FieldDef[]> {
-  const j = await arcgisPost<{ fields?: unknown }>(url, { f: 'json' });
-  if (!Array.isArray(j?.fields)) throw new Error('fields missing');
-  return j.fields.map((x: {
-    name: string; alias?: string; type: string;
-    domain?: { type?: string; codedValues?: { name?: string }[] };
-  }) => ({
-    name: x.name,
-    alias: x.alias || x.name,
-    type: x.type,
-    choices: x.domain?.type === 'codedValue'
-      ? (x.domain.codedValues ?? []).map((v) => String(v.name ?? '')).filter(Boolean)
-      : undefined,
-  }));
-}
+type FinTables = { cashflow: Row[]; ipc: Row[] };
 
-const loadFinRegister = cached(loadFinRegisterRaw, LIVE_TTL, ['HO_IPC', 'CASHFLOW_NEW'],
-  (v) => !v.fieldsError);
+const loadFinRegister = cached(loadFinRegisterRaw, LIVE_TTL, ['HO_IPC', 'CASHFLOW_NEW']);
 
 async function loadFinRegisterRaw(): Promise<FinTables> {
-  const [cfFields, ipcFields, cashflow, ipc] = await Promise.all([
-    loadFields(CASHFLOW_NEW.url).catch((e) => { console.warn('[selbe] cf fields:', e); return null; }),
-    loadFields(HO_IPC.url).catch((e) => { console.warn('[selbe] ipc fields:', e); return null; }),
+  const [cashflow, ipc] = await Promise.all([
     loadCashflowNewRows(),
     loadHoRows(),
   ]);
   return {
     cashflow: cashflow.filter((r) => !finXlRowHidden(r)),
     ipc,
-    cfFields: cfFields ?? [],
-    ipcFields: ipcFields ?? [],
-    fieldsError: cfFields == null || ipcFields == null,
   };
 }
 
@@ -931,7 +884,7 @@ export function Finance({ only }: { only?: FinTab } = {}) {
   return (
     <div className={f.frame}>
       <Data q={q} loading={tr('Санхүүжилтийн бүртгэл…')}>
-        {(d) => <FinTablesView d={d} onSaved={() => q.retry?.()} only={only} />}
+        {(d) => <FinTablesView d={d} only={only} />}
       </Data>
     </div>
   );
@@ -1135,6 +1088,10 @@ function PhaseWeightCell({ shown, stored, canEdit, onSave, onError }: {
   const [text, setText] = useState<string | null>(null);
   /** 2026-11-23 (аудит): Enter-ээр хадгалж буй үед blur дахин илгээхгүй (`PlanEntry`-ийн хамгаалалт) */
   const saving = useRef(false);
+  /* 2026-12-09 (08-18): засаж буй (эсвэл хадгалалт унасан) нүд — цэс солихоос өмнө асууна (`Portal`-ийн `finNavDirty`) */
+  const dirtyKey = useId();
+  useEffect(() => { setFinNavDirty(dirtyKey, text != null); }, [dirtyKey, text]);
+  useEffect(() => () => setFinNavDirty(dirtyKey, false), [dirtyKey]);
   const fixed = stored != null;
   const title = fixed ? tr('Тогтмол жин — гараар оруулсан') : tr('Томьёогоор: 100% − тогтмол жингүүдийн нийлбэр, төсвөөр');
   if (!canEdit) return <td className={f.cellNum} title={title}>{pct(shown, 2)}</td>;
@@ -1261,7 +1218,6 @@ function ProjectPlanView(props: {
   canEdit: boolean;
   /** 4 унтраалга (`ttbSwitch` эсвэл `finEdit`) */
   canSwitch: boolean;
-  onSaved: () => void;
 }) {
   const q = useAsync<PlanWithLive>(loadProjectPlanLazy, []);
   return (
@@ -1270,7 +1226,7 @@ function ProjectPlanView(props: {
         {(plan) => (plan.empty ? (
           <Empty
             label={tr('Төсөл төлөвлөгөөний өгөгдөл хараахан импортлогдоогүй')}
-            hint={tr('Excel-ийн «Төсөл төлөвлөгөө биелэлт» хуудсыг Cashflow хүснэгтэд импортлоход энд шатлалтай харагдана.')}
+            hint={tr('«Төсөл төлөвлөгөө биелэлт»-д мөр бүртгэгдсэний дараа энд шатлалтай автоматаар харагдана.')}
           />
         ) : <ProjectPlanTable plan={plan} {...props} />)}
       </Data>
@@ -1287,7 +1243,6 @@ export function ProjectPlanTable({
   canEdit?: boolean;
   /** 2026-11-24: 4 унтраалга — «ТТБ-ийн 4 унтраалга» эрх (`ttbSwitch`) эсвэл `finEdit` */
   canSwitch?: boolean;
-  onSaved: () => void;
 }) {
   const { tree, result } = plan;
   /* 2026-11-23 (аудит №4): хадгалсан «Олгосон дүн» IPC-ээс хоцорсон бол тэмдэглэнэ (зөвхөн уншина — бичилтийг синк хийнэ) */
@@ -1817,7 +1772,7 @@ type FinTab = 'ipc' | 'proj';
 /**
  * Санхүүжилт — Cashflow ба IPC-ийн БҮРЭН хүснэгт (график огт байхгүй).
  */
-function FinTablesView({ d, onSaved, only }: { d: FinTables; onSaved: () => void; only?: FinTab }) {
+function FinTablesView({ d, only }: { d: FinTables; only?: FinTab }) {
   const { user } = useAuth();
   const [tick, setTick] = useState(0);
   useEffect(() => subscribeCaps(() => setTick((n) => n + 1)), []);
@@ -1839,14 +1794,6 @@ function FinTablesView({ d, onSaved, only }: { d: FinTables; onSaved: () => void
   return (
     <>
       <header className={f.pageHd}>
-        {d.fieldsError && (
-          <p role="status" style={{ margin: '0 0 6px', fontSize: 12, color: 'var(--warn)' }}>
-            {tr('Баганын мэдээлэл ачаалагдсангүй')}{' '}
-            <button type="button" className={f.tab} onClick={() => invalidate('CASHFLOW_NEW', 'HO_IPC')}>
-              {tr('Дахин оролдох')}
-            </button>
-          </p>
-        )}
         {/* Хүснэгт солих — идэвхтэй нь дүүргэлттэй */}
         {!only && <div className={f.tabs} role="tablist" style={{ marginLeft: 'auto' }} onKeyDown={(e) => tabFocusNav(e)}>
           <button
@@ -1880,7 +1827,6 @@ function FinTablesView({ d, onSaved, only }: { d: FinTables; onSaved: () => void
         key="proj"
         canEdit={canEdit}
         canSwitch={canSw}
-        onSaved={onSaved}
       />
       ) : (
       <IpcTable contracts={groupHo(d.ipc)} cfRows={d.cashflow} />

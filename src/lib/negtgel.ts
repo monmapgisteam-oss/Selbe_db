@@ -210,7 +210,7 @@ export function negRowsFromPlan(plan: import('@/lib/projectPlanInputs').ProjectP
     const v = plan.result.values.get(n);
     /* 2026-11-23 (аудит №5): үе шатын (1-р түвшин) мөрийн гүйцэтгэл, төлөвлөгөө, биелэлт, 7 хоногийн ахиц — БҮГД Төслийн
        нийтэд ОРСОН дамжуулалтаас (`result.total`); урьд нь зөвхөн гүйцэтгэл нь тэндээс тул нэг мөрөнд хоёр суурь холилддог байв */
-    const vt = n.parent === plan.tree.root ? plan.result.total?.values.get(n) ?? v : v;
+    const vt = v; // 2026-12-07 (08.8): `result.total` хэзээ ч тавигддаггүй байсан — үхсэн салааг хасав; утга хэвээр
     const live = !n.children.length && (n.phase === 'barilga' && n.sub === 'barilga' || n.phase === 'gazar');
     out.push({
       oid: r.objectid ?? (vOid -= 1),

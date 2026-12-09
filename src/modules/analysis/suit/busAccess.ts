@@ -8,7 +8,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { MODE_SPLIT, busBand, type BusBand } from '@/lib/analysis/transport';
 import type { BuildingPt } from './buildings';
 
-/** Каталог дахь эх давхарга — «Автобус_буудал» (нэгтгэсэн `data`/87; `layerUrl()` шийднэ) */
+/** Каталог дахь эх давхарга — «Автобусны буудал» (`selbe_ET / 127`; `layerUrl()` шийднэ) */
 const BUS_LAYER_ID = 'et:2';
 
 /** Автобусны буудал — Web Mercator цэг */

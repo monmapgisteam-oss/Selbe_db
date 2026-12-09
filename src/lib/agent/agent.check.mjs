@@ -315,10 +315,11 @@ async function main() {
   const bp = await runTool('compute', { kind: 'building_progress' }, 'all');
   check('тооцоолол амжилттай', !bp.isError, bp.text.slice(0, 120));
   const p = bp.isError ? {} : JSON.parse(bp.text);
-  check('113 блок', p.blocks === 113, `${p.blocks}`);
+  /* 2026-12-09 (13-9, CLAUDE.md 15-р дүрэм): амьд өгөгдлийн тоог яг тэнцүүгээр биш — бүтэц, төрлөөр шалгана */
+  check('блокийн тоо бодогдов', Number.isInteger(p.blocks) && p.blocks > 0, `${p.blocks}`);
   check('айлын тоо бодогдов', Number.isFinite(p.ail) && p.ail > 0, `${p.ail}`);
   check('нийт гүйцэтгэл бодогдов', Number.isFinite(p.overall) && p.overall >= 0 && p.overall <= 100, `${p.overall}%`);
-  check('багц бүрээр задарсан', (p.byBagts?.length ?? 0) === 7, `${p.byBagts?.length}`);
+  check('багц бүрээр задарсан', Array.isArray(p.byBagts) && p.byBagts.length > 0, `${p.byBagts?.length}`);
   check('бодит хувь бий', p.byBagts?.every((b) => 'actual' in b));
   check('хамгийн хоцорсон блокууд гарав', (p.slowest?.length ?? 0) > 0);
   check('эрхгүй бол тооцоолол ч хаалттай', (await runTool('compute', { kind: 'building_progress' }, [])).isError);

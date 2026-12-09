@@ -66,6 +66,10 @@ const atts = [
 /* ── Ангилал — «Minor Non-Conformance» нийцсэн БИШ ── */
 assert.equal(ansCls('minor', ANS.get('minor')), 'minor');
 assert.equal(ansCls('obs', ANS.get('obs')), 'obs');
+/* 2026-12-09 (09-6): major/minor үггүй үгүйсгэл нийцсэн биш */
+assert.equal(ansCls('nc', 'Non-Conformance'), 'major');
+assert.equal(ansCls('x', 'Үл нийцсэн'), 'major');
+assert.equal(ansCls('c', 'Conformance'), 'conf');
 assert.equal(ansCls('na', ANS.get('na')), 'na');
 assert.equal(ansCls('conf', ANS.get('conf')), 'conf');
 assert.equal(ansCls('major', ANS.get('major')), 'major');

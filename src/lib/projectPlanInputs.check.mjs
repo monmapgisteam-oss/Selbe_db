@@ -419,7 +419,7 @@ const srow = (o) => ({
 
 /* ══════════ 7. 2026-11-24 — НЭГ ТОО: мөнгөний ачаалагчид ба ТТБ хуудас нэг модноос; зөвшөөрөл · зураг багцын түлхүүр ══════════ */
 {
-  const { planTreeRows, projectMoneyOf, designMoneyOf, zovPctMap } = await import('./projectPlanInputs.ts');
+  const { planTreeRows, settledTreeRows, projectMoneyOf, designMoneyOf, zovPctMap } = await import('./projectPlanInputs.ts');
   const { moneySums } = await import('./projectPlan.ts');
   const { toZRow } = await import('./zuragBurtgel.ts');
   const today = D('2026-07-02');
@@ -445,6 +445,9 @@ const srow = (o) => ({
     const dm = designMoneyOf(buildTree(rows));
     assert.equal(dm.budget, page.result.values.get(page.tree.byCode.get('2')).E, 'loadDesignMoney — хуудасны үе шатын төсөвтэй ижил');
     assert.deepEqual(planTreeRows(st, null, null), st, 'бүртгэл уншигдаагүй бол хадгалсан мөрөөр (хуудас ч мөн)');
+    /* 2026-12-09 (08.4): мөнгөний ачаалагчид бүртгэлгүй чимээгүй бодохгүй — алдаа (дэлгэц «уншигдсангүй») */
+    assert.throws(() => settledTreeRows(st, { status: 'rejected', reason: new Error('x') }, null), /уншигдсангүй/, 'бүртгэл унасан — нийт төсөв бодогдохгүй');
+    assert.deepEqual(settledTreeRows(st, { status: 'fulfilled', value: z }, null), rows, 'бүртгэл уншигдсан — хуудастай ижил мөр');
     assert.equal(money.landComp, 0, 'газрын үе шатгүй — нөхөх олговор 0');
   }
   /* 2026-11-27 (аудит №50): `landComp` — Төслийн нийтийн гэрээ/олгосонд ОРСОН нөхөх олговор (3-р унтраалга асаалттай үед л) */

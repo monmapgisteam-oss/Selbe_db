@@ -151,6 +151,7 @@ const SPAN_ORDER: Record<PhaseKind, SpanKey[]> = {
   gazar: ['contract', 'contractor'],
   tezu: ['contract', 'contractor'],
   zurag: ['contract', 'contractor'],
+  tosov: ['contract', 'contractor'],
   zovshoorol: ['contract', 'contractor'],
   songon: ['contract', 'contractor'],
   huleelgeh: ['contract', 'contractor'],
@@ -857,11 +858,16 @@ const pastMs = (id: string, name: string, at: number | null, today: number): GRo
 const ELEV_RX = /өндөржилт/i;
 const ADDENDUM_RX = /нэмэлт\s*гэрээ/i;
 
+/** Хэрэглэгчийн тавьсан milestone (L2-д) — `at`: таамаг огноо (байхгүй бол хяналтын огноо); `late`: хоцролт > 0 */
+export type UserMs = { name: string; at: number | null; late: boolean };
+/** Багцын түлхүүр (`sheetKeyOf`) → milestone-ууд */
+export type UserMsMap = ReadonlyMap<string, readonly UserMs[]>;
+
 /**
  * L2 — ҮЕ ШАТ / MILESTONE: төслийн ерөнхий + багц бүрийн 7 мөр
  * (захирамж · зураг төсөл · сонгон · зөвшөөрөл · барилга · гэрээ дуусах · ашиглалт).
  */
-export function buildL2(plan: ProjectPlan, pkgs: readonly PkgInfo[], marks: Marks | null, today: number): GRow[] {
+export function buildL2(plan: ProjectPlan, pkgs: readonly PkgInfo[], marks: Marks | null, today: number, userMs?: UserMsMap | null): GRow[] {
   const { tree, result: res } = plan;
   const rows: GRow[] = [];
   const idx = phaseIndex(tree);
@@ -927,6 +933,10 @@ export function buildL2(plan: ProjectPlan, pkgs: readonly PkgInfo[], marks: Mark
       t: 'ms', id: next(), name: tr('Ашиглалтад оруулах'), depth: 1, at: ho,
       status: marks == null && ho == null ? 'none' : milestoneStatus(ho, built, today),
     });
+    /* 2026-12-08: хэрэглэгчийн тавьсан milestone («Хуваарь» → «Milestone») — өгөгдөлд хадгалсан таамаг огноогоор */
+    for (const u of userMs?.get(sheetKeyOf(pk)) ?? []) {
+      rows.push({ t: 'ms', id: next(), name: u.name, depth: 1, at: u.at, status: u.late ? 'late' : milestoneStatus(u.at, null, today) });
+    }
   });
   return rows;
 }
@@ -1436,7 +1446,7 @@ function heatSheet(name: string, secs: readonly HSection[], labels: readonly str
  * 6 ТҮВШНИЙ ХУВААРЬ → Excel-ийн 6 хуудас (цэвэр). `detail` = null бол дэд бүлэггүй. L4 — ажилтай сарууд л.
  */
 export function levelWorkbook(
-  d: LevelData, pkgs: readonly PkgInfo[], detail: ReadonlyMap<string, BlockDetail> | null,
+  d: LevelData, pkgs: readonly PkgInfo[], detail: ReadonlyMap<string, BlockDetail> | null, userMs?: UserMsMap | null,
 ): XlsxSheet[] {
   const today = ubToday(d.at);
   const l4 = buildL4(d.plan, pkgs, detail);
@@ -1447,7 +1457,7 @@ export function levelWorkbook(
   const dy = dayCols(today, 14);
   return [
     ganttSheet('L1', buildL1(d.plan, today)),
-    ganttSheet('L2', buildL2(d.plan, pkgs, d.marks, today)),
+    ganttSheet('L2', buildL2(d.plan, pkgs, d.marks, today, userMs)),
     ganttSheet('L3', buildL3(d.plan, pkgs, detail, today)),
     heatSheet('L4', l4cut, d.plan.months.slice(lo, hi + 1).map(fmtMonth), false),
     heatSheet('L5', buildLook(d.plan, pkgs, detail, wk), wk.map((c) => `${fmtMD(c.from)}–${fmtMD(c.from + 6 * DAY)}`), true),

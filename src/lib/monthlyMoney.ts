@@ -380,16 +380,20 @@ export function buildMonthlyMoney(
     if (pm && pm.noUnit) issues.push(tr('{0}: нэгж өртөггүй {1} нүдний обьём ₮-д тооцогдсонгүй', key, pm.noUnit));
     if (pm && pm.noRow) issues.push(tr('{0}: хуудсанд олдоогүй ажлын кодтой {1} нүд алгасагдав', key, pm.noRow));
     if (pm && pm.outSpan) issues.push(tr('{0}: {1} ажлын сарын задаргаа одоогийн эхлэх–дуусах огнооноос гадуур — мөнгийг огноогоор шугаман тооцов', key, pm.outSpan));
-    for (const c of list) { c.noUnit = pm?.noUnit ?? 0; c.noRow = pm?.noRow ?? 0; }
+    /* 2026-12-09 (08.15): хуудасны обьём × нэгж өртөг нь барилгын ажлынх — ТЭЗҮ · зураг төслийн гэрээ (`build === false`)
+       хувьтай замын адил (`:369`) хуваалцахгүй, хувь зөвхөн барилгын гэрээнүүдийн дунд */
+    for (const c of list) if (c.build === false) c.state = 'empty';
+    const builds = list.filter((c) => c.build !== false);
+    for (const c of builds) { c.noUnit = pm?.noUnit ?? 0; c.noRow = pm?.noRow ?? 0; }
     /* Хувь: ганц бол 1; олон бол ХО дүнгээр (толгой) */
     let shares: Map<ContractMoney, number>;
-    if (list.length === 1) shares = new Map([[list[0], 1]]);
+    if (builds.length <= 1) shares = new Map(builds.map((c) => [c, 1]));
     else {
-      const withCost = list.filter((c) => c.cost != null);
+      const withCost = builds.filter((c) => c.cost != null);
       const tot = withCost.reduce((a, c) => a + (c.cost ?? 0), 0);
       shares = new Map(withCost.map((c) => [c, tot > 0 ? (c.cost ?? 0) / tot : 0]));
-      for (const c of list) if (c.cost == null) c.state = 'sharedNoCost';
-      issues.push(tr('{0}: {1} гэрээ нэг багцын Хуваарийг хуваалцана — хөрөнгө оруулалтын дүнгийн харьцаагаар хуваав', key, list.length));
+      for (const c of builds) if (c.cost == null) c.state = 'sharedNoCost';
+      issues.push(tr('{0}: {1} гэрээ нэг багцын Хуваарийг хуваалцана — хөрөнгө оруулалтын дүнгийн харьцаагаар хуваав', key, builds.length));
     }
     for (const [c, sh] of shares) {
       c.share = sh;

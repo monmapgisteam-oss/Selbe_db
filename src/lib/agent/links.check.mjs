@@ -54,6 +54,10 @@ console.log('\n3. Зургийн бүтэц');
   const flow = (to < 0 ? rest : rest.slice(0, to)).filter((l) => l.startsWith('- '));
   ok(`урсгалын мөр нэгтгэгдсэн (${flow.length} ≤ 20)`, from >= 0 && flow.length > 0 && flow.length <= 20);
   ok('нэг өгөгдлийн олон id', map.includes('`et:24`'));
+  /* 2026-12-09 (13-15): санхүүгийн эхгүй хэрэглэгчийн зааварт `ds:cashflow2` · `ds:ipc` нэр гарахгүй */
+  const noFin = dataMapLines((id) => id !== 'ds:cashflow2' && id !== 'ds:ipc').join('\n');
+  ok('санхүүгийн эхгүй — `ds:cashflow2` · `ds:ipc` · `finance_summary` алга', !noFin.includes('ds:cashflow2') && !noFin.includes('ds:ipc') && !noFin.includes('finance_summary'));
+  ok('санхүүгийн эхгүй ч түлхүүрийн дүрэм хэвээр', noFin.includes('ДИАПАЗОН') && noFin.includes('БАГЦ71'));
 }
 
 console.log('\n4. Системийн заавар');

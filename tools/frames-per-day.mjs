@@ -14,7 +14,8 @@
  *      байгаа AUTO мөрийн `guits_une`/`guits_obyem` тухайн өдрийн дүн болно. Жаазгүй (өнчин) AUTO мөр хөндөгдөхгүй.
  * `--apply`-гүй бол юу ч бичихгүй. Буцаах боломжгүй — тайлан уншаад л apply хийнэ.
  */
-import { readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { adminToken } from './liveEnv.mjs';
 import { PKGS, resolveSchema } from '@/modules/sheet/bagts.pkg';
 import { lastFrame, frameRowKeys, msToDay } from '@/modules/sheet/bagtsSheet';
 import { TREES } from '@/modules/sheet/bagts.trees';
@@ -24,8 +25,10 @@ const APPLY = process.argv.includes('--apply');
 const ALLOW_NEG = process.argv.includes('--allow-negative');
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
 
-const env = readFileSync('E:/Selbe_db/.env.development.local', 'utf8');
-const tok = (env.match(/^AGOL_SELBE_PUBLIC_KEY\s*=\s*(.+)$/m) || [])[1].trim();
+/* 2026-12-09 (06-4): хэрэглэгчийн өгсөн админ токен (`ARCGIS_ADMIN_TOKEN`, CLAUDE.md 22–24) — репогийн `.env.development.local`-оос
+   (үнэмлэхүй зам, AGOL-ийн нийтийн түлхүүр хэрэглэхгүй). Утгыг хэвлэхгүй. */
+const tok = adminToken();
+if (!tok) { console.error('✗ ARCGIS_ADMIN_TOKEN алга (.env.development.local)'); process.exit(1); }
 const post = async (u, p) => {
   const j = await (await fetch(u, { method: 'POST', body: new URLSearchParams({ f: 'json', token: tok, ...p }) })).json();
   if (j.error) throw new Error(`${u}: ${j.error.code} ${j.error.message}`);
@@ -234,6 +237,17 @@ console.log(`\nНИЙТ: хуудасны мөр шинэчлэх ${plans.reduce
 if (!APPLY) { console.log('\n--apply өгөөгүй: юу ч бичээгүй.'); process.exit(0); }
 
 /* ── 4. Бичилт ── */
+/* 2026-12-09 (06-4): бичихийн ӨМНӨ хөндөх хүснэгтүүдийг `../Selbe_db-tezu-backups/` руу нөөцөлнө (CLAUDE.md 22) */
+{
+  mkdirSync('../Selbe_db-tezu-backups', { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backup = { sheets: {}, ipc: null };
+  for (const { s } of plans) backup.sheets[s.p.key] = await fetchAll(s.p.url, '1=1', '*');
+  if (autoAdds.length || autoUpd.length) backup.ipc = await fetchAll(HO_IPC.url, '1=1', '*');
+  const file = `../Selbe_db-tezu-backups/frames-per-day-${stamp}.json`;
+  writeFileSync(file, JSON.stringify(backup));
+  console.log(`нөөц: ${file}`);
+}
 for (const { s, adds } of plans) if (adds.length) console.log(`${s.p.key}: зохиосон ${await write(s.p.url, 'adds', adds)} мөр нэмэв`);
 for (const { s, updates } of plans) if (updates.length) console.log(`${s.p.key}: ${await write(s.p.url, 'updates', updates)} мөр шинэчлэв`);
 if (autoAdds.length) console.log(`185: ${await write(HO_IPC.url, 'adds', autoAdds)} AUTO мөр нэмэв`);

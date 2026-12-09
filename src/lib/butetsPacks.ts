@@ -30,7 +30,7 @@ export function commonName(titles: string[]): string {
   return p.replace(/[\s·—-]+$/u, '').trim() || titles[0] || '';
 }
 
-/** Дэд бүтцийн 25 багц — нэрээр эрэмбэлсэн */
+/** Дэд бүтцийн багцууд (2026-12-09-нд 25; тоо өгөгдлөөс) — нэрээр эрэмбэлсэн */
 export const BUTETS_PACKS: ButetsPack[] = Object.keys(PKG_BY_BAGTS)
   .filter((key) => {
     const fam = PKG_FAMILY_BY_BAGTS[key];
