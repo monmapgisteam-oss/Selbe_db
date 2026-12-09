@@ -1,8 +1,8 @@
 /**
  * ЭРХИЙН E2E ШАЛГУУРЫН ХУУРАМЧ ArcGIS — `aclE2E*.check.mjs`-ийн нийтлэг орчин (2026-09-30).
  *
- * ХҮСНЭГТ: `Selbe_Permissions/0`-ийн дөрвөн талбар (`OBJECTID · username · role ·
- *    views · docs`) — `permsRemote.createTable`-ийн тодорхойлолттой ижил.
+ * ХҮСНЭГТ: эрхийн хүснэгт (SYS_Selbe_Permissions / 230)-ийн талбаруудыг дуурайна (`OBJECTID · username · role ·
+ *    views · docs`). Хүснэгтийг портал үүсгэдэггүй — ArcGIS дээр бэлэн.
  */
 import { register } from 'node:module';
 import { setMaxListeners } from 'node:events';

@@ -1,5 +1,5 @@
 /**
- * БАГЦ АЖЛЫН ОНОО — Cashflow-ийн 74 багц ажил бүрийг ЗУРГААН бүлгээр 0–100.
+ * БАГЦ АЖЛЫН ОНОО — «Төсөл төлөвлөгөө биелэлт»-ийн багц ажил бүрийг ТАВАН бүлгээр 0–100.
  */
 import { t as tr } from '@/lib/i18nCore';
 import { num, pct, date } from '@/lib/format';
@@ -380,7 +380,8 @@ export function scoreLand(i: LandInput): DimScore {
   const n = i.overlap ?? 0;
   const score = clamp(100 - n * RULE.landPerParcel);
   const level = overlapLevel(n);
-  const tone: IssueTone | null = n > 0 ? (level === 'bad' ? 'bad' : 'warn') : null;
+  /* 2026-12-09 (11-13): давхцал ≥ 1 үргэлж эрсдэлтэй (`overlapLevel`) — «анхааруулга» салаа хүрэх боломжгүй байсныг хасав */
+  const tone: IssueTone | null = n > 0 ? 'bad' : null;
   return {
     score,
     level,
@@ -569,7 +570,7 @@ export function groupByType(works: readonly WorkScore[]): TypeGroup[] {
 
 /**
  * Төслийн нийт — бүлэг бүрийн ТӨСВӨӨР жигнэсэн дундаж; нийт нь тэдгээрийн
- * дундаж (`CeoScorecard`-ийн «Нийт оноо» == хажуугийн 7 хавтангийн дундаж).
+ * дундаж (`CeoScorecard`-ийн «Нийт оноо» == хажуугийн 5 бүлгийн хавтангийн дундаж).
  */
 export function projectDims(works: readonly WorkScore[]): { dims: Record<Dim, number | null>; pending: Record<Dim, boolean>; total: number | null } {
   const live = works.filter((w) => !w.cancelled);

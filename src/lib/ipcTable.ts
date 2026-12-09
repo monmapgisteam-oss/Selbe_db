@@ -438,6 +438,7 @@ export const payCount = (rows: readonly PayRow[]): number =>
 /**
  * ГҮЙЦЭТГЭЛЭЭС ҮҮССЭН (AUTO) IPC-ИЙН АНХДАГЧ ДУГААР — гэрээ бүрд ДАРААЛСАН (2026-10-01,
  * «хэрэглэгч: бүгдийг зас»).
+ * ЗӨВХӨН ТЕСТ дуудна (2026-12-09) — ажиллах код ашигладаггүй.
  */
 export function ipcNumbers(rows: readonly PayRow[], dayOf: (r: PayRow) => string | null): Map<PayRow, number> {
   const out = new Map<PayRow, number>();

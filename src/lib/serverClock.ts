@@ -77,9 +77,15 @@ export async function measureServerTime(
   };
   try {
     const t0 = Date.now();
-    let lo = t0 - 12 * 3600_000;
-    let hi = t0 + 12 * 3600_000;
-    if ((await count(lo)) === 0) return null; // хоосон хүснэгт эсвэл зөрүү 12 цагаас их
+    /* 2026-12-09 (01-10): эхлээд хөтчийн цагийн ±2 минутад (ихэнх цаг ойрхон) — ~10 хүсэлт; тэнд биш бол ±12 цагаар (~18) */
+    const NEAR = 120_000;
+    let lo = t0 - NEAR;
+    let hi = t0 + NEAR;
+    if ((await count(lo)) === 0 || (await count(hi)) > 0) {
+      lo = t0 - 12 * 3600_000;
+      hi = t0 + 12 * 3600_000;
+      if ((await count(lo)) === 0) return null; // хоосон хүснэгт эсвэл зөрүү 12 цагаас их
+    }
     while (hi - lo > 1000) {
       const mid = Math.floor((lo + hi) / 2);
       if ((await count(mid)) > 0) lo = mid; else hi = mid;

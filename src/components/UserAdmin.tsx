@@ -92,7 +92,7 @@ const superViews = (cur: ViewKey[] | 'all', tpl: ViewKey[] | 'all'): ViewKey[] |
   (cur === 'all' || tpl === 'all' ? 'all' : [...new Set<ViewKey>([...cur, ...tpl])]);
 
 /**
- * Үүргийн preset товчнууд — «Эрхийн төрөл»-ийн 10 төрөл (2026-09-25).
+ * Үүргийн preset товчнууд — «Эрхийн төрөл»-ийн 12 төрөл (`TYPE_ORDER`).
  */
 /**
  * @param hardSuper 2026-10-09 (аудит №6): `super` сонголт ЗӨВХӨН кодонд бүртгэлтэй админы мөрөнд
@@ -249,7 +249,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUsers(listUsers());
-    // trusted=true — панел зөвхөн кодын хатуу super-т нээгддэг (Root.isSuper):
+    // trusted=true — панел зөвхөн эрхийн хүснэгтийн супер админд нээгддэг (Root.isSuper):
     // өөрийнх нь dirty-set дахин илгээгдэж, давхарлагдана
     reloadRemote();
   }, [open, reloadRemote]);
@@ -988,7 +988,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
           {permsTableOrgEditable() && !permsTablePublic() && (
             <div className={s.addErr} role="alert">
               {permsEditorFieldAbsent()
-                ? tr('🔴 Эрхийн хүснэгтийг (Selbe_Permissions) байгууллагын БҮХ хэрэглэгч засаж чадна — хэн ч өөрийгөө «super» болгож чадна. Порталд хүснэгтийн засах эрхийг (Editing) зөвхөн админ бүлэгт үлдээнэ үү.')
+                ? tr('🔴 Эрхийн хүснэгтийг (Selbe_Permissions) байгууллагын БҮХ хэрэглэгч засаж чадна, засварлагчийн бүртгэл унтраалттай — хэн бичсэнийг мэдэхгүй тул нэмэлт админ хүчингүй (зөвхөн кодын админ), энгийн эрхийн мөрийг хэн ч бичиж чадна. Хүснэгтийн засварлагчийн бүртгэлийг асааж, засах эрхийг (Editing) зөвхөн админ бүлэгт үлдээнэ үү.')
                 : tr('🔴 Эрхийн хүснэгт байгууллагад засагдахаар нээлттэй байна — байгууллагын гишүүн REST-ээр мөр бичиж чадна. Super мөрийг систем шалгадаг ч бусад эрхийн мөрийг хамгаалахын тулд хүснэгтийн засах эрхийг хязгаарлана уу.')}
             </div>
           )}

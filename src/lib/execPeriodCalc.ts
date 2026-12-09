@@ -36,6 +36,8 @@ export function periodOf(key: ExecPeriodKey, now: number, custom?: { from?: stri
   if (key === 'custom' && isDay(custom?.from) && isDay(custom?.to) && custom.from <= custom.to) {
     return { key, from: custom.from, to: custom.to };
   }
+  /* 2026-12-09 (12-12): буруу «custom» хугацаа энд ЧИМЭЭГҮЙ «сүүлийн 30 хоног» болно — дуудагч бүр `customPeriodError`-оор
+     урьдчилан хаах ЁСТОЙ (одоогийн хоёр дэлгэц хаадаг). */
   return { key, from: startOfLast(30), to: today };
 }
 

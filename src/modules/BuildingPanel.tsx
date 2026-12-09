@@ -130,7 +130,7 @@ function warnMapKeys(featureKeys: string[], measured: Iterable<string>): void {
   const { dup, orphan, relabel } = mapKeyIssues(featureKeys, measured);
   if (!dup.length && !orphan.length) return;
   console.warn(
-    '[selbe] Барилгын блокийн давхарга (SELBE_ALL_DATA_last_0917/112, BAGTS · BLOK) — админ засна:'
+    '[selbe] Барилгын блокийн давхарга (Bagts_ajluud / 0 — Барилгын блок (гүйцэтгэл), bagts · blok) — админ засна:'
     + (dup.length ? `\n  · давхардсан полигон (${dup.length}): ${dup.join(', ')}` : '')
     + (orphan.length ? `\n  · хэмжилттэй атлаа полигонгүй (${orphan.length}): ${orphan.join(', ')}` : '')
     + (relabel.length ? `\n  · багцын нэр буруу байж болзошгүй: ${relabel.map((x) => `${x.feature} → ${x.measured}?`).join(', ')}` : ''),

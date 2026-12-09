@@ -1465,3 +1465,29 @@
 
 /* «Төлөвлөгөөт гүйцэтгэл» хэсгийг нуух (хэрэгслийн мөрийн унтраалга) */
 .noPlan .pcol { display: none; }
+
+/* ── 2026-12-08: обьёмын нүдний дэд мөр — илүүдэл, бөглөсөн горим, «Бүрэн» товч ── */
+.cellSub { display: block; font-size: 0.72em; line-height: 1.25; white-space: nowrap; }
+.modeFull { display: block; font-size: 0.72em; line-height: 1.25; white-space: nowrap; color: var(--good-ink, var(--moss)); font-weight: 600; }
+.modeManual { display: block; font-size: 0.72em; line-height: 1.25; white-space: nowrap; color: var(--ink-3); }
+.fillFull {
+  font: inherit;
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  margin-top: 2px;
+  padding: 2px 4px;
+  font-size: 0.74em;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--good-ink, var(--moss));
+  background: color-mix(in oklab, var(--moss) 10%, transparent);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.fillFull:hover { background: color-mix(in oklab, var(--moss) 20%, transparent); }
+.fillFull:focus-visible { outline: 2px solid var(--moss); outline-offset: 1px; }

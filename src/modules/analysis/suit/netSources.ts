@@ -5,14 +5,12 @@
  * ирэхэд зөвхөн доорх `url`-ыг бөглөнө — бусад код (хөдөлгүүр, зуралт, эрэлт)
  * өөрчлөгдөхгүй.
  *
- * ДӨРВӨН СҮЛЖЭЭ (тус тусдаа, өөр үзүүлэлттэй):
+ * ХОЁР СҮЛЖЭЭ (тус тусдаа, өөр үзүүлэлттэй):
  *   · real   — одоо газрын гадарга дээрх БОДИТ зам
  *   · plan   — ЕРӨНХИЙ ТӨЛӨВЛӨГӨӨНИЙ зам
- *   · relief — АЧААЛЛЫГ БУУРУУЛАХ шинэ замын санал (одоогоор зөвхөн харагдана)
- *   · test   — ТУРШИЛТЫН талбар: дурын line-ыг түр холбож шалгах
  */
 
-import { LAYER_BY_ID, layerUrl, SELBE_ET } from '@/lib/services';
+import { LAYER_BY_ID, layerUrl } from '@/lib/services';
 import { arcgisPost, type ArcgisBody } from '@/lib/query';
 import { t as tr } from '@/lib/i18nCore';
 import {
@@ -78,7 +76,8 @@ export const NET_SOURCES: Record<NetKind, NetSource> = {
     // ① Одоогийн бодит замын line (Monmap_zam_selbe, 113 feature, polyline).
     //    Гэрлэн дохио нь бодит gerlen_dohio service-ээс; геометр энэ давхаргаас.
     // test_data [98] monmap_road_simulation — 2026-08-13 шилжив (113 feature)
-    url: `${SELBE_ET}/113`,
+    // selbe_ET / 113 — каталогийн «Одоо байгаа зам» (`roadOld`)
+    url: layerUrl(LAYER_BY_ID.roadOld),
     nodeIntersections: true,
     directed: true,
   },
@@ -90,7 +89,8 @@ export const NET_SOURCES: Record<NetKind, NetSource> = {
     // ② Ерөнхий төлөвлөгөөний машин явах line (selbe_zam_tuluwlult, 205 feature).
     //    et:5 «Замын тэнхлэг»-ийг СОЛЬСОН: энэ нь машин явахаар зурсан жинхэнэ line.
     // test_data [104] ET_road_simulation — 2026-08-13 шилжив (205 feature)
-    url: `${SELBE_ET}/102`,
+    // selbe_ET / 102 — каталогийн «Авто зам» (`road`)
+    url: layerUrl(LAYER_BY_ID.road),
     nodeIntersections: true,
     directed: true, // line сумтай — 141 мухар бүгд 60м дотор гарцтай (тасралтгүй)
   },
@@ -171,7 +171,8 @@ export function loadNetworkCached(kind: NetKind): Promise<Network> {
 /** `gerlen_dohio` FeatureServer — уулзвар бүр 4 line (approach), code 1-4. */
 const SIGNAL_LAYER_URL =
   // test_data [103] gerlen_dohio — 2026-08-13 шилжив (талбарууд ижил)
-  `${SELBE_ET}/103`;
+  // selbe_ET / 103 — каталогийн `gerlen-dohio`
+  layerUrl(LAYER_BY_ID['gerlen-dohio']);
 
 let signalCache: Promise<SignalDef[]> | null = null;
 

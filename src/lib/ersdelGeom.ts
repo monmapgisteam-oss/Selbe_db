@@ -7,7 +7,7 @@
  * ══════════ ЮУ НЬ БОДИТ, ЮУ НЬ ЗАГВАР ══════════
  *
  * · ГОЛЫН ГЕОМЕТР нь ЖИНХЭНЭ: аппын каталогийн «Гол» давхарга (`sb:16`,
- *   data/FeatureServer/43). Үерийн зурвасыг түүний ИРМЭГЭЭС гадагш геодезийн
+ *   selbe_ET / 134). Үерийн зурвасыг түүний ИРМЭГЭЭС гадагш геодезийн
  *   буфер татаж гаргана — өөрөөр хэлбэл голын жинхэнэ мурий, өргөнийг дагана.
  *
  * · ӨРТӨХ ОБЪЕКТ нь ЖИНХЭНЭ: хэрэглэгчийн ИДЭВХТЭЙ давхаргуудаас (зурган дээр
@@ -409,7 +409,7 @@ export type DamageObject = {
 };
 
 /** Нэг дуудалтад геометр татах ДЭЭД хязгаар — зураг гацаахаас хамгаална */
-const MAX_GEOM = 1200;
+export const MAX_GEOM = 1200;
 
 /**
  * ИДЭВХТЭЙ давхарга бүрээс аюулын мужид ОРСОН объектыг шүүнэ.
@@ -427,10 +427,14 @@ export async function damageOf(
   /** Татагдаагүй давхаргын гарчиг — «эрсдэлгүй» ба «мэдээлэлгүй»-г ялгана */
   const failed: string[] = [];
   let analyzed = 0;
+  /** 2026-12-09 (04-1): нэг хаягтай давхаргыг (`road` ↔ `et:5`) нэг л удаа тоолно */
+  const seenUrl = new Set<string>();
 
   for (const id of layerIds) {
     const def = LAYER_BY_ID[id];
     if (!def) continue;
+    if (def.url && seenUrl.has(def.url)) continue;
+    if (def.url) seenUrl.add(def.url);
     if (kind === 'flood' && FLOOD_SKIP_IDS.has(id)) continue;
     const fl = mapLayer(view.map, id) as FeatureLayer | null;
     if (!fl || typeof fl.queryFeatures !== 'function') continue;

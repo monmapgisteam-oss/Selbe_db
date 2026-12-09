@@ -111,6 +111,22 @@ export const numLoose = (v: unknown): number | null => {
 };
 
 const num = numLoose;
+/** Обьёмын ИЛҮҮДЛИЙН баганууд (`bagts.pkg.Schema.iluu`, 2026-12-08) — байхгүй бол хоосон */
+export const iluuCols = (sc: Pick<Schema, "iluu">): string[] => (sc.iluu ?? []).filter((x): x is string => !!x);
+/**
+ * ЖААЗНЫ МӨРИЙН НЭГ БЛОКИЙН ӨДРИЙН АЖИЛ = `obyem` + `obyem_iluu` (2026-12-08). Хадгалахдаа мөрийн «Обьём»-оос давсан
+ * хэсгийг илүүдлийн баганад салгадаг (`sheetFrame.splitIluu`); уншихдаа буцааж нэмнэ — санах ойн хуримтлал, хувь, IPC-ийн
+ * гүйцэтгэлийн үнэ урьдын адил БҮХ бөглөсөн обьёмоор. Хоёул хоосон бол `null`.
+ */
+export const obWithIluu = (a: Record<string, unknown>, sc: Pick<Schema, "obyem" | "iluu">, b: number): number | null => {
+  const o = sc.obyem[b];
+  if (!o) return null;
+  const v = num(a[o]);
+  const il = sc.iluu?.[b];
+  const x = il ? num(a[il]) : null;
+  if (x == null) return v;
+  return Math.round(((v ?? 0) + x) * 1e6) / 1e6;
+};
 
 /** `YYYY-MM-DD` → ArcGIS-ийн `timestamp` шүүлт (тухайн ӨДРИЙГ бүхэлд нь). 2026-10-09: экспорт — `hyanaltStore` (R2). */
 export const dayFilter = (fld: string, day: string) =>
@@ -320,8 +336,8 @@ async function priorSig(pkg: Pkg, sc: Schema, day: string): Promise<string> {
 }
 export function priorObyem(pkg: Pkg, sc: Schema, day: string): Promise<PriorTotals> {
   const fld = sc.f.fillDate;
-  const cols = sc.obyem.filter((x): x is string => !!x);
-  if (!fld || !cols.length) return Promise.resolve(new Map());
+  const cols = [...sc.obyem.filter((x): x is string => !!x), ...iluuCols(sc)];
+  if (!fld || !sc.obyem.some(Boolean)) return Promise.resolve(new Map());
   const ck = `${pkg.key}|${day}`;
   const hit = priorCache.get(ck);
   if (hit && Date.now() - hit.at < PRIOR_TTL) {
@@ -359,7 +375,7 @@ function fetchPrior(pkg: Pkg, sc: Schema, day: string, ck: string, fld: string, 
         if (!acc) { acc = sc.obyem.map(() => null); out.set(keys[i], acc); }
         sc.obyem.forEach((col, b) => {
           if (!col) return;
-          const v = num(a[col]);
+          const v = obWithIluu(a, sc, b);
           if (v != null) acc![b] = (acc![b] ?? 0) + v;
         });
       });
@@ -756,6 +772,12 @@ export async function loadRows(
     const fl = fields;
     if (obColsAll.some((c) => fl.includes(c))) fields = [...fl, sc.f.fillDate];
   }
+  /* 2026-12-08: обьёмын багана татаж буй бол илүүдлийн багана ЗААВАЛ хамт — эс бөгөөс давсан хэсэг хуримтлалаас гээгдэнэ */
+  if (fields?.length) {
+    const fl = fields;
+    const il = iluuCols(sc).filter((c) => !fl.includes(c));
+    if (il.length && obColsAll.some((c) => fl.includes(c))) fields = [...fl, ...il];
+  }
   /* Мөрийн түлхүүр (`frameRowKeys`) нь ажлын кодоор — хуримтлалыг тулгахад код ЗААВАЛ */
   if (fields?.length && sc.f.des && !fields.includes(sc.f.des)) {
     const fl = fields;
@@ -999,7 +1021,7 @@ export async function loadRows(
       unit: num(a[sc.f.unit]),
       money: num(a[sc.f.money]),
       act: sc.act.map((k) => num(a[k])),
-      obyem: sc.obyem.map((k) => (k ? num(a[k]) : null)),
+      obyem: sc.obyem.map((k, b) => (k ? obWithIluu(a, sc, b) : null)),
       raw: a,
       start: sc.start.map((x) => (x ? normDayMs(num(a[x])) : null)),
       end: sc.end.map((x) => (x ? normDayMs(num(a[x])) : null)),
@@ -1824,13 +1846,15 @@ export async function applyAdds(
       const res = (j.addResults || []) as {
         success?: boolean; objectId?: number; error?: { description?: string };
       }[];
+      /* 2026-12-09 (06-11): `rollbackOnFailure` — нэг мөр унавал сервер бүх багцыг буцаана; тэгвэл «амжилттай» мөрийн oid ч
+         бичигдээгүй тул `written`-д нэмэхгүй (урьд нь нэмж, дуудагч байхгүй мөрийг цэвэрлэх гэж оролддог байв) */
+      const bad = res.find((r) => r.success === false);
+      if (bad) throw new Error(bad.error?.description || tr('Нэмэх амжилтгүй'));
       for (const r of res) {
         if (r.success === false || typeof r.objectId !== "number") continue;
         touched += 1;
         written?.push(r.objectId);
       }
-      const bad = res.find((r) => r.success === false);
-      if (bad) throw new Error(bad.error?.description || tr('Нэмэх амжилтгүй'));
       if (res.length !== chunk.length || res.some((r) => typeof r.objectId !== "number" || r.success !== true)) {
         const ie = new Error(tr('Серверээс {0} мөрийн хариу ирэх ёстой, {1} ирлээ', chunk.length, res.filter((r) => typeof r.objectId === "number" && r.success === true).length)) as AddsError;
         ie.lost = true;

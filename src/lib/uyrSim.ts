@@ -8,7 +8,7 @@
  * Урьд нь ArcGIS Pro-гийн Flood Simulation-ы гаралтыг (CRF) бэлэн авчирдаг
  * байсан. Тэр нь МУУ DEM дээр тооцогдсон тул хаягдав (хэрэглэгчийн шийдвэр,
  * 2026-09-07). Одоо өндрийг төслийн ӨӨРИЙН 3D mesh-ээс гаргаж
- * (`tools/dsm-mesh.py` → `/uyr/selbe-dsm.bin`), усны хөдөлгөөнийг хөтөч дээр
+ * (mesh-гүй хэсэгт DEM; `tools/dem-mesh.py` → `/uyr/selbe-dsm.bin`), усны хөдөлгөөнийг хөтөч дээр
  * шууд бодно.
  *
  * ══════════════════ ЗАГВАР ══════════════════
@@ -333,5 +333,8 @@ export async function simulateFlood(
       throw e;
     }
   }
-  return floodDataFromBuffer(out.meta, out.buf, out.extra);
+  const fdOut = floodDataFromBuffer(out.meta, out.buf, out.extra);
+  /* 2026-12-09 (04-10): голын цагираг уншигдаагүйг дуудагчид мэдэгдэнэ (урьд нь чимээгүй) */
+  if (river == null) fdOut.riverMissing = true;
+  return fdOut;
 }

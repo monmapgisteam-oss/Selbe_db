@@ -126,7 +126,7 @@ export function runHoSync(): Promise<HoSyncResult> {
       /* Багцын дүн → блокууд. Дараагийн тооцоонд зөрүүгүй тул дахин бичихгүй (гогцоогүй) */
       const blocks = await computeBlockBudgets();
       if (blocks.length) {
-        await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: blocks });
+        await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: blocks }, { system: 'hoSync' });
         res.blocks = blocks.length;
         invalidateQuiet('CASHFLOW_NEW');
       }
@@ -140,7 +140,7 @@ export function runHoSync(): Promise<HoSyncResult> {
         p.adds = again.adds.filter((a) => still.has(String(a[HO_IPC.contractFields.code] ?? '')));
       }
       if (p.updates.length || p.adds.length) {
-        const made = await applyAll(HO_IPC.url, HO_IPC.oid, { updates: p.updates, adds: p.adds });
+        const made = await applyAll(HO_IPC.url, HO_IPC.oid, { updates: p.updates, adds: p.adds }, { system: 'hoSync' });
         res.updated = p.updates.length;
         res.added = p.adds.length;
         /* 2026-11-23 (аудит): нэмсний ДАРАА дахин уншиж, өөр компьютер зэрэг нэмсэн (бага objectid) ижил кодтой мөр байвал өөрийнхөө
@@ -151,7 +151,7 @@ export function runHoSync(): Promise<HoSyncResult> {
             const where = codes.map((c) => `${HO_IPC.contractFields.code} = N'${c.replace(/'/g, "''")}'`).join(' OR ');
             const now = where ? await queryFeatures(HO_IPC.url, { where, outFields: [HO_IPC.oid, HO_IPC.contractFields.code] }) : [];
             const del = dupAddsToDelete(now, made.oids);
-            if (del.length) { await applyAll(HO_IPC.url, HO_IPC.oid, { deletes: del }); res.added -= del.length; }
+            if (del.length) { await applyAll(HO_IPC.url, HO_IPC.oid, { deletes: del }, { system: 'hoSync' }); res.added -= del.length; }
           } catch (e) {
             console.warn('[hoSync] нэмсний дараах давхардлын шалгалт унав:', e);
           }
@@ -166,7 +166,7 @@ export function runHoSync(): Promise<HoSyncResult> {
       const ps = planPaidSync(hoNow, cfNow);
       res.unassigned = ps.unassigned;
       if (ps.updates.length) {
-        await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: ps.updates });
+        await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: ps.updates }, { system: 'hoSync' });
         res.paid = ps.updates.length;
         invalidateQuiet('CASHFLOW_NEW');
       }

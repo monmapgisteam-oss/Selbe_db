@@ -29,7 +29,12 @@ const acl = makeAcl<ButetsRole>({
   roleCaps: ROLE_CAPS.butets,
   push: (user, roles, bagts, grants) => butetsUpsert(user, roles, bagts, grants),
   remove: butetsRemove,
-  read: (user) => scopedRead('butets', user),
+  /* 2026-12-09 (02-1): шинэ уншилтад ч хуучин кодыг шинэ рүү (`fixRow`) — эс бөгөөс `mergeGrantDelta` «БАГЦ7»-г «БАГЦ71»-тэй
+     тааруулж чадахгүй, хассан эрх ArcGIS-т хуучин кодоор үлдэж дараагийн уншилтаар буцаж ирдэг байв */
+  read: async (user) => {
+    const r = await scopedRead('butets', user);
+    return r?.row ? { row: fixRow(r.row) } : r;
+  },
   msg: {
     get noUser() { return tr('Аккаунтын нэрээ бичнэ үү'); },
     get superUser() { return tr('Кодонд бүртгэлтэй админы (super) эрх самбараас тохируулагдахгүй.'); },
@@ -46,19 +51,20 @@ export const butetsAclReady = acl.ready;
 
 /**
  * ХУУЧИН БАГЦЫН КОД (2026-11-23): газрын зургийн давхаргын код «БАГЦ-7» → «БАГЦ-7.1», «БАГЦ-8.2» → «БАГЦ-8» болсон. Хуучин
- * кодоор хадгалсан хуваарилалт уншихдаа шинэ код руу — эрх нь алдагдахгүй; дараагийн хадгалалтаар шинэ кодоор бичигдэнэ.
+ * кодоор хадгалсан хуваарилалт уншихдаа (ачаалал ба хадгалахын өмнөх шинэ уншилт) шинэ код руу — эрх нь алдагдахгүй; дараагийн
+ * хадгалалтаар шинэ кодоор бичигдэнэ.
  */
 export const LEGACY_PACK_KEY: Readonly<Record<string, string>> = { 'БАГЦ7': 'БАГЦ71', 'БАГЦ82': 'БАГЦ8' };
-const fixKeys = (b: string[] | undefined): string[] | undefined => (b ? [...new Set(b.map((k) => LEGACY_PACK_KEY[k] ?? k))] : b);
+function fixKeys(b: string[] | undefined): string[] | undefined { return b ? [...new Set(b.map((k) => LEGACY_PACK_KEY[k] ?? k))] : b; }
+/** Нэг мөрийн `bagts` ба `grants[].bagts`-ийг шинэ код руу */
+function fixRow<T extends { bagts?: string[]; grants?: Grant<string>[] }>(r: T): T {
+  return { ...r, bagts: fixKeys(r.bagts), grants: r.grants?.map((g) => ({ ...g, bagts: fixKeys(g.bagts) ?? g.bagts })) };
+}
 
 /** REMOTE-ООС ИРСЭН хуваарилалт — `permissions.initRemote` дуудна */
 export const _syncRemoteButets = (
   rows: { user: string; roles?: string[]; bagts?: string[]; grants?: Grant<string>[] }[],
-): void => acl.syncRemote(rows.map((r) => ({
-  ...r,
-  bagts: fixKeys(r.bagts),
-  grants: r.grants?.map((g) => ({ ...g, bagts: fixKeys(g.bagts) ?? g.bagts })),
-})));
+): void => acl.syncRemote(rows.map(fixRow));
 
 export const setButetsGrants = (
   user: string, grants: Grant<ButetsRole>[], grant = true,

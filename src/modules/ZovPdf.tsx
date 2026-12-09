@@ -23,14 +23,16 @@ export function ZovPdf({ z, canEdit }: { z: Zov; canEdit: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const fileEl = useRef<HTMLInputElement>(null);
 
+  /* 2026-12-09 (10-10): мөрийн дугааргүй (oid ≤ 0) мөр — PDF хайх, оруулахгүй (ийм мөрүүд нэг `zov-0` шошго хуваалцана) */
+  const noOid = !(z.oid > 0);
   useEffect(() => {
-    if (!sess) return;
+    if (!sess || noOid) return;
     let alive = true;
     entSearch(`type:"PDF" AND tags:"${zovTagOf(z.oid)}"`)
       .then((r) => { if (alive) setItem(r.find((x) => x.tags?.includes(zovTagOf(z.oid))) ?? null); })
       .catch((e) => { if (alive) { setItem(null); setErr(userError(e)); } });
     return () => { alive = false; };
-  }, [sess, z.oid]);
+  }, [sess, z.oid, noOid]);
 
   const open = async () => {
     if (!item) return;
@@ -56,7 +58,7 @@ export function ZovPdf({ z, canEdit }: { z: Zov; canEdit: boolean }) {
     <div className={s.dlRow}>
       <dt>{tr('PDF')}</dt>
       <dd>
-        {!sess ? <EntSignIn compact /> : (
+        {noOid ? tr('Мөрийн дугаар уншигдсангүй — PDF холбох боломжгүй') : !sess ? <EntSignIn compact /> : (
           <>
             {item === undefined ? '…' : item
               ? <button type="button" className={s.btn} onClick={() => void open()}>{tr('Нээх')}</button>

@@ -20,8 +20,12 @@ export function TaskRow({
   r, on, dirty, collapsed, onToggle, onPick, geree, tolov, canEdit, onHamText,
   hasActual, hasRes, aStart, aEnd, hun, mashin, added, onAdd, onDrop, onEditAdd, mark, onMark, children,
   onDate, onDays, edKind, onEditing, hamKeep,
-  onNextRow, onOtherTab, changedBlks, onPickBlk, blkOn, editedBy,
+  onNextRow, onOtherTab, changedBlks, onPickBlk, blkOn, editedBy, ms, onMs,
 }: {
+  /** MILESTONE-ийн тэмдэг (2026-12-08) — энэ ажилд milestone тавигдсан бол тайлбар ба хоцорсон эсэх; үгүй бол `undefined` */
+  ms?: { text: string; late: boolean };
+  /** ◆ тэмдэг дээр дарахад — «Milestone» хэсгийг энэ мөр дээр нээнэ */
+  onMs?: () => void;
   r: PlanRow; on: boolean; dirty: boolean;
   /**
    * БАТЛАГЧИЙН ЗӨВШӨӨРӨЛ (2026-09-25) — `ok` ногоон ✓, `bad` улаан ✕.
@@ -132,6 +136,14 @@ export function TaskRow({
             title={`${fixCyr(r.work)}\n${tr('Хуанлиар оруулах')}`}>
             <span className={h.rowNo}>{r.no}</span>
             <span className={h.rowWork}>{workName(r)}</span>
+          </button>
+        )}
+        {ms && (
+          <button type="button" className={`${h.msMark}${ms.late ? ` ${h.msLate}` : ''}`} aria-label={ms.text}
+            title={`${ms.text}
+${tr('Дарж «Milestone» хэсгийг нээнэ')}`}
+            onClick={(e) => { e.stopPropagation(); onMs?.(); }}>
+            ◆{ms.late && <span aria-hidden="true">!</span>}
           </button>
         )}
         {editedBy && (

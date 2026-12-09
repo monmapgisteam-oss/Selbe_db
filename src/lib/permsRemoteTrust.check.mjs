@@ -148,7 +148,8 @@ console.log('✅ §3б дахин хадгалалт — өөрчлөгдсөн 
   await assert.rejects(() => CAPS.setCaps(ADM3, ['finEdit']), NO, '§4: setCaps — өөр админд');
   assert.throws(() => CAPS.toggleCap(ADM3, 'finEdit', true), NO, '§4: toggleCap — өөр админд');
   assert.match(OPS.capDirectOp(ADM3, 'finEdit', true)?.error ?? '', NO, '§4: capDirectOp — өөр админд');
-  assert.throws(() => FL.setAssign(ADM3, STAGE_ORDER[0], [PKG_GROUPS[0]]), NO, '§4: setAssign — өөр админд');
+  /* 2026-12-09 (02-2): шидэхгүй — `{ ok: false, error }` (самбар мэдэгдэл харуулна) */
+  assert.match(FL.setAssign(ADM3, STAGE_ORDER[0], [PKG_GROUPS[0]]).error ?? '', NO, '§4: setAssign — өөр админд');
   assert.throws(() => FL.removeAssign(ADM3, STAGE_ORDER[0]), NO, '§4: removeAssign — өөр админд');
   assert.match(HV.setHuvaariGrants(ADM3, [{ role: 'author', bagts: [PKG_GROUPS[0]] }]).error ?? '', NO, '§4: хуваарилалт — өөр админд');
   assert.match(HV.removeHuvaariAssign(ADM3).error ?? '', NO, '§4: хуваарилалт хасах — өөр админд');

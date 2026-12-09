@@ -1,5 +1,7 @@
 /**
- * САРЫН МӨНГӨНИЙ ЭХ (`monthlyMoney.ts`) — цуваа бодолт ба «Гараар → Хуваарь» шилжүүлэлтийн бие. Сүлжээгүй.
+ * САРЫН МӨНГӨНИЙ ЭХ (`monthlyMoney.ts`) — цуваа бодолтын бие. Сүлжээгүй.
+ * ХУУЧИРСАН (2026-12-09): «Гараар → Хуваарь» шилжүүлэлт (`confirmAndSwitch`, `allowIncomplete`) ба гараар сарын мөр кодонд
+ * байхгүй болсон — сарын мөнгө зөвхөн «Хуваарь»-аас. Доорх дүрмүүдийн тэр хэсэг түүх; одоогийн шалгалтыг ok(...) нэрээс харна.
  *   node --experimental-transform-types --import./tools/ts-alias.mjs src/lib/monthlyMoney.check.mjs
  *
  * Хамгаалж буй дүрмүүд (2026-10-26):
@@ -291,6 +293,12 @@ console.log('✅ 2026-11-05 — «Үндсэн хугацаа»: гэрээгэ�
   assert.equal(q.contracts.get(4).months.size, 0, 'зураг төслийн гэрээ өвлөхгүй');
   assert.equal(q.contracts.get(4).state, 'empty');
   assert.deepEqual(q.gaps.missing, [4]);
+  /* 2026-12-09 (08.15): обьём × нэгж өртгийн зам — зураг төслийн гэрээ хуваалцахгүй, барилгын гэрээ бүтэн мөнгөтэй */
+  const pv = { key: 'БАГЦ71', byMonth: new Map([['2026-09', 900]]), noUnit: 0, noRow: 0, sheets: [], failed: [] };
+  const v = MM.buildMonthlyMoney(list.map((c) => ({ ...c })), [], new Map([['БАГЦ71', pv]]), new Set(['БАГЦ71']));
+  assert.equal(v.contracts.get(12).months.get('2026-09'), 900, 'барилгын гэрээ — хуудасны мөнгө бүтнээрээ (500/1500 хуваалгүй)');
+  assert.equal(v.contracts.get(4).months.size, 0, 'зураг төслийн гэрээ обьём × нэгж өртгийг хуваалцахгүй');
+  assert.equal(v.contracts.get(4).state, 'empty');
 }
 console.log('✅ 2026-11-06 — суурь гэрээний дүн · дутуу төлөвлөгөө · багцын хувь өвлөхгүй');
 

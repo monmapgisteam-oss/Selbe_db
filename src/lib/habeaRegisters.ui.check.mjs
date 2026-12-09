@@ -205,19 +205,15 @@ try {
   const edits = () => calls.filter((c) => c.path.endsWith('/applyEdits'));
   /* ══════════ 7. Enterprise сешнгүй бол БИЧИХГҮЙ (2026-10-19) ══════════ */
   {
-    /* 10. Тохируулаагүй — нэргүй бичилт (урьдын зан), токен илгээхгүй */
+    /* 10. 2026-12-09 (09-7): тохируулаагүй — нэргүй бичилт ЯВАХГҮЙ (урьд нь токенгүй явдаг байв) */
     R.setEntPortal('');
     R.setEntTokenSource(() => null);
     assert.equal(R.habeaEntConfigured(), false);
     calls.length = 0;
     const gid0 = R.newGlobalId();
     handler = (path) => (path.endsWith('/applyEdits') ? { addResults: [{ success: true, objectId: 1, globalId: gid0 }] } : { count: 0 });
-    const warn = console.warn;
-    console.warn = () => {};
-    try { await R.addRegister(35, { Огноо: 1 }, gid0); } finally { console.warn = warn; }
-    const anon = calls.find((c) => c.path.endsWith('/applyEdits'));
-    assert.ok(anon, 'тохируулаагүй — бичилт явна (production эвдрэхгүй)');
-    assert.equal(anon.p.token, undefined, 'тохируулаагүй — Enterprise токенгүй (нэргүй)');
+    await assert.rejects(() => R.addRegister(35, { Огноо: 1 }, gid0), /Геопортал тохируулагдаагүй/);
+    assert.equal(calls.find((c) => c.path.endsWith('/applyEdits')), undefined, 'тохируулаагүй — бичилт явахгүй');
     R.setEntPortal('https://ent.example/geoportal');
     assert.equal(R.habeaEntConfigured(), true);
   }

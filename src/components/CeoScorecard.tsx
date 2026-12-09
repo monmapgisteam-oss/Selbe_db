@@ -11,7 +11,7 @@ import { useTip } from '@/components/ui';
 import { useAsync, type Async } from '@/lib/useAsync';
 import { num, mnt, pct, PCT_DEC } from '@/lib/format';
 import { roundPctsTo100 } from '@/lib/chartStyle';
-import { LEVEL_TONE, levelLabel, type Level } from '@/lib/kpiLevels';
+import { LEVEL_TONE, PCT_GOOD, PCT_WARN, levelLabel, type Level } from '@/lib/kpiLevels';
 import type { ViewKey } from '@/lib/services';
 import { CEO_KPIS } from '@/lib/ceo/registry';
 import type { KpiResult } from '@/lib/ceo/kpi';
@@ -351,7 +351,7 @@ export function CeoScorecard({ onView }: { onView: (key: ViewKey) => void }) {
         <h2 className={s.title}>{tr('Багц ажлын оноо')}</h2>
         <span className={s.legend}>
           {tr('≥{0} хэвийн · {1}–{2} анхааруулга · <{1} эрсдэлтэй (ХАБЭА: ≥{3} · {4}–{5} · <{4}) · «хүлээгдэж» дата ороогүй · «—» хамааралгүй', SCORE_GOOD, SCORE_WARN, SCORE_GOOD - 1, HSE_GOOD, HSE_WARN, HSE_GOOD - 1)}
-          {' · '}{tr('Газар: төслийн ба бүлгийн дундаж оноо ≥{0} · {1}–{2}; багц ажилд давхцал 0 хэвийн · ≥1 эрсдэлтэй', 95, 80, 94)}
+          {' · '}{tr('Газар: төслийн ба бүлгийн дундаж оноо ≥{0} · {1}–{2}; багц ажилд давхцал 0 хэвийн · ≥1 эрсдэлтэй', PCT_GOOD, PCT_WARN, PCT_GOOD - 1)}
         </span>
       </header>
 
@@ -359,7 +359,7 @@ export function CeoScorecard({ onView }: { onView: (key: ViewKey) => void }) {
         <StatusPanel counts={counts} selected={filter.status} onStatus={toggleStatus} loading={loadingDims.size > 0} />
       )}
 
-      {/* ── Төслийн нийт — 6 бүлэг + нийт; хавтан дарахад тухайн бүлэгт АСУУДАЛТАЙ ажлууд шүүгдэнэ ── */}
+      {/* ── Төслийн нийт — 5 бүлэг + нийт; хавтан дарахад тухайн бүлэгт АСУУДАЛТАЙ ажлууд шүүгдэнэ ── */}
       <div className={s.summary}>
         <div className={`${s.sumTile} ${s.sumTotal}`}>
           <span className={s.sumLabel} title={tr('Бүлэг бүрийн оноо багц ажлын урьдчилсан төсөвт өртгөөр жигнэсэн. Нийт оноо = оноотой бүлгүүдийн дундаж.')}>{tr('Нийт оноо')}</span>

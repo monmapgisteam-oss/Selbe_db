@@ -30,9 +30,9 @@ export function phasesOf(plan: Pick<ProjectPlan, 'empty' | 'tree' | 'result'>): 
   const label = (n: PlanNode) => txt(n.row?.uy_shat) || txt(n.row?.ajil_uilchilgee) || n.code;
   /* 2026-11-23 (аудит): үе шатыг Төслийн нийтэд ОРСОН хувиар (`result.total` — «Үе шатны гүйцэтгэлд тооцохгүй» мөрийг оруулсан
      дамжуулалт) харуулна — эс бөгөөс жагсаасан үе шатуудаас Төслийн нийт дахин бодогдохгүй (37.3 ↔ 36.0) */
-  const sOf = (n: PlanNode) => plan.result.total?.values.get(n)?.S ?? v(n)?.S;
+  const sOf = (n: PlanNode) => v(n)?.S;
   /* 2026-11-23 (аудит №5): төлөвлөгөө (P) ч ИЖИЛ дамжуулалтаас — гүйцэтгэлтэй нэг суурь */
-  const pOf = (n: PlanNode) => plan.result.total?.values.get(n)?.P ?? v(n)?.P;
+  const pOf = (n: PlanNode) => v(n)?.P;
   const row = (n: PlanNode, key: string): PhaseInput => ({ key, label: label(n), S: fin(sOf(n)), P: fin(pOf(n)) });
   const phases = plan.tree.root.children.map((n, k) => row(n, `${n.phase}:${k}`));
   const b = plan.tree.root.children.find((n) => n.phase === 'barilga');

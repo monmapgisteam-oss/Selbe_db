@@ -111,6 +111,8 @@ export type ReportExtra = {
     rows: number;
     /** Нийт төсөв — Excel-ийн НИЙТ хамрах хүрээгээр (2,493,041,880,532 ₮) */
     budget: number;
+    /** 2026-12-07 (12.8): албан ёсны нийт төсөв («Төсөл төлөвлөгөө биелэлт»-ийн «Төслийн нийт») уншигдаагүй — `budget` нь мөрийн нийлбэр (нөөц); тайлан ил анхааруулна */
+    budgetFallback?: boolean;
     orderTotal: number;
     /** Гэрээлсэн дүн — зөвхөн `note === CONTRACTED` мөр, `inTotal` хүрээ (2026-09-21) */
     contractAmount: number;
@@ -234,7 +236,9 @@ export const BAGTS_GAP_PTS = 20;
  * бүтэц» гэдэг байв — нөгөө хэсэг нь ажлын мөргүй үе шат: ТЭЗҮ, зураг төсөл, газар чөлөөлөлтийн нөхөх олговор). `bn` — дүнгийн формат.
  * Зөрүүгүй бол null.
  */
-export function byTypeGapNote(f: Pick<ReportExtra['finance'], 'budget' | 'byTypeTotal'>, bn: (v: number) => string): string | null {
+export function byTypeGapNote(f: Pick<ReportExtra['finance'], 'budget' | 'byTypeTotal' | 'budgetFallback'>, bn: (v: number) => string): string | null {
+  /* 2026-12-07 (12.8, CLAUDE.md 9 · 12): албан ёсны нийт уншигдаагүй бол мөрийн нийлбэрийг тэмдэглэлгүй харуулахгүй */
+  if (f.budgetFallback) return tr('Анхаар: «Төсөл төлөвлөгөө биелэлт»-ийн «Төслийн нийт» уншигдсангүй — нийт төсөв мөрийн нийлбэрээр гарсан, албан ёсны тоо биш.');
   if (!(f.budget > 0)) return null;
   /* Хуучин өгөгдөлд (`outside` алга) — бүх зөрүүг нийт төсөвт ордоггүй мөр гэж үзнэ */
   const outside = f.byTypeTotal.outside ?? Math.max(0, f.byTypeTotal.budget - f.budget);
@@ -500,7 +504,8 @@ async function loadFinanceRaw(): Promise<ReportExtra['finance']> {
   const [rows, ho, official, officialContract, design, landComp] = await Promise.all([
     queryFeatures(CASHFLOW_NEW.url, { where: CF_WORK_WHERE, outFields: ['*'] }),
     queryFeatures(HO_IPC.url, { outFields: [HO_IPC.payFields.amount, HO_IPC.contractFields.pkg, HO_IPC.contractFields.workType] }),
-    loadProjectBudgetTotal(),
+    /* 2026-12-09 (08.4): уншигдаагүй бол `budgetFallback` ⚠ — хэсэг бүхэлдээ унахгүй */
+    loadProjectBudgetTotal().catch(() => null),
     /* 2026-11-19 (аудит): ТТБ-ийн Төслийн нийт «Гэрээний дүн» — ТЭЗҮ · зураг төслийн гэрээ орно */
     loadProjectContractTotal().catch(() => null),
     loadDesignMoney().catch(() => null),
@@ -580,6 +585,7 @@ async function loadFinanceRaw(): Promise<ReportExtra['finance']> {
     rows: master.filter((r) => !FIN_XL_WORK_SKIP.includes(secOf(r))).length,
     /* 2026-11-04: «Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт E (бүхэл ₮) — дашбоард · удирдлагын тайлантай ИЖИЛ */
     budget: official ?? Math.round(sum(F.budget)),
+    budgetFallback: official == null,
     orderTotal: inTotal.reduce((a, r) => a + nn(orderTotalOf(r)), 0),
     /**
      * ГЭРЭЭЛСЭН ДҮН — ЗӨВХӨН «Гэрээлсэн дүн» (`note === CONTRACTED`) мөрөөр

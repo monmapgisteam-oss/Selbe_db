@@ -2013,3 +2013,10 @@ span.blkChip { cursor: default; }
 /* V14 — ХООСОН НҮДНИЙ «—» бодит утгаас бүдэг. Зөвхөн өнгө · жин: өргөн, байрлал ХЭВЭЭР.
    `:not(:hover)` — засах нүдэн дээр хулгана очиход урьдын тод өнгө хэвээр. */
 .row .rowNil:not(:hover):not(:focus-visible) { color: color-mix(in srgb, var(--ink-3) 45%, transparent); font-weight: 400; }
+
+/* 2026-12-08: milestone-ийн тэмдэг — ажлын нэрийн ард; хоцорсон бол улаан (өнгөнөөс гадна title-тай) */
+.msMark { font: inherit; flex: none; display: inline-grid; grid-auto-flow: column; place-items: center; min-width: 22px; height: 22px; margin-left: 2px; padding: 0 3px; font-size: 12px; font-weight: 700; line-height: 1; color: var(--data-ink, var(--moss)); background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); cursor: pointer; }
+.msMark:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.msMark:focus-visible { outline: 2px solid var(--moss); outline-offset: 1px; }
+.msCount { margin-left: 2px; padding: 0 6px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; border: 1px solid var(--line-strong); border-radius: 999px; }
+.msLate { color: var(--bad-ink, var(--bad)); }

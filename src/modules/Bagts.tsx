@@ -13,6 +13,7 @@ import {
   BUILDING, LAYER_BY_ID, PKG_BY_BAGTS, bagtsKey, parcelOidsWhere, BLOCK_LAYER,
 } from '@/lib/services';
 import { mnt, num, pct, tint, NO_DATA } from '@/lib/format';
+import { remainText } from '@/modules/PkgFin';
 import type { Overlap } from '@/lib/parcelOverlap';
 import { commonName } from '@/lib/butetsPacks';
 import { MAP_PKG_ALIAS } from '@/lib/pkgAlias';
@@ -212,7 +213,7 @@ export function PackKpi({
       {
         /* 2026-11-05: PkgFin.TsKpi · PkgFinCard · ExecReport §4-тэй НЭГ томьёо (гэрээлсэн − гэрээт олголт); урьд нь
            төлөвлөгөө − олголт байж 26 багцад зөрж байв */
-        v: fin == null ? '…' : fin.contract > 0 ? mnt(Math.max(0, fin.contract - fin.givenContracted)) : '—',
+        v: fin == null ? '…' : fin.contract > 0 ? remainText(fin.contract, fin.givenContracted) : '—',
         l: tr('олгогдоогүй үлдэгдэл'),
         c: 'var(--warn-ink)',
       },

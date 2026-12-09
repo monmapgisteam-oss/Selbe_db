@@ -57,13 +57,13 @@ export const T_MODES: TModeDef[] = [
     key: 'vehicles',
     get label() { return tr('Машин-зорчилт'); },
     get short() { return tr('Машин'); },
-    get unit() { return tr('машин/ц'); }, icon: 'car', hue: '#fb923c', target: 'building', heatable: true,
+    get unit() { return tr('аялал/ц'); }, icon: 'car', hue: '#fb923c', target: 'building', heatable: true,
   },
   {
     key: 'roadDemand',
     get label() { return tr('Замын эрэлт'); },
     get short() { return tr('Зам'); },
-    get unit() { return tr('машин/ц'); }, icon: 'road', hue: '#f87171', target: 'road', heatable: true,
+    get unit() { return tr('аялал/ц'); }, icon: 'road', hue: '#f87171', target: 'road', heatable: true,
   },
   {
     key: 'busAccess',
@@ -212,7 +212,7 @@ export function tItems(mode: TMode, ctx: TransportCtx): TItem[] {
         name: tr('Хэрчим #{0}', i),
         sub: tr('{0} м', Math.round(ctx.net.edges[i].length / (ctx.net.unitsPerMeter || 1))),
         value: v,
-        text: tr('{0} машин/ц', nf0(v)),
+        text: tr('{0} аялал/ц', nf0(v)),
         t,
         color: tColor(mode, t),
       });
@@ -329,7 +329,7 @@ export function tReadout(mode: TMode, ctx: TransportCtx): TCell[] {
     for (const v of demand.edgeDemand) if (v > 0) loaded++;
     return [
       { k: tr('Ачаалалтай зам'), v: nf0(loaded) },
-      { k: tr('Хамгийн өндөр'), v: nf0(demand.max), unit: tr('машин/ц') },
+      { k: tr('Хамгийн өндөр'), v: nf0(demand.max), unit: tr('аялал/ц') },
       {
         k: tr('Замд холбогдоогүй'),
         v: nf0(demand.unlinked.length),

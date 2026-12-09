@@ -248,7 +248,7 @@ type RawAttrs = { objectid?: number; username?: string; role?: string; views?: s
 /**
  * ИТГЭМЖЛЭГДСЭН SUPER-УУД. `last_edited_user`-ийг сервер өөрөө тавьдаг тул хуурамчлагдахгүй: super мөрийг итгэмжлэгдсэн
  * хүн (анхны админ, эсвэл гинжээр итгэмжлэгдсэн super) сүүлд бичсэн бол л хүчинтэй. Хүснэгт байгууллагад засагдахаар нээлттэй
- * үед ч өөртөө `role:'super'` бичсэн мөр эрх өгөхгүй. Талбар огт ирээгүй (`undefined`) мөрийг шалгах боломжгүй тул итгэнэ.
+ * үед ч өөртөө `role:'super'` бичсэн мөр эрх өгөхгүй. Талбар огт ирээгүй (`undefined`) мөрт итгэхгүй (2026-12-09, 02-11).
  */
 export function trustedSupers(rows: readonly { user: string; editor?: string | null }[], roots: readonly string[]): Set<string> {
   const lc = (s: string) => s.trim().toLowerCase();
@@ -259,7 +259,8 @@ export function trustedSupers(rows: readonly { user: string; editor?: string | n
     for (const r of rows) {
       const u = lc(r.user);
       if (out.has(u)) continue;
-      if (r.editor === undefined || (r.editor != null && chain.has(lc(r.editor)))) {
+      /* 2026-12-09 (02-11): талбар огт ирээгүй (`undefined`) мөр итгэгдэхгүй — `trustRules.rootWritten`-тэй нэг дүрэм */
+      if (r.editor != null && chain.has(lc(r.editor))) {
         out.add(u);
         chain.add(u);
         grew = true;
@@ -287,7 +288,8 @@ function isUserKey(raw: string): boolean {
  * `last_edited_user` = итгэмжлэгдсэн super (анхны админ · кодын админ · үндсэн админы томилсон super) үед л хүчинтэй.
  * 2026-11-24: super мөр ба админы аккаунтын мөрийг зөвхөн үндсэн админ бичнэ (гинжгүй). Хязгаар: админы ганц мөрийг
  * REST-ээр шууд `role` өөрчилбөл «админ байсан» гэдгийг мөрөөс таних боломжгүй — үндсэн админы мөр л үргэлж хамгаалагдана.
- * `last_edited_user`-ийг сервер тавьдаг тул хуурамчлагдахгүй. Талбар ирээгүй / хоосон бол шалгах боломжгүй — итгэнэ (урьдын дүрэм).
+ * `last_edited_user`-ийг сервер тавьдаг тул хуурамчлагдахгүй. Талбар ирээгүй / хоосон бол: энгийн мөрд итгэнэ; super мөр ба админы
+ * аккаунтын мөрд итгэхгүй (2026-12-09, 02-11).
  * Анхаар: дараа нь админ эрхээ хасуулсан хүний бичсэн мөр мөн хүчингүй болно — одоогийн админ дахин хадгалтал (`malformed` 'untrusted').
  *
  * @param rows хүснэгтийн мөрүүд — дор хаяж БҮХ `role = 'super'` мөр орсон байх ёстой (гинжийг тэднээс бодно)
@@ -307,8 +309,11 @@ function trustRules(rows: readonly RawAttrs[]): {
   const activeSuper = (r: RawAttrs) => r.role === 'super' && r.views !== 'removed';
   /* 2026-11-24 (засвар): гинж хасагдав — үндсэн бус админ REST-ээр шинэ админ үүсгэж, үндсэн админыг хасаж чаддаг байв.
      super мөр ба АДМИНЫ аккаунтын бүх мөр (эрх · `__cap__:` · `__flow__:` · багцын хуваарилалт) зөвхөн үндсэн админ бичсэн бол хүчинтэй. */
+  /* 2026-12-09 (02-11): засварлагчийн бүртгэл (`last_edited_user`) хүснэгтэд унтарсан бол super мөр ба админы аккаунтын мөрд
+     ИТГЭХГҮЙ — хэн бичсэнийг мэдэхгүй тул REST-ээр админ үүсгэх боломжтой байв. Админ нь зөвхөн кодын админууд (`roots`) үлдэнэ;
+     энгийн хэрэглэгчийн эрхийн мөр урьдын адил (портал бүхэлдээ хаагдахгүй), самбар анхааруулга хэвээр. */
   const rootWritten = (a: RawAttrs): boolean =>
-    a.last_edited_user === undefined || (a.last_edited_user != null && roots.has(lc(String(a.last_edited_user))));
+    a.last_edited_user != null && roots.has(lc(String(a.last_edited_user)));
   const admins = new Set<string>(roots);
   for (const r of rows) {
     if (activeSuper(r) && r.username && isUserKey(String(r.username)) && rootWritten(r)) admins.add(lc(String(r.username)));

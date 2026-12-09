@@ -53,7 +53,7 @@ const mocks = {
     execFindings: () => [], execAppendix: () => [],
     execFinSplit: () => ({ started: [], zero: [], none: [] }),
   },
-  '@/lib/planProgress': { coverageNote: () => '' },
+  '@/lib/planProgress': { coverageNote: () => '', coverageOk: () => true },
   '@/lib/agent/client': { relayAlive: async () => false },
   '@/lib/dataBus': { invalidateAll: noop },
   '@/lib/execPdf': {

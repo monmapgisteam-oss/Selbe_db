@@ -314,21 +314,16 @@ export function setEntTokenSource(fn: () => string | null): void { entTokenSourc
 /** Enterprise геопорталын хаяг (`NEXT_PUBLIC_ENT_PORTAL_URL`) — тестэд солих боломжтой (`setEntPortal`) */
 let entPortal = ENT_PORTAL;
 export function setEntPortal(url: string): void { entPortal = url; }
-/** Enterprise нэвтрэлт тохируулагдсан эсэх — хоосон бол бичилт урьдын адил НЭРГҮЙ (`entAuth`) */
+/** Enterprise нэвтрэлт тохируулагдсан эсэх — хоосон бол бичилт ХААЛТТАЙ (`entAuth`, 2026-12-09) */
 export const habeaEntConfigured = (): boolean => !!entPortal;
 
-let warnedAnon = false;
 /**
  * Бичилтийн токен (POST биеэр, `token: 'org'` горим — дуудагчийн `token` хэвээр) — сешнгүй бол ШИДНЭ.
+ * 2026-12-09 (09-7): геопорталын хаяг (`NEXT_PUBLIC_ENT_PORTAL_URL`) тохируулаагүй бол ШИДНЭ — урьд нь бичилт токенгүй (нэргүй)
+ * үргэлжилж зөвхөн консолд анхааруулдаг байв (хэн бичсэн нь мэдэгдэхгүй, бичих замын аюул).
  */
 function entAuth(): Record<string, string> {
-  if (!entPortal) {
-    if (!warnedAnon) {
-      warnedAnon = true;
-      console.warn('[habea] NEXT_PUBLIC_ENT_PORTAL_URL тохируулаагүй — ХАБЭА-гийн бичилт Enterprise токенгүй (нэргүй) явна.');
-    }
-    return {};
-  }
+  if (!entPortal) throw new Error(tr('Геопортал тохируулагдаагүй — ХАБЭА-гийн бүртгэл хадгалагдахгүй. Админд мэдэгдэнэ үү.'));
   const t = entTokenSource();
   if (!t) throw new HabeaEntSignInRequired();
   return { token: t };

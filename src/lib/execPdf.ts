@@ -410,7 +410,7 @@ export async function buildExecDoc(
         kpiRow([
           { label: tr('Ажиллаж буй хүн'), value: num(g.hse.workers), sub: g.hse.date ? tr('сүүлийн бүртгэл {0}', g.hse.date) : undefined },
           { label: tr('Техник хэрэгсэл'), value: num(g.hse.equipment), sub: tr('нэгж') },
-          { label: tr('Хүн цаг (ажилтан × 8 цаг, тооцоолсон)'), value: num(g.hse.manHours), sub: tr('сүүлийн бүртгэлийн агшны байдлаар') },
+          { label: tr('Хүн цаг (маягтаар)'), value: num(g.hse.manHours), sub: tr('сүүлийн бүртгэлийн агшны байдлаар') },
         ]),
         note(tr('Тоо нь өдөр тутмын хуримтлал биш, сүүлийн бүртгэлийн агшны байдал.')),
       ] : [note(tr('ХАБ-ын бүртгэл алга, мэдээлэлгүй.'))]),
@@ -435,7 +435,11 @@ export async function buildExecDoc(
           p.planned == null ? '—' : pct(p.planned, 1),
           gapText, paceText)),
       kpiRow([
-        { label: tr('Бодит гүйцэтгэл'), value: p.actual == null ? '—' : pct(p.actual, 1), sub: measuredLabel(p) || undefined },
+        /* 2026-12-09 (12-1): «Төлөвлөсөн», «Зөрүү»-тэй нэг хүрээ — хуваарьгүй багц хасагдсан бол `actualLag` (дэлгэц, инфографиктай адил) */
+        (() => {
+          const av = p.planExcluded.length ? p.actualLag : p.actual;
+          return { label: tr('Бодит гүйцэтгэл'), value: av == null ? '—' : pct(av, 1), sub: [p.planExcluded.length ? tr('(хуваарьтай багцаар)') : '', measuredLabel(p)].filter(Boolean).join(' · ') || undefined };
+        })(),
         { label: tr('Төлөвлөсөн'), value: p.planned == null ? '—' : pct(p.planned, 1), sub: p.planExcluded.length ? tr('(хуваарьтай багцаар)') : tr('хуваариас') },
         coverageOk(p.planCoverage)
           ? { label: tr('Зөрүү'), value: gapPts(p.gap), sub: p.gap == null ? undefined : p.gap >= LATE_GAP ? tr('төлөвлөгөөнөөс хоцорч байна') : p.gap < 0 ? tr('төлөвлөгөөнөөс түрүүлж байна') : tr('хуваарийн дагуу') }

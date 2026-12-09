@@ -1,6 +1,6 @@
 /**
  * ХӨРӨНГӨ ОРУУЛАЛТЫН ГҮЙЦЭТГЭЛ — ХОЁР ТҮВШНИЙ ачаалагч ба цэвэр тооцоо.
- * Эх сурвалж: `HO_IPC` (`HO_guitsetgel_arcgis_csv/196`, амьдаар 52 мөр).
+ * Эх сурвалж: `HO_IPC` (Guitsetgel_talbe / 185, «Гэрээний төлбөрийн бүртгэл»).
  */
 import { HO_IPC, hoAmount, num, pkgKeyOf } from '@/lib/services';
 import { queryFeatures } from '@/lib/query';
@@ -17,7 +17,7 @@ const P = HO_IPC.payFields;
 const HO_TTL = 60_000;
 
 /**
- * 45 мөрийг БҮТНЭЭР татна.
+ * «Гэрээний төлбөрийн бүртгэл» (185)-ийн бүх мөрийг БҮТНЭЭР татна.
  */
 export const loadHoRows = cached(
   () => queryFeatures(HO_IPC.url, {

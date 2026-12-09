@@ -344,7 +344,7 @@ export async function saveParcel(
 
   await applyAll(PARCEL_LEFT.url, PARCEL_OID, {
     updates: [{ [PARCEL_OID]: before.oid, ...d }],
-  });
+  }, { cap: 'gazar' });
 
   invalidate('PARCEL_LEFT');
   return 1;

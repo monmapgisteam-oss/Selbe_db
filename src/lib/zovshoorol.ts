@@ -56,6 +56,8 @@ export type Zov = {
    * БҮРТГЭГДСЭН ЦАГ (ms) — «хэдэн хоног хүлээгдэж байна»-ыг тоолох суурь.
    */
   since?: number | null;
+  /** 2026-12-09 (10-12): серверт хадгалсан `bagts_kod` (талбар ирээгүй бол `undefined`) — `diffZov` бодит утгатай жишнэ */
+  bagtsKod?: string | null;
 };
 
 const str = (v: unknown): string => (v == null ? '' : String(v).trim());
@@ -320,6 +322,7 @@ export async function loadZovResult(): Promise<{ rows: Zov[] | null; error: Erro
         out.push({
           oid: Number.isFinite(oidRaw) && oidRaw > 0 ? oidRaw : 0,
           bagts: str(a[F.bagts]),
+          ...('bagts_kod' in a ? { bagtsKod: str(a.bagts_kod) || null } : {}),
           shat: Number(a[F.shat]) || 0,
           ner: str(a[F.ner]),
           selbe: str(a[F.selbe]),
@@ -363,6 +366,7 @@ export async function loadOneZov(oid: number): Promise<Zov | null> {
   return {
     oid: Number.isFinite(oidRaw) && oidRaw > 0 ? oidRaw : 0,
     bagts: str(a[F.bagts]),
+    ...('bagts_kod' in a ? { bagtsKod: str(a.bagts_kod) || null } : {}),
     shat: Number(a[F.shat]) || 0,
     ner: str(a[F.ner]),
     selbe: str(a[F.selbe]),
@@ -450,11 +454,17 @@ export function diffZov(before: Zov, d: ZovDraft): Record<string, unknown> {
   const next = zovAttrs(d);
   const prev = zovAttrs({ ...before, tolov: before.tolov === 'unknown' ? d.tolov : before.tolov });
   if (before.tolov === 'unknown') prev[F.tolov] = null;
+  /* 2026-12-09 (10-12): багцын нэр ба код — СЕРВЕРИЙН бодит утгатай жишнэ (стандарт бус нэр, хоосон код бусад засвартай хамт засагдана) */
+  prev[F.bagts] = before.bagts;
+  if (before.bagtsKod !== undefined) prev.bagts_kod = before.bagtsKod;
   const norm = (v: unknown): unknown => (v == null || v === '' ? null : v);
   for (const k of Object.keys(next)) {
     if (norm(prev[k]) !== norm(next[k])) out[k] = next[k];
   }
   if (d.tolov == null) delete out[F.tolov];
+  /* Багцын нэр/код ЗӨВХӨН хэлбэрээрээ ялгаатай (ижил багц) бол дангаараа бичихгүй — бусад засвартай хамт л засагдана */
+  const keys = Object.keys(out);
+  if (keys.length && keys.every((k) => k === F.bagts || k === 'bagts_kod') && canonPkg(before.bagts) === canonPkg(d.bagts)) return {};
   return out;
 }
 
@@ -704,8 +714,9 @@ export function validateZov(
   if (!Number.isInteger(d.shat) || d.shat < 1) {
     e.shat = tr('Дараалал нь 1-ээс эхлэх бүхэл тоо байна.');
   } else {
+    /* 2026-12-09 (10-11): серверийн шалгалттай (`slotRows`) нэг дүрэм — стандарт нэрээр (`canonPkg`) жишнэ */
     const dup = all.find(
-      (r) => r.oid !== d.oid && r.bagts === d.bagts.trim() && r.shat === d.shat,
+      (r) => r.oid !== d.oid && canonPkg(r.bagts) === canonPkg(d.bagts.trim()) && r.shat === d.shat,
     );
     if (dup) e.shat = tr('{0}-д {1}-р дараалал «{2}»-д аль хэдийн эзлэгдсэн.', d.bagts, String(d.shat), dup.ner);
   }

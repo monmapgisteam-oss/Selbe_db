@@ -25,7 +25,7 @@ export const SCOPED_SYSTEMS: readonly ScopedSys[] = ['huvaari', 'obyem', 'ajil',
 export type DerivedSys = ScopedSys;
 
 /**
- * ХУВААРИЛАЛТААС ГАРДАГГҮЙ таван эрх — зөвхөн нэрээр, унтраалгаар олгоно.
+ * ХУВААРИЛАЛТААС ГАРДАГГҮЙ эрхүүд (одоо 18) — зөвхөн нэрээр, унтраалгаар олгоно.
  */
 export const PLAIN_CAPS: readonly CapKey[] = ['zovshoorol', 'finEdit', 'finRow', 'ipcCreate', 'ipcApprove', 'gazar', 'hamaaral', 'habeaData', 'docsUpload', 'docsGroups', 'zuragEdit', 'zahiramjEdit', 'songonEdit', 'zovshoorolTtbEdit', 'ashiglaltEdit', 'dulaanEdit', 'ttbSwitch', 'aiAgent'];
 

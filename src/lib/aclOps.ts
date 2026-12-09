@@ -877,7 +877,9 @@ export async function runOp(
   const who = op.user ? norm(op.user) : '';
   if (who) bump(who, 1);
   try {
-    const r = op.run();
+    /* 2026-12-09 (02-2): үйлдэл эрхийн шалгуураар ШИДВЭЛ (`requireSuper` · `requireRootForAdmin`) — баригдаагүй алдаа биш, мэдэгдэл */
+    let r: ReturnType<typeof op.run>;
+    try { r = op.run(); } catch (e) { setErr((e as Error)?.message || String(e)); return false; }
     if (!r.ok) { setErr(r.error ?? ''); return false; }
     setErr('');
     const [a, b] = await Promise.all([r.sync ?? Promise.resolve(true), r.granted ?? Promise.resolve(true)]);

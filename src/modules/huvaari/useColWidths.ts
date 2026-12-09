@@ -13,7 +13,7 @@ export type ColKey = 'des' | 'work' | 'gs' | 'ge' | 'gd' | 'ps' | 'pe' | 'pd' | 
 
 const LS = 'selbe-huvaari-colw';
 /** CSS хувьсагч · анхдагч · доод · дээд (px) — `huvaari.module.css`-ийн `.gSide`-тэй ИЖИЛ анхдагч */
-const DATE = { def: 72, min: 72, max: 140 };
+const DATE = { def: 80, min: 72, max: 140 };
 const DAYS = { def: 40, min: 34, max: 90 };
 const RES = { def: 44, min: 28, max: 100 };
 const SPEC: Record<ColKey, { v: string; def: number; min: number; max: number }> = {

@@ -131,7 +131,7 @@ const CASES = [
   { name: 'LocaleToggle', load: () => import('@/components/LocaleToggle'), pick: (m) => m.LocaleToggle, props: {}, map: false },
   { name: 'ZoneFilter', load: () => import('@/components/ZoneFilter'), pick: (m) => m.ZoneFilter, props: { zone: null, setZone: noopFn } },
   { name: 'MapCanvas', skip: 'ArcGIS MapView-г useLayoutEffect-д үүсгэдэг — SSR markup нь хоосон контейнер, стубаар зурах нь утгагүй' },
-  { name: 'AgentChat', skip: 'WebSocket/EventSource реле шаарддаг, SSR-д агуулгагүй' },
+  { name: 'AgentChat', skip: 'реле рүү fetch-ээр хандана (сүлжээ шаарддаг), SSR-д агуулгагүй' },
   { name: 'DocViewer', load: () => import('@/components/DocViewer'), pick: (m) => m.DocViewer, props: { open: true, onClose: noopFn }, map: false },
 
   { name: 'Dashboard', load: () => import('@/modules/Dashboard'), pick: (m) => m.Dashboard,

@@ -15,7 +15,7 @@ import { queryFeatures } from '@/lib/query';
 import { applyAll } from '@/lib/tableWrite';
 import { canPublicSync } from '@/lib/caps';
 import { currentUser } from '@/lib/who';
-import { loadProjectPlan } from '@/lib/projectPlanInputs';
+import { loadProjectPlan, registerFailed } from '@/lib/projectPlanInputs';
 import { loadHoRows, groupHo } from '@/lib/ipc';
 import { loadWorkforceDays } from '@/lib/ceo/workforce';
 import { loadLandStatus } from '@/lib/land';
@@ -139,7 +139,8 @@ export async function computePublicTables(): Promise<{ tables: Partial<PublicTab
   } else {
     const p = plan.value;
     if (p.failed.length) failed.push(`plan: ${p.failed.join(', ')}`);
-    if (fin.status === 'fulfilled') tables.sanhuu = sanhuuRows(p, { paid: fin.value.paid, paidPct: fin.value.paidPct });
+    /* 2026-12-07 (08.4): «Зургийн бүртгэл» уншигдаагүй үед нийт төсөв хадгалсан мөрөөр бодогддог (албан ёсны биш) — `sanhuu` бичихгүй, хүснэгт хэвээр */
+    if (p.failed.includes(registerFailed(true, false)[0])) { /* бичихгүй */ } else if (fin.status === 'fulfilled') tables.sanhuu = sanhuuRows(p, { paid: fin.value.paid, paidPct: fin.value.paidPct });
     else fail('sanhuu', fin.reason);
     /* 2026-11-11 (аудит): дутуу уншигдсан төлөвлөгөөгөөр нийгмийн дэд бүтцийг 0% гэж бичихгүй (`guitsetgel`-тэй нэг дүрэм) */
     if (!p.failed.length) tables.niigem = niigemRows(p);
@@ -222,7 +223,7 @@ async function writeTable(t: keyof PublicTables, wanted: readonly PubRow[], now:
   if (emptyWipe(current, wanted)) throw new Error('хоосон үр дүнгээр бүх мөрийг устгахгүй');
   const d = diffRows(current, wanted, PUBLIC_KEYS[t], HAS_STAMP[t], now);
   if (d.adds.length || d.updates.length || d.deletes.length) {
-    await applyAll(url, SELBE_PUBLIC.oid, { adds: d.adds, updates: d.updates, deletes: d.deletes });
+    await applyAll(url, SELBE_PUBLIC.oid, { adds: d.adds, updates: d.updates, deletes: d.deletes }, { system: 'publicSync' });
   }
   return { adds: d.adds.length, updates: d.updates.length, deletes: d.deletes.length };
 }

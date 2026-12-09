@@ -1,6 +1,7 @@
 /**
  * CSV ба ТЕКСТ ФАЙЛ ТАТАХ — жижиг, хамааралгүй туслах (2026-10-01, «хэрэглэгч: бүгдийг зас»).
  */
+import { dayKey } from './format';
 
 /** Нэг нүд — `null`/`undefined` → ХООСОН (0 БИШ — null ≠ 0) */
 export function csvCell(v: unknown): string {
@@ -31,8 +32,7 @@ export function downloadText(filename: string, text: string, mime: string): void
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** Файлын нэрийн огноо — `2026-10-01` (орон нутгийн цагаар) */
+/** Файлын нэрийн огноо — `2026-10-01`, 2026-12-09 (01-17): Улаанбаатарын өдрөөр (`format.dayKey`) */
 export function fileDate(d = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return dayKey(d.getTime());
 }

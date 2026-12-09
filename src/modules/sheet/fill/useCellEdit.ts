@@ -91,6 +91,24 @@ export function useCellEdit(p: {
       f(vol), f(arch ?? 0), f(staged + other), f(draft), f(rem));
   };
   /**
+   * «ҮЛДЭГДЛИЙГ БҮРЭН БӨГЛӨХ» (2026-12-08) — нүдэнд бичих НЭМЭЛТ (бүтэн нарийвчлалаар): Обьём − архив − хяналтад.
+   * Одоогийн ноорог тооцогдохгүй (товч нь түүнийг орлоно). Үлдэгдэл байхгүй (≤ 0) эсвэл Обьёмгүй бол `null`.
+   * «Хувь» горимд хувиар (`commit` хувь хүлээдэг).
+   */
+  const remainFill = (r: SheetRow, b: number, base?: SheetRow): string | null => {
+    if (r.group || !volMode(r, b)) return null;
+    const vol = r.vol != null && r.vol > 0 ? r.vol : null;
+    if (vol == null) return null;
+    const volOf = (x: SheetRow) => x.obyem[b] ?? (x.act[b] != null ? (x.act[b] as number) * vol : null);
+    const arch = volOf(base ?? r);
+    const staged = base ? (volOf(r) ?? 0) - (arch ?? 0) : 0;
+    const ri = reviewInc.get(cellKey(r.oid, b));
+    const other = ri?.n != null ? ri.n : ri?.a != null ? ri.a * vol : 0;
+    const rem = remainOf(vol, arch, staged + other, 0);
+    if (rem == null || !(rem > vol * 1e-9 + 5e-7)) return null;
+    return fillMode === "pct" ? String((rem / vol) * 100) : String(rem);
+  };
+  /**
    * ОБЬЁМЫН нүд бичигдэх үү — талбар нь байгаа БҮХ ажлын мөрд ТИЙМ.
    * Хуудсан дээрх ЦОРЫН ГАНЦ бөглөх цэг (мөрийн Обьёмоос гадна).
    */
@@ -561,7 +579,7 @@ export function useCellEdit(p: {
   return {
     volMode, pctOnly, cellSeed, prevHint, commit, pasteBlock, nextEditable, nextBlockEditable,
     /* 2026-10-01 */
-    remainHint, confirmPaste, cancelPaste,
+    remainHint, remainFill, confirmPaste, cancelPaste,
     /* 2026-10-09 (аудит №3) */
     clearLocked,
   };

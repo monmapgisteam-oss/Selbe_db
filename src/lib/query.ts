@@ -1,6 +1,6 @@
 import { t as tr } from '@/lib/i18nCore';
 import {
-  tokenParam, devToken, devWriteAllowed, devWriteOpen, isWriteEndpoint, DEV_WRITE_BLOCKED, ensureFreshToken, isTokenError, describeArcgisError, refreshAfterTokenError, isPortalUrl,
+  tokenParam, devToken, devWriteAllowed, devWriteOpen, isDevReadEndpoint, isWriteEndpoint, DEV_WRITE_BLOCKED, ensureFreshToken, isTokenError, describeArcgisError, refreshAfterTokenError, isPortalUrl,
   lastRefreshFail, sessionDead,
 } from '@/lib/authToken';
 import { writeEpoch } from '@/lib/dataBus';
@@ -167,7 +167,8 @@ async function attemptRequest(
   const userTok = hostOk ? tokenParam() : {};
   if (always && !hostOk) warnForeignHost(full);
   /* Dev токен ЗӨВХӨН уншина — admin токеноор production-д бичихгүй (нарийн зөвшөөрөл: `devWriteAllowed`) */
-  if (userTok.token && userTok.token === devToken() && !readReq && isWriteEndpoint(full) && !devWriteAllowed(full, p) && !devWriteOpen()) {
+  /* 2026-12-09 (01-14): зөвшөөрөгдсөн унших төгсгөлийн жагсаалтаар (`isDevReadEndpoint`) — нэрийн хоригийн жагсаалтаар биш */
+  if (userTok.token && userTok.token === devToken() && !readReq && !isDevReadEndpoint(full) && !devWriteAllowed(full, p) && !devWriteOpen()) {
     throw new ArcGISError(DEV_WRITE_BLOCKED(), full);
   }
   const body = always

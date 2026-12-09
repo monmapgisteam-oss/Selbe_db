@@ -19,7 +19,8 @@ import {
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 1, 12);
 const z = (o) => ({
-  oid: 1, bagts: 'Багц 1', shat: 1, ner: 'x', selbe: '', tolov: TOLOV.wait, ognoo: null,
+  /* 2026-12-09 (10-12): стандарт нэр — стандарт бус нэр засварт засагдана (доор шалгана) */
+  oid: 1, bagts: 'Багц-1', shat: 1, ner: 'x', selbe: '', tolov: TOLOV.wait, ognoo: null,
   dugaar: '', baiguullaga: '', hariutsagch: '', tailbar: '', since: null, ...o,
 });
 
@@ -117,6 +118,11 @@ console.log('✅ харагдац: хоосон төлөв · шүүлт · тэ
   assert.deepEqual(diffZov(row, draft({})), { [F.tolov]: TOLOV.wait },
     'танигдаагүй серверийн төлөв ЗААВАЛ бичигдэнэ (сонголт ижил мэт харагдсан ч)');
   assert.deepEqual(diffZov(row, draft({ tolov: null })), {}, 'төлөв сонгоогүй (null) бол бичихгүй');
+  /* 2026-12-09 (10-12): серверт стандарт бус нэр / хоосон код — бусад засвартай хамт засагдана */
+  const odd = z({ oid: 9, bagts: 'Багц 1', bagtsKod: null });
+  const dOdd = diffZov(odd, { ...odd, tolov: TOLOV.wait, ner: 'y' });
+  assert.equal(dOdd[F.bagts], 'Багц-1', 'стандарт нэрээр дахин бичнэ');
+  assert.ok('bagts_kod' in dOdd, 'хоосон код бичигдэнэ');
   const known = z({ oid: 9, tolov: TOLOV.wait, dugaar: '', selbe: '' });
   assert.deepEqual(diffZov(known, { ...known }), {}, "'' ↔ '' — ялгаа алга");
   assert.deepEqual(diffZov(known, { ...known, dugaar: 'A-1' }), { [F.dugaar]: 'A-1' });
@@ -177,7 +183,7 @@ console.log("✅ diffZov: танигдаагүй төлөв · null/'' хэви�
 
     /* засвар — ялгаагүй бол сүлжээ хөндөхгүй */
     calls.length = 0;
-    const before = { ...draft, oid: 7, since: null };
+    const before = { ...draft, bagts: 'Багц-1', oid: 7, since: null }; // сервер стандарт нэртэй (10-12)
     assert.equal(await saveZov({ ...draft, oid: 7 }, before), 7);
     assert.equal(edits().length, 0, 'өөрчлөлтгүй засвар бичигдэхгүй');
     /* засвар — зөвхөн өөрчлөгдсөн талбар */

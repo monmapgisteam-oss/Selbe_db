@@ -108,7 +108,8 @@ async function fetchFeats(url: string, where: string, wkid: number, layerId: str
       where,
       returnGeometry: 'true',
       outSR: String(wkid),
-      maxAllowableOffset: String(GEN_M),
+      /* 2026-12-09 (03-14): ерөнхийлөлт `outSR`-ийн нэгжээр — газарзүйн (градус) SR-д 0.1° болохоос сэргийлж хасна */
+      ...(wkid >= 4000 && wkid < 5000 ? {} : { maxAllowableOffset: String(GEN_M) }),
     };
     if (meta) {
       params.outFields = meta.oid;

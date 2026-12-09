@@ -12,7 +12,8 @@ import type { MirRow, CheckMark } from '@/lib/mir';
 export const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
-const day = (ms: number | null) => (ms == null ? '' : new Date(ms).toLocaleDateString('sv-SE'));
+/* 2026-12-09 (09-4): Улаанбаатарын өдрөөр (UTC+8) — хөтчийн цагийн бүсээс үл хамаарна */
+const day = (ms: number | null) => (ms == null ? '' : new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10));
 const dot = (ms: number | null) => (ms == null ? '' : day(ms).replace(/-/g, '.'));
 
 const CSS = `
@@ -123,7 +124,7 @@ export function mirSheetHtml(m: MirRow, logo: string, photos: { url: string; not
   <div class="title"><img src="${esc(logo)}" alt="" style="height:46px"><h1>МАТЕРИАЛЫН ҮЗЛЭГ ШАЛГАЛТЫН ХУУДАС<small>Material inspection checklist</small></h1></div>
   <table class="hdr">
     <tr><td><b>Төслийн нэр</b><small>/Project Name:</small></td><td>Сэлбэ дэд төвийн орон сууцны иж бүрэн цогцолбор хорооллын төсөл</td>
-        <td><b>Баримт бичгийн дугаар</b><small>/FIC No:</small></td><td>${esc(m.docNo)}</td></tr>
+        <td><b>Баримт бичгийн дугаар</b><small>/MIR No:</small></td><td>${esc(m.docNo)}</td></tr>
     <tr><td><b>Захиалагч</b><small>/Client:</small></td><td>"Сэлбэ хорин минутын хот корпорац" ХХК</td>
         <td><b>Багц №</b><small>/packageNo:</small></td><td>${esc(m.pkgLabel)}</td></tr>
     <tr><td><b>Гүйцэтгэгч</b><small>/Contractor:</small></td><td>${esc(m.contractor)}</td>

@@ -448,6 +448,29 @@ async function readLegacy(url: string, legacyKey: string): Promise<{ at: number;
   return { at: num(a[COL.at]) as number, payload: a[COL.payload] as string };
 }
 
+/**
+ * «ГҮЙЦЭТГЭЛ БӨГЛӨХ» НООРОГТ БИЧИХ ЭРХ (2026-12-09, 06-2 — хуваарийн ноорогийн `planWriteDenied`-ийн адил): урьд нь зөвхөн
+ * «нэвтэрсэн эсэх» шалгадаг тул зөвхөн харах эрхтэй хүн функцийг шууд дуудаж аль ч багцын ноорогийг хоосолж чаддаг байв. Тэр
+ * багцад урсгалын аль нэг шатанд томилогдсон, тэр шатанд «Зөвхөн харна» биш хүн л бичнэ (гүйцэтгэгч бөглөнө, хянагч засна).
+ * Node · нэвтрэлт унтраалттай үед чөлөөтэй (`companyDeny`-тэй адил). @returns алдааны бичвэр, эрхтэй бол null
+ */
+async function perfWriteDenied(pkgKey: string): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const [{ AUTH }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }, { STAGE_ORDER }, { PKGS }] = await Promise.all([
+      import('./services'), import('./who'), import('./guitsetgelAcl'), import('./scopedAcl'), import('./hyanalt'), import('@/modules/sheet/bagts.pkg'),
+    ]);
+    if (!AUTH.appId) return null;
+    const me = currentUser();
+    if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
+    const group = PKGS.find((p) => p.key === pkgKey)?.group ?? pkgKey;
+    if (STAGE_ORDER.some((st) => scopeHas(bagtsFor(me, st), group) && !isViewOnly(me, st))) return null;
+    return tr('Та «{0}» багцын гүйцэтгэлийг бөглөх эрхгүй — ноорог зөвхөн энэ хөтчид үлдэнэ.', group);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 /* ══════════════ ХУВААРИЙН НООРОГ (`plan:<төрөл>:<багц>` → `n:plan:…`) ══════════════ */
 
 /**
@@ -816,6 +839,8 @@ export async function perfRead(pkg: string): Promise<RemoteDraftRead> {
  */
 export async function perfSave(pkg: string, payload: string, frameOverride?: Frame): Promise<RemoteSaveResult> {
   if (draftWriteLocked()) return { ok: false, error: LOCKED() };
+  const denied = await perfWriteDenied(pkg);
+  if (denied) return { ok: false, error: denied };
   const dkey = perfDkey(pkg);
   const img = imgOf(dkey);
   const frame = frameOverride ?? frames.get(pkg) ?? null;

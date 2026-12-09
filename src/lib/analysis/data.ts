@@ -16,7 +16,7 @@ import type Geometry from '@arcgis/core/geometry/Geometry';
 
 type GeomArg = __esri.GeometryUnion;
 import type Polygon from '@arcgis/core/geometry/Polygon';
-import { layerUrl, LAYER_BY_ID, ZONE_FIELDS, zoneCanon, zoneRefValues, zoneType, SELBE_ET } from '@/lib/services';
+import { layerUrl, LAYER_BY_ID, ZONE_FIELDS, zoneCanon, zoneRefValues, zoneType } from '@/lib/services';
 import { register } from '@/lib/dataBus';
 import { classifyBuilding, buildingTrips } from './transport';
 import {
@@ -322,8 +322,8 @@ export async function loadAnalysis(onProgress: Progress = () => {}): Promise<Ana
   ], true);
 
   onProgress(tr('Ногоон байгууламж…'), 38);
-  const GREEN_DATA_URL = `${SELBE_ET}/114`;
-  const green = await fetchAll(GREEN_DATA_URL, ['refname_12', 'SHAPE__Area'], true);
+  /* selbe_ET / 114 — каталогийн «Ногоон байгууламж» (`nogoon`) */
+  const green = await fetchAll(url('nogoon'), ['refname_12', 'SHAPE__Area'], true);
 
   onProgress(tr('Нийтийн тээврийн зогсоол…'), 50);
   const failed: string[] = [];
@@ -720,7 +720,7 @@ export function computeRaw(
       parking: !planMissing && z.parkingNeed && z.parkingNeed > 0 ? (z.parkingSupply / z.parkingNeed) * 100 : null,
       /**
        * НОГООН — ХОЁР ТУСДАА үзүүлэлт, нягтшилтай ЯГ ижил хос:
-       *   · `green`    — нэг ОРШИН СУУГЧид ногдох м² (БНБД 8.2, жинтэй)
+       *   · `green`    — нэг ОРШИН СУУГЧид ногдох м² (Барилгын норм ба дүрэм 8.2, жинтэй)
        *   · `greenCap` — нэг ХҮЧИН ЧАДАЛД ногдох м² (лавлагаа, жингүй)
        */
       green: z.residentPop > 0 ? z.greenM2 / z.residentPop : null,

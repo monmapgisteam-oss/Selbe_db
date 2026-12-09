@@ -129,6 +129,14 @@ ok('2026-11-09: олон багцын мөр («Багц-1-2») гишүүд н�
     assert.equal(b.paidContracted, 20, '80 × 100 / 400');
     assert.equal(b.paidOther, 60);
   });
+  ok('2026-12-09 (08.16): өөр үе шат, өөр гэрээний мөр жинд орохгүй — `splitListPay`-тай нэг шүүлт', () => {
+    const extra = [
+      { ...CF({ oid: 25, pkg: 'БАГЦ-11', note: CONTRACTED, contract: 5000, sec: '5' }), uy_shat: 'Ажлын зураг төсөл', geree_dugaar: 'Г-10' },
+      { ...CF({ oid: 26, pkg: 'БАГЦ-10', note: CONTRACTED, contract: 9000, sec: '5' }), uy_shat: 'Барилга угсралт', geree_dugaar: 'Г-99' },
+    ];
+    const d = paidShareOf([...cfL, ...extra], hoL);
+    assert.equal(d.paidContracted, 80, 'хуваарьт ороогүй зургийн / өөр гэрээний мөр хувийг бууруулахгүй');
+  });
   ok('таарах багцгүй жагсаалт — өмнөх дүрмээр гадуурх', () => {
     const c = paidShareOf(cfL, [HO({ oid: 1, code: 'X', pkg: 'БАГЦ-31, 32', dun: 9 })]);
     assert.equal(c.paidContracted, 0);

@@ -196,10 +196,10 @@ export function levelOf(score: number | null | undefined): number {
   return SCORE_LEVELS.findIndex((L) => s >= L.min && s < L.max);
 }
 
-/* ══════════════════ БНБД — нягтралын норматив ══════════════════ */
+/* ══════════════════ Барилгын норм ба дүрэм — нягтралын норматив ══════════════════ */
 
 /**
- * БНБД 30-01-24, ХҮСНЭГТ 6.1 — барилгажилтын нягтралын норматив ДЭЭД хязгаар.
+ * Барилгын норм ба дүрэм 30-01-24, ХҮСНЭГТ 6.1 — барилгажилтын нягтралын норматив ДЭЭД хязгаар.
  */
 export const DENSITY_BY_TYPE: Record<string, { label: string; farMax: number; bcrMax: number }> = {
   'Орон сууцны бүс': {
@@ -287,7 +287,7 @@ export type Indicator = {
   /** Бүсийн TOROL-оос дээд хязгаарыг авах талбар (Хүснэгт 6.1) */
   byType?: 'farMax' | 'bcrMax';
   /**
-   * ЛАВЛАГААНЫ үзүүлэлт — БНБД-д норм нь заагаагүй тул оноогддоггүй.
+   * ЛАВЛАГААНЫ үзүүлэлт — Барилгын норм ба дүрэмд норм нь заагаагүй тул оноогддоггүй.
    */
   ref?: boolean;
   /**
@@ -304,7 +304,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('Нэг хүнд ногдох ногоон байгууламж'); },
     get short() { return tr('Ногоон талбай'); },
     get unit() { return tr('м²/хүн'); },
-    get norm() { return tr('БНБД 30-01-24, Хүснэгт 8.2 — хорооллын ногоон байгууламж 6.0 м²/хүн'); },
+    get norm() { return tr('Барилгын норм ба дүрэм 30-01-24, Хүснэгт 8.2 — хорооллын ногоон байгууламж 6.0 м²/хүн'); },
     mode: 'higher',
     weight: 16,
     hardMin: 0,
@@ -323,7 +323,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('Нэг хүчин чадалд ногдох ногоон байгууламж'); },
     get short() { return tr('Ногоон (чадал)'); },
     get unit() { return tr('м²/хүн'); },
-    get norm() { return tr('Лавлагаа — үйлчилгээний хүчин чадалд ногдох ногоон (БНБД-д норм заагаагүй)'); },
+    get norm() { return tr('Лавлагаа — үйлчилгээний хүчин чадалд ногдох ногоон (Барилгын норм ба дүрэмд норм заагаагүй)'); },
     mode: 'higher',
     weight: 0,
     ref: true,
@@ -335,7 +335,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('Хүн амын нягтшил (оршин суугч)'); },
     get short() { return tr('Нягтшил'); },
     get unit() { return tr('хүн/га'); },
-    get norm() { return tr('БНБД 30-01-24, 6.9 — 4–16 давхар хороолол: 300–450 хүн/га-аас ихгүй'); },
+    get norm() { return tr('Барилгын норм ба дүрэм 30-01-24, 6.9 — 4–16 давхар хороолол: 300–450 хүн/га-аас ихгүй'); },
     mode: 'band',
     weight: 24,
     hardMin: 40, optMin: 300, optMax: 450, hardMax: 700,
@@ -351,7 +351,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('Хүчин чадлын нягтшил'); },
     get short() { return tr('Хүчин чадал'); },
     get unit() { return tr('хүн/га'); },
-    get norm() { return tr('Лавлагаа — үйлчилгээний багтаамжийн нягтрал (БНБД-д норм заагаагүй)'); },
+    get norm() { return tr('Лавлагаа — үйлчилгээний багтаамжийн нягтрал (Барилгын норм ба дүрэмд норм заагаагүй)'); },
     mode: 'band',
     weight: 0,
     ref: true,
@@ -363,7 +363,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('FAR — Барилгажилтын нягтралын коэффициент'); },
     short: 'FAR',
     unit: '',
-    get norm() { return tr('БНБД 30-01-24, Хүснэгт 6.1 — бүсийн төрлөөр өөр ДЭЭД хязгаар'); },
+    get norm() { return tr('Барилгын норм ба дүрэм 30-01-24, Хүснэгт 6.1 — бүсийн төрлөөр өөр ДЭЭД хязгаар'); },
     mode: 'lower',
     weight: 19,
     byType: 'farMax',
@@ -376,7 +376,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('BCR — Барилгажилтын нягтрал'); },
     short: 'BCR',
     unit: '%',
-    get norm() { return tr('БНБД 30-01-24, Хүснэгт 6.1 — бүсийн төрлөөр өөр ДЭЭД хязгаар'); },
+    get norm() { return tr('Барилгын норм ба дүрэм 30-01-24, Хүснэгт 6.1 — бүсийн төрлөөр өөр ДЭЭД хязгаар'); },
     mode: 'lower',
     weight: 8,
     byType: 'bcrMax',
@@ -389,7 +389,7 @@ export const INDICATORS: Indicator[] = [
     get name() { return tr('Зогсоолын хангамж'); },
     get short() { return tr('Зогсоол'); },
     unit: '%',
-    get norm() { return tr('БНБД 30-01-24, 10.32 — дахин төлөвлөлтөд өрх бүрд 1.0 зогсоол'); },
+    get norm() { return tr('Барилгын норм ба дүрэм 30-01-24, 10.32 — дахин төлөвлөлтөд өрх бүрд 1.0 зогсоол'); },
     mode: 'higher',
     weight: 10,
     hardMin: 0, target: 100,
@@ -489,7 +489,7 @@ export type GreenSource = 'perPerson' | 'share' | 'buffer';
 
 export type GreenOpt = {
   source: GreenSource;
-  /** м² нэг оршин суугчид (БНБД 8.2 — хорооллын норм 6.0) */
+  /** м² нэг оршин суугчид (Барилгын норм ба дүрэм 8.2 — хорооллын норм 6.0) */
   perPerson: number;
   /** Бүсийн талбайн хэдэн хувь ногоон байх вэ (%) */
   share: number;
@@ -543,7 +543,7 @@ export const LOCATION_EXCLUDE_OIDS = new Set<number>([
 ]);
 
 export const GREEN_SOURCES: { key: GreenSource; label: string; short: string }[] = [
-  { key: 'perPerson', get label() { return tr('Нэг хүнд ногдохоор (БНБД 6 м²/хүн)'); }, get short() { return tr('6 м²/хүн'); } },
+  { key: 'perPerson', get label() { return tr('Нэг хүнд ногдохоор (Барилгын норм ба дүрэм 6 м²/хүн)'); }, get short() { return tr('6 м²/хүн'); } },
   { key: 'share', get label() { return tr('Талбайн эзлэх хувиар (30% ногоон)'); }, get short() { return tr('талбайн %'); } },
   { key: 'buffer', get label() { return tr('Нөлөөллийн бүс'); }, get short() { return tr('нөлөөллийн бүс'); } },
 ];

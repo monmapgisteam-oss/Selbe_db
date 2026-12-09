@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { loadSensors, outOfRange, UB_OFFSET_MS } from '../src/lib/sensors.ts';
+import { loadSensors, outOfRange, SENSOR_STALE_H, UB_OFFSET_MS } from '../src/lib/sensors.ts';
 
 /**
  * Мэдэгдлийн цагийн тамга — Улаанбаатарын цагаар (+08:00, зуны цаггүй).
@@ -26,8 +26,8 @@ const TO = String(process.env.IOT_ALERT_CHATS ?? process.env.TELEGRAM_ALLOWED ??
 /** Төлөвийн санах ой — давтан мэдэгдэхээс сэргийлнэ */
 const STATE_FILE = process.env.IOT_STATE_FILE || 'iot-watch-state.json';
 
-/** Хэдэн цагийн дараа «хуучирсан» гэж үзэх вэ (порталын дүрэмтэй ИЖИЛ) */
-const STALE_H = Number(process.env.IOT_STALE_HOURS ?? 24);
+/** Хэдэн цагийн дараа «хуучирсан» гэж үзэх вэ — анхдагч нь порталын `SENSOR_STALE_H` */
+const STALE_H = Number(process.env.IOT_STALE_HOURS ?? SENSOR_STALE_H);
 
 /** Шууд ажиллуулсан уу (`node tools/iot-watch.mjs`) — шалгалт (`iot-watch.check.mjs`) импортлоход сүлжээ, гаралтгүй (2026-11-27) */
 const IS_MAIN = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
@@ -39,6 +39,13 @@ if (IS_MAIN && !TOKEN) {
 if (IS_MAIN && !TO.length) {
   console.error('✗ IOT_ALERT_CHATS (эсвэл TELEGRAM_ALLOWED) хоосон байна.');
   process.exit(1);
+}
+/* 2026-12-09 (04-16): `iot-verify`-тэй адил токен дамжуулна — IoT_sensor байгууллагын хүрээнд хаалттай бол токенгүй уншилт
+   бүх мэдрэгчийг «down» гэж худал дохио өгдөг байв. Зөвхөн уншина (бичилтийн хамгаалалт). */
+if (IS_MAIN) {
+  const { installTokenInjection, installWriteGuard, loadAdminTokens } = await import('./liveFetch.mjs');
+  installWriteGuard({ stubAppTables: false });
+  installTokenInjection(loadAdminTokens());
 }
 
 const loadState = () => {

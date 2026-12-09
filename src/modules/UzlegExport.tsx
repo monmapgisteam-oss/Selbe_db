@@ -332,7 +332,7 @@ function UzlegExportDialog({ initialKind, scope, onClose, onAction, onIncident }
           <div>
             <h2 id="uz-exp-title" className={x.title}>{tr('Үзлэгийн тайлан татах')}</h2>
           </div>
-          <button type="button" className={x.close} onClick={onClose} aria-label={tr('Хаах')}>
+          <button type="button" className={x.close} onClick={onClose} aria-label={tr('Хаах')} disabled={lock}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           </button>
         </header>

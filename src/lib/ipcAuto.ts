@@ -4,7 +4,7 @@
  * ЗАРЧИМ (хэрэглэгчийн шийдвэр 2026-09-09): «ho гүйцэтгэлийн дата гүйцэтгэл
  * бөглөгдөхөд нэмэгдэх ёстой». Гүйцэтгэл 6 шатын (`REVIEW_STAGES`; 2026-10-09
  * аудит №6 — урьд «4 шат» гэж бичигдсэн байв) хяналт дамжиж архивт
- * ормогц `HO_guitsetgel` үйлчилгээнд IPC мөр АВТОМАТААР нэмэгдэнэ.
+ * ормогц «Гэрээний төлбөрийн бүртгэл» (Guitsetgel_talbe / 185)-д IPC мөр АВТОМАТААР нэмэгдэнэ.
  */
 import { HO_IPC, num, pkgKeyOf } from '@/lib/services';
 import { LINK_FIELDS } from '@/lib/ipcLink';
@@ -258,10 +258,34 @@ export function cumUneThrough(rows: readonly Row[], cur: Row, une: number | null
 }
 
 export function autoZoruu(rows: readonly Row[], cur: Row, une: number | null): number | null {
-  if (une == null || num(cur[P.amount]) == null) return null;
-  const paid = cumPaidThrough(rows, cur);
+  if (une == null) return null;
+  /* Хуучин урсгал: AUTO мөрд санхүү `dun` нөхсөн — IPC дугаарын дарааллаар (хэвээр). `dun` хоосон бол: гэрээнд `PAY|…` мөр
+     байвал шинэ урсгал (`paidByDay`), эс бөгөөс хуучин урсгалын «хараахан төлөгдөөгүй» — null */
+  const paid = num(cur[P.amount]) != null ? cumPaidThrough(rows, cur)
+    : rows.some((r) => isPayRowId(r) && codeOf(r) === codeOf(cur)) ? paidByDay(rows, cur) : null;
   const cum = cumUneThrough(rows, cur, une);
   return paid == null || cum == null ? null : paid - cum;
+}
+
+/** 185-д IPC баталгаажуулалтын төлбөрийн мөр (`ipcDocTable.PAY_PREFIX` — тэр модуль энэ модулийг импортолдог тул энд давтав) */
+const isPayRowId = (r: Row): boolean => String(r[P.id] ?? '').trim().startsWith('PAY|');
+
+/**
+ * 2026-12-09 (08.22): ШИНЭ УРСГАЛ — AUTO мөрд `dun` бичигддэггүй (баталгаажуулалт `PAY|код|дугаар` мөр нэмдэг), тул зөрүү
+ * үргэлж null байв. Олгосон = тэр гэрээний (`geree_kod`) гүйцэтгэлийн төлбөрийн мөрүүдийн `dun` нийлбэр (`cumPaidThrough`-ийн олонлог), төлбөрийн
+ * огноо нь AUTO мөрийн өдрөөс хойш биш (`PAY|…` ба өмнөх бүртгэлийн мөр). Ийм мөр огт алга бол null (төлөгдөөгүй — 0 биш).
+ */
+function paidByDay(rows: readonly Row[], cur: Row): number | null {
+  const code = codeOf(cur);
+  const day = payMs(cur[P.payDate]);
+  let acc: number | null = null;
+  for (const r of rows) {
+    if (r === cur || r[P.kind] !== HO_IPC.kinds.work || codeOf(r) !== code) continue;
+    if (payMs(r[P.payDate]) > day) continue;
+    const v = num(r[P.amount]);
+    if (v != null) acc = (acc ?? 0) + v;
+  }
+  return acc;
 }
 
 /**
@@ -335,7 +359,9 @@ export function planAuto(rows: readonly Row[], a: AutoIpc): AutoPlan {
   /* 2026-11-05 (аудит): түгжигдсэн мөр бүхэл тоогоор хадгалагдсан тул үлдэгдэл ±0.5 ₮ · ±0.001 дотор = шинэ ажилгүй
      (хоосон «Гүйцэтгэл» карт үүсгэхгүй) */
   if (others.length && Math.abs(net.obyem ?? 0) < 1e-3 && Math.abs(net.une ?? 0) < 0.5) return { op: 'skip', why: 'no-data' };
-  return { op: 'insert', attrs: autoInsert(net, same.length + 1) };
+  /* 2026-12-07 (08.21): дагавар = одоо байгаа ХАМГИЙН ИХ дагавар + 1 — дунд мөр устсан үед байгаа дугаартай давхцахгүй */
+  const maxSeq = same.reduce((m, r) => { const p = String(r[P.id] ?? '').split('|'); const q = p.length > 3 ? Number(p[p.length - 1]) : 1; return Number.isFinite(q) && q > m ? q : m; }, 0);
+  return { op: 'insert', attrs: autoInsert(net, maxSeq + 1) };
 }
 
 /**

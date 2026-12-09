@@ -19,7 +19,7 @@ import { CASHFLOW_NEW, HO_IPC, IPC_DOC, num } from '@/lib/services';
 import { contractCancelled, sameContractRows } from '@/lib/ipc';
 import { entDeletePdf, entSearch, entUploadPdf } from '@/lib/entDocs';
 import { runHoSyncAfter } from '@/lib/hoSync/sync';
-import { cfMatches, hoPkgParts, phasesOf } from '@/lib/hoSync/compute';
+import { cfMatches, hoPkgParts, PH_DESIGN, phasesOf } from '@/lib/hoSync/compute';
 import { userError } from '@/components/ui';
 import { EntSignIn, useEntSession } from '@/components/EntSignIn';
 import { downloadIpcDocPdf, downloadIpcFlowPdf } from '@/lib/ipcFlowPdf';
@@ -547,6 +547,11 @@ export function IpcFlowPanel({
       }
       invalidate('HO_IPC');
     }
+    /* 2026-12-09 (08.22): шинэ төлбөрийн мөр AUTO мөрүүдийн «зөрүү»-д орно — тэр гэрээний зөрүүг дахин бодно (унавал батлалт хэвээр) */
+    if (e.pay) {
+      const { refreshAutoZoruu } = await import('@/lib/ipcAutoWrite');
+      await refreshAutoZoruu(String(e.pay[HO_IPC.contractFields.code] ?? code)).catch(() => undefined);
+    }
     try {
       await applyAll(IPC_DOC.url, IPC_DOC.oid, { updates: [e.doc] }, APPROVE_CAP);
     } catch (x) {
@@ -829,11 +834,12 @@ export function ContractCancelButton({ code, pays, cfRows, docs }: { code: strin
   const phases = phasesOf(pays.map((r) => String(r[HO_IPC.contractFields.workType] ?? '').trim()).find(Boolean) ?? '');
   const nos = new Set(pays.map((r) => String(r[HO_IPC.contractFields.contractNo] ?? '').trim()).filter(Boolean));
   const dead = contractCancelled(pays);
-  const rows = cfRows.filter((r) => {
+  const ownRows = (src: readonly Row[]): Row[] => src.filter((r) => {
     if (String(r[CF.amountNote] ?? '').trim() !== 'Гэрээлсэн дүн') return false;
     const no = String(r[CF.contractNo] ?? '').trim();
     return no ? nos.has(no) : (!nos.size || !dead) && cfMatches(r, parts, phases);
   });
+  const rows = ownRows(cfRows);
   /* Бүрэн цуцлагдсан гэрээнд товч алга; хагас цуцлагдсан (182 бичигдээгүй үлдсэн) бол дахин оролдоно */
   if (dead && !rows.length) return null;
   const go = async () => {
@@ -849,7 +855,11 @@ export function ContractCancelButton({ code, pays, cfRows, docs }: { code: strin
     setErr(null);
     try {
       /* 2026-11-18: дарах мөчид сервероос дахин уншина — дэлгэц хуучирсан үед төлбөр нь олгогдсон гэрээг цуцлахгүй */
-      const e = contractCancelFresh(await freshPays(code, pays), rows, await freshDocs(code));
+      /* 2026-12-09 (08-23): «Төсөл төлөвлөгөө биелэлт»-ийн мөрүүдийг ч дарах мөчид шинээр уншиж ижил дүрмээр шүүнэ */
+      const cfNow = ownRows(await queryFeatures(CASHFLOW_NEW.url, {
+        where: `${CF.amountNote} = N'Гэрээлсэн дүн'`, outFields: ['*'], orderBy: `${CASHFLOW_NEW.oid} ASC`,
+      }));
+      const e = contractCancelFresh(await freshPays(code, pays), cfNow, await freshDocs(code));
       if (!e.ok) {
         setErr(tr('Энэ гэрээнд IPC үүссэн эсвэл төлбөр олгогдсон байна — цуцлах боломжгүй. Хуудсыг шинэчилнэ үү.'));
         invalidate('HO_IPC', 'IPC_DOC');
@@ -898,7 +908,9 @@ export function ContractDialog({ cfRows, onClose }: { cfRows: readonly Row[]; on
   /** Гэрээ Cashflow-д хадгалагдсан — дахин оролдоход зөвхөн урьдчилгааны алхам явна */
   const [cfSaved, setCfSaved] = useState(false);
   const [cfFirst] = useState(cfRows);
-  const options = useMemo(() => cfFirst.filter((r) => String(r[CF.amountNote] ?? '').trim() !== 'Гэрээлсэн дүн' && String(r[CF.pkg] ?? '').trim()), [cfFirst]);
+  /* 2026-12-07 (08.1, CLAUDE.md 13): ТЭЗҮ · «Ажлын зураг төсөл» үе шатын мөр сонголтод орохгүй — зургийн гэрээ, төлбөр зөвхөн «Зургийн бүртгэл»-ээр */
+  const options = useMemo(() => cfFirst.filter((r) => String(r[CF.amountNote] ?? '').trim() !== 'Гэрээлсэн дүн' && String(r[CF.pkg] ?? '').trim()
+    && !PH_DESIGN.includes(String(r[CF.phase] ?? '').trim())), [cfFirst]);
   const rowOf = (oid: number) => cfFirst.find((r) => Number(r[CASHFLOW_NEW.oid]) === oid);
   const toggle = (oid: number) => setItems((xs) => (xs.some((x) => x.oid === oid)
     ? xs.filter((x) => x.oid !== oid)

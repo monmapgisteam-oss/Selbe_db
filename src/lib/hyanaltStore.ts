@@ -1914,6 +1914,18 @@ export async function apply(a: {
       const moved = await movedSince(a.oid, cur, a.stage);
       if (moved) { emit(); return { ok: false, error: moved }; }
     }
+    /* 2026-12-09 (07-12): эцсийн шатны БУЦААЛТ — бичихийн яг өмнө архивлах тэмдгийг ДАХИН шална. Эхний шалгалтаас хойш
+       өөр хянагч батлаж архивлаж эхэлсэн бол буцаалт бичигдэхгүй (архивын дараа буцаалт дарагдах цонхыг хаана) */
+    if (returning && !nextReview(a.stage)) {
+      const { readSubmissionByOid, markFresh } = await import('./submission');
+      const sr2 = await readSubmissionByOid(Number(cur[F.sheetOid]));
+      if (!sr2.ok) return { ok: false, error: sr2.error };
+      const s2 = sr2.sub;
+      if (s2 && (s2.done || s2.payload.archiveOid != null || (s2.payload.archiving && markFresh(s2.payload.archiving)))) {
+        emit();
+        return { ok: false, error: ARCHIVED_NO_RETURN() };
+      }
+    }
 
     try {
       if (!alreadyTransferred) await updateDecision(writeBase, attrs);
@@ -2224,8 +2236,12 @@ export async function recheck(
   if (verdict === 'ok') {
     const base = prev;
     const ergelt = base[F.ergelt] + 1;
+    /* 2026-12-09 (07-11): эх мөрийн дугаар 0 (хуучин мөр, `hyanaltSubmit`) үед өөр ажлын мөр таарч шийдвэрийг хаадаг байв —
+       тэр үед ажлын нэр ба компаниар ч тулгана */
+    const sameWork = (r: typeof base): boolean => Number(base[F.sheetOid]) > 0
+      || (canonPkgText(r[F.ajil]) === canonPkgText(base[F.ajil]) && String(r[F.company] ?? '').trim() === String(base[F.company] ?? '').trim());
     const twin = ROWS.some((r) => r[F.sheetOid] === base[F.sheetOid]
-      && sameBagts(r[F.bagts], base[F.bagts]) && r[F.ergelt] === ergelt);
+      && sameBagts(r[F.bagts], base[F.bagts]) && r[F.ergelt] === ergelt && sameWork(r));
     if (twin) { emit(); return { ok: false, error: STALE() }; }
     {
       const moved = await movedSince(oid, prev, by);

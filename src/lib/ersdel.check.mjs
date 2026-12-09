@@ -172,7 +172,8 @@ const get = (st, key) => buildMetrics(st, NOW).find((m) => m.key === key);
  *    тул ЧИМЭЭГҮЙ 0 ₮ гардаг байв. Одоо: тэнхлэг (`et:5`) → ЕТ-ийн 2.5 тэрбум ₮/км,
  *    ирмэг → `null` («тодорхойгүй», нийтэд орохгүй); нэгж-геометр зөрвөл `null`. */
 {
-  assert.equal(classOf('road', 'line'), 'roadEdge');
+  /* 2026-12-09 (04-1): «Авто зам» (`road`) нь «Замын тэнхлэг»-тэй нэг давхарга (selbe_ET/102) — нэг ангилал */
+  assert.equal(classOf('road', 'line'), 'roadAxis');
   assert.equal(classOf('roadOld', 'line'), 'roadEdge');
   assert.equal(classOf('et:5', 'line'), 'roadAxis');
   assert.equal(DAMAGE_RATE.roadAxis.rate, 2_500_000, 'DATA_DICTIONARY: км тутамд 2.5 тэрбум (м тутамд 2,500,000 төгрөг)');

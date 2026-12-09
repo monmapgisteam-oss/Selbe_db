@@ -22,7 +22,7 @@ import { loadZuragBurtgel, loadPlanPkgs, bulegLabel, groupByBudget, groupZ, subL
 import { queryFeatures } from '@/lib/query';
 import { EntSignIn, useEntSession } from '@/components/EntSignIn';
 import { Data, userError } from '@/components/ui';
-import { isTezuBuleg } from '@/lib/zuragPlan';
+import { zKindOf, zKindOfBuleg, type ZKind } from '@/lib/zuragPlan';
 import s from './zuragTosol.module.css';
 
 const CAP = { cap: 'zuragEdit' as const };
@@ -36,13 +36,13 @@ const msOf = (v: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date
 
 export function ZuragBurtgel({ canEdit, scope }: {
   canEdit: boolean;
-  /** 2026-11-16 (хэрэглэгч: «зураг төслөөс ТЭЗҮ-г салга»): `tezu` = зөвхөн 001 бүлэг, `zurag` = бусад; өгөөгүй бол бүгд */
-  scope?: 'tezu' | 'zurag';
+  /** 2026-11-16 (хэрэглэгч: «зураг төслөөс ТЭЗҮ-г салга»); 2026-12-07: 3 хэсэг — `tezu` = 001 бүлэг, `tosov` = төсөв (005), `zurag` = бусад; өгөөгүй бол бүгд */
+  scope?: ZKind;
 }) {
   const q = useAsync(loadZuragBurtgel, []);
   return (
     <Data q={q} loading={tr('Ачаалж байна…')} minH={240}>
-      {(rows) => <Body key={scope ?? 'all'} scope={scope} rows={scope ? rows.filter((r) => isTezuBuleg(r.buleg) === (scope === 'tezu')) : rows} canEdit={canEdit} />}
+      {(rows) => <Body key={scope ?? 'all'} scope={scope} rows={scope ? rows.filter((r) => zKindOf(r) === scope) : rows} canEdit={canEdit} />}
     </Data>
   );
 }
@@ -91,7 +91,7 @@ type Edit = Record<string, string>;
 const editOf = (r: ZRow): Edit => Object.fromEntries(EF.map((e) => [e.k, e.get(r)]));
 type Add = { buleg: string; ded: string; bagts: string; ner: string; shifr: string };
 
-function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?: 'tezu' | 'zurag' }) {
+function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?: ZKind }) {
   const sess = useEntSession();
   const [find, setFind] = useState('');
   const [pkg, setPkg] = useState('');
@@ -305,8 +305,11 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
     const buleg = add?.buleg.trim() ?? '';
     if (!add || !add.ner.trim() || !buleg) { setErr(tr('Бүлэг ба баримтын нэрийг бөглөнө үү.')); return; }
     /* Харагдацад таарахгүй бүлэг (ТЭЗҮ = «001…») бол нөгөө табд орж «алга болно» — урьдчилан хэлнэ */
-    if (scope && isTezuBuleg(buleg) !== (scope === 'tezu')) {
-      setErr(scope === 'tezu' ? tr('ТЭЗҮ-ийн бүлэг «001»-ээр эхэлнэ.') : tr('«001»-ээр эхэлсэн бүлэг ТЭЗҮ-ийн табд харагдана — өөр бүлэг бичнэ үү.'));
+    if (scope && zKindOfBuleg(buleg) !== scope) {
+      setErr(scope === 'tezu' ? tr('ТЭЗҮ-ийн бүлэг «001»-ээр эхэлнэ.')
+        : scope === 'tosov' ? tr('Төсвийн бүлэг «005»-аар эхэлнэ.')
+          : zKindOfBuleg(buleg) === 'tezu' ? tr('«001»-ээр эхэлсэн бүлэг ТЭЗҮ-ийн табд харагдана — өөр бүлэг бичнэ үү.')
+            : tr('«005»-аар эхэлсэн бүлэг «Төсөв» табд харагдана — өөр бүлэг бичнэ үү.'));
       return;
     }
     void run(async () => {
@@ -365,7 +368,7 @@ function Body({ rows, canEdit, scope }: { rows: ZRow[]; canEdit: boolean; scope?
           <button type="button" className={s.ghost} onClick={() => setShut(new Set())}>{tr('Бүгдийг дэлгэх')}</button>
           <span className={s.spacer} />
           {canEdit && !sess && <EntSignIn compact />}
-          {canEdit && <button type="button" className={s.ghost} disabled={busy} onClick={() => setAdd({ buleg: bulegs[0] ?? (scope === 'tezu' ? '001. ' : ''), ded: '', bagts: '', ner: '', shifr: '' })}>{tr('+ Зураг нэмэх')}</button>}
+          {canEdit && <button type="button" className={s.ghost} disabled={busy} onClick={() => setAdd({ buleg: bulegs[0] ?? (scope === 'tezu' ? '001. ' : scope === 'tosov' ? '005. ' : ''), ded: '', bagts: '', ner: '', shifr: '' })}>{tr('+ Зураг нэмэх')}</button>}
           <button type="button" className={s.ghost} disabled={busy} onClick={() => invalidate('ZURAG_BURTGEL')} title={tr('Дахин ачаалах')} aria-label={tr('Дахин ачаалах')}>↻</button>
         </div>
         {(err || msg) && <div className={s.bar}>{err && <span className={s.err} role="alert">{err}</span>}{msg && <span className={s.ok} role="status">{msg}</span>}</div>}

@@ -134,6 +134,8 @@ export type FloodData = {
   speed: (s: number, i: number) => number;
   /** Нэг нүдний БҮХ зүсмэл дэх гүн ба хурд — цаг хугацааны бяцхан график */
   series: (i: number) => { depth: number[]; speed: number[] };
+  /** 2026-12-09 (04-10): голын цагираг уншигдаагүй — голдрилын прожиг, голын оролтгүй загварчлал (UI анхааруулна) */
+  riverMissing?: boolean;
   /** Web Mercator цэг → торын индекс. Гадна талд `null`. */
   indexAt: (x: number, y: number) => number | null;
   /**

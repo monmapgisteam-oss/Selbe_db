@@ -143,7 +143,7 @@ export function buildReportDoc(
         [th(tr('Үзүүлэлт')), th(tr('Утга'), true)],
         [td(tr('Орон сууцны блок')), td(num(blocks), true)],
         [td(tr('Өрхийн орон сууц')), td(ail, true)],
-        [td(tr('Барилгын явц')), td(pct(overall.pct, 2), true)],
+        [td(tr('Орон сууцны блокийн явц')), td(pct(overall.pct, 2), true)],
         [td(tr('Захирамжаар батлагдсан дүн')), td(tr('{0} ₮', bn(finance.orderTotal)), true)],
         [td(tr('Гэрээгээр байгуулагдсан дүн')), td(tr('{0} ₮', bn(finance.contractAmount)), true)],
         [td(tr('Бодитоор олгосон санхүүжилт'), false, TOTAL), td(finance.paid == null ? '—' : tr('{0} ₮', bn(finance.paid)), true, TOTAL)],
@@ -241,7 +241,7 @@ export function buildReportDoc(
         [th(tr('Багц')), th(tr('Блок')), th(tr('Гүйцэтгэл'), true)],
         ...progress.slowest.map((b): TableCell[] => [td(tr(b.bagts)), td(b.block), td(pct(b.pct, 2), true)]),
       ] }, layout: tableLayout },
-      note(tr('Дундаж нь блок бүрийг тэнцүү жинтэйгээр тооцсон; 2-р хэсгийн багцын гүйцэтгэлтэй нэг эх сурвалжаас гарна.')),
+      note(tr('Үе шат бүрийн дундаж нь блок бүрийг тэнцүү жинтэйгээр тооцсон; «Нийт» мөр нь багцын жигнэсэн дундаж. 2-р хэсгийн багцын гүйцэтгэлтэй нэг эх сурвалжаас гарна.')),
 
       ...section('7', tr('Санхүүжилтийн явц'),
         tr('{0} багц ажлын төсөв, гэрээний дүнг ажлын төрлөөр харуулав.', num(finance.rows))),

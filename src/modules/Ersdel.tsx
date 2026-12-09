@@ -59,7 +59,7 @@ import {
   type HazardKey, type LevelKey, type Metric, type Station, type StationLive,
 } from '@/lib/ersdel';
 import {
-  airBands, bandsExtent, damageOf, floodBands, floodExtent, windFactor,
+  MAX_GEOM, airBands, bandsExtent, damageOf, floodBands, floodExtent, windFactor,
   type Band, type DamageRow,
 } from '@/lib/ersdelGeom';
 import {
@@ -580,7 +580,8 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
       const p = simulateFlood(lv, (pr) => subs.forEach((f) => f(pr)), a, ac.signal);
       const fresh = { p, subs, ac, users: 0 };
       map.set(key, fresh);
-      p.then((d) => cachePut(key, d), () => {})
+      /* 2026-12-09 (04-10): голын мэдээлэлгүй үр дүнг кэшлэхгүй — «Дахин ажиллуулах» бодитоор дахин бодно */
+      p.then((d) => { if (!d.riverMissing) cachePut(key, d); }, () => {})
         .finally(() => { if (map.get(key) === fresh) map.delete(key); });
       ent = fresh;
     }
@@ -1804,7 +1805,7 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                           {tr('{0} мин', num(flood.minuteAt(slice), 1))}
                         </span>
                       </div>
-                      {/* Тухайн агшны БОДИТ үзүүлэлт — эх 4096 тороос бодогдсон */}
+                      {/* Тухайн агшны БОДИТ үзүүлэлт — загварчлалын тороос (`FloodData.meta`) бодогдсон */}
                       <Stats cols={3}>
                         <Stat value={num(flood.meta.stats[slice].wetHa, 1)} unit={tr('га')}
                           label={tr('Усанд автсан')} accent />
@@ -2385,6 +2386,11 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                                 num(FLOOD_LEVELS[result.level].reach))}
                       </Note>
                     )}
+                    {result.hazard === 'flood' && flood?.riverMissing && (
+                      <Note>
+                        {tr('Голын голдрилын мэдээлэл уншигдсангүй — загварчлал голын оролтгүй, зөвхөн борооны усаар бодогдов. Дахин ажиллуулна уу.')}
+                      </Note>
+                    )}
                     {result.src === 'catalog' && (
                       <Note>
                         {tr('Зурагт объектын давхарга идэвхтэй байгаагүй тул каталогоос сонгосон {0} давхаргаар тооцов.', num(result.layers + result.failed.length))}
@@ -2392,7 +2398,7 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                     )}
                     {result.src === 'base' && (
                       <Note>
-                        {tr('Зурагт давхарга асаагаагүй тул үнэлгээний ҮНДСЭН БАГЦААР (барилга, зам, явган зам, дугуйн зам, гүүр, ногоон, мод, тоглоом) тооцов. Каталогоос давхарга асаавал ЗӨВХӨН тэдгээрээр тооцно.')}
+                        {tr('Зурагт давхарга асаагаагүй тул үнэлгээний ҮНДСЭН БАГЦААР (барилга, зам, явган зам, дугуйн зам, гүүр, ногоон, мод, тоглоом, дулаан, ус, бохир, цахилгааны шугам) тооцов. Каталогоос давхарга асаавал ЗӨВХӨН тэдгээрээр тооцно.')}
                       </Note>
                     )}
                     <Note>
@@ -2427,7 +2433,7 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                     {result.rows.some((r) => r.truncated) && (
                       <Note>
                         {tr('{0} давхарга тайрагдсан — CSV/GeoJSON-д тэдгээрийн зөвхөн эхний {1} объект орно (бүтэн тоо нь «total_n» баганад).',
-                          num(result.rows.filter((r) => r.truncated).length), num(1200))}
+                          num(result.rows.filter((r) => r.truncated).length), num(MAX_GEOM))}
                       </Note>
                     )}
                     {sum.unknownCost > 0 && (
@@ -2481,7 +2487,7 @@ export function Ersdel({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) 
                               {r.truncated && (
                                 <span
                                   className={e.trunc}
-                                  title={tr('Тоо бүтэн. Хэмжээ ба үнэлгээ нь эхний 1,200 объектын дунджаар бүтэн тоонд шатлуулсан ТООЦОО — зурагт ч эхний 1,200 л улаанаар харагдана.')}
+                                  title={tr('Тоо бүтэн. Хэмжээ ба үнэлгээ нь эхний {0} объектын дунджаар бүтэн тоонд шатлуулсан ТООЦОО — зурагт ч эхний {0} л улаанаар харагдана.', num(MAX_GEOM))}
                                 >
                                   {tr('түүврээр тооцсон')}
                                 </span>

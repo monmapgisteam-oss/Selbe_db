@@ -1142,7 +1142,7 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
   const [pastePrev, setPastePrev] = useState<PastePrev | null>(null);
   const {
     volMode, pctOnly, cellSeed, prevHint, commit, pasteBlock, nextEditable, nextBlockEditable,
-    remainHint, confirmPaste, cancelPaste, clearLocked,
+    remainHint, remainFill, confirmPaste, cancelPaste, clearLocked,
   } = useCellEdit({
     sc, fillMode, pending, setPending, edit, setEdit, setErr, warn, done, reviewInc, revert, mineRef, touchMine,
     locked, noEdit, canPerf, perfWhy: noPerfWhy, busy, editing, rowsAll, vis, hidden, nBld,
@@ -1355,7 +1355,9 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
       reloadHy();
       const who = ar.sub?.payload.user?.trim() || tr('Өөр хэрэглэгч');
       if (staged && !staged.done && staged.payload.fillMs !== todayFillMs) {
-        tell('ok', tr('{0} илгээв — таны дэлгэц шинэчлэгдлээ', who));
+        /* 2026-12-09 (06-5): буцаасан илгээлтийг засаж байх үед мөрийг ЗОРИУД солихгүй (засвар хэвээр) — зөвхөн хяналтын мэдээлэл
+           (`reloadHy`) шинэчлэгдсэн тул мэдэгдэл ч түүнийг хэлнэ («таны дэлгэц шинэчлэгдлээ» гэж худал хэлдэг байв) */
+        tell('ok', tr('{0} илгээв — хяналтын мэдээлэл шинэчлэгдлээ, таны засвар хэвээр', who));
         return;
       }
       const r0 = rows.find((r) => r.oid >= 0);
@@ -1582,8 +1584,14 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
     unstick();
     pubEpochRef.current += 1;
     try {
-      if ((await pullNow(pkg.key)) === 'changed') {
+      const pulled = await pullNow(pkg.key);
+      if (pulled === 'changed') {
         warn(tr('Ноорог шинэчлэгдлээ — шалгаад дахин илгээнэ үү'));
+        return;
+      }
+      /* 2026-12-09 (06-6): алсын ноорог уншигдаагүй бол хамтран бөглөгчийн сүүлийн нүд илгээлтэд орохгүй үлдэж болно — асууна */
+      if (pulled === 'fail' && !(await askConfirm(tr('Хамтран бөглөгчийн ноорог уншигдсангүй — тэдний сүүлийн засвар энэ илгээлтэд орохгүй байж магадгүй. Үргэлжлүүлэх үү?'), { ok: tr('Үргэлжлүүлэх') }))) {
+        warn(tr('Илгээлт зогсов — ноорог уншигдсаны дараа дахин илгээнэ үү'));
         return;
       }
       /* ── СУУРЬ ЖААЗ ─────────────────────────────────────────────────────
@@ -2451,7 +2459,7 @@ export default function FillNew({ view }: { view?: SheetView } = {}) {
                 inputRef={inputRef} prevHint={prevHint} val={val} commit={commit} nextEditable={nextEditable}
                 nextBlockEditable={nextBlockEditable} pendDate={pendDate} setPick={setPick} asOf={asOf} asOfOrig={asOfOrig}
                 warn={warn}
-                restoring={restoringUi} remainHint={remainHint} pastePrev={pastePrev} extra={extra} compact={compact} clearLocked={clearLocked}
+                restoring={restoringUi} remainHint={remainHint} remainFill={remainFill} pastePrev={pastePrev} extra={extra} compact={compact} clearLocked={clearLocked}
                 maBlock={maBlock}
                 matNorms={matNorms}
                 winGap={winGap}

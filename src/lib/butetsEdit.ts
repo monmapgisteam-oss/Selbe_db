@@ -279,7 +279,7 @@ export async function saveGeometry(
   if (geometry == null) throw new Error(tr('Геометр зураагүй байна'));
   await applyAll(meta.url, meta.oidField, {
     updates: [{ [meta.oidField]: Math.trunc(oid), geometry }],
-  });
+  }, { cap: 'butets' });
 }
 
 /** Геометрийн бүх координатыг дарааллаар нь (x/y/z/m · points · paths · rings) — spatialReference хамаарахгүй */
@@ -471,7 +471,7 @@ export async function applyAttrs(
   if (!Object.keys(attrs).length) return;
   await applyAll(meta.url, meta.oidField, {
     updates: [{ [meta.oidField]: Math.trunc(oid), ...attrs }],
-  });
+  }, { cap: 'butets' });
 }
 
 /**
@@ -480,7 +480,7 @@ export async function applyAttrs(
 export async function deleteRow(meta: LayerMeta, oid: number): Promise<void> {
   requireLayer(meta);
   if (!meta.canDelete) throw new Error(tr('Энэ давхарга устгахыг зөвшөөрөхгүй байна'));
-  await applyAll(meta.url, meta.oidField, { deletes: [Math.trunc(oid)] });
+  await applyAll(meta.url, meta.oidField, { deletes: [Math.trunc(oid)] }, { cap: 'butets' });
 }
 
 /**
@@ -515,7 +515,7 @@ export async function createRow(
 
   const r = await applyAll(meta.url, meta.oidField, {
     adds: [{ ...attrs, geometry }],
-  });
+  }, { cap: 'butets' });
   const oid = r.oids[0];
   if (oid == null) throw new Error(tr('Шинэ объект үүссэн ч дугаар нь ирсэнгүй'));
   return oid;
@@ -540,7 +540,7 @@ export async function saveRow(
 
   await applyAll(meta.url, meta.oidField, {
     updates: [{ [meta.oidField]: Math.trunc(oid), ...d }],
-  });
+  }, { cap: 'butets' });
   return n;
 }
 
@@ -605,7 +605,7 @@ async function writeUpdatesEach(
 ): Promise<RowsResult & { stopped?: string }> {
   const oidOf = (u: Record<string, unknown>) => Math.trunc(Number(u[meta.oidField]));
   try {
-    await applyAll(meta.url, meta.oidField, { updates });
+    await applyAll(meta.url, meta.oidField, { updates }, { cap: 'butets' });
     return { done: updates.map(oidOf), failed: [] };
   } catch (e) {
     if (isLostResponse(e) || (e as ArcGISError | null)?.sessionExpired === true) throw e;
@@ -615,7 +615,7 @@ async function writeUpdatesEach(
   for (let i = 0; i < updates.length; i += 1) {
     const u = updates[i];
     try {
-      await applyAll(meta.url, meta.oidField, { updates: [u] });
+      await applyAll(meta.url, meta.oidField, { updates: [u] }, { cap: 'butets' });
       out.done.push(oidOf(u));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -701,7 +701,7 @@ export async function saveRows(
     try {
       await applyAll(meta.url, meta.oidField, {
         updates: part.map((oid) => ({ [meta.oidField]: Math.trunc(oid), ...attrs })),
-      });
+      }, { cap: 'butets' });
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
       (err as Error & { done?: number[] }).done = done.slice();

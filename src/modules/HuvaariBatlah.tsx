@@ -361,7 +361,7 @@ export function HuvaariBatlah({
    */
   const returnStuck = useCallback(async (x: PlanSubmission) => {
     const why = (reason.get(x.oid) ?? '').trim();
-    if (busy || !why) return;
+    if (busy || !reasonOk(why)) return;
     if (!(await askConfirm(tr('Гацсан (хэсэгчлэн бичигдсэн) илгээлтийг буцаах уу? Эх хуудсанд аль хэдийн бичигдсэн огноо ХЭВЭЭР үлдэнэ — зохиогч тэдгээрийг мэдэж засаад дахин илгээнэ.'), { ok: tr('Буцаах') }))) return;
     if (!alive.current) return;
     setBusy(true); setErr(''); setNote('');

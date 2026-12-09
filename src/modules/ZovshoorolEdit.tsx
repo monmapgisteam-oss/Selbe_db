@@ -9,6 +9,7 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { t as tr } from '@/lib/i18nCore';
 import { buildPacks } from '@/modules/Bagts';
+import { canonPkg } from '@/lib/services';
 import { useBuildings } from '@/modules/BuildingPanel';
 import {
   TOLOV, ZovClashError, deleteZov, loadOneZov, loadZovFieldLens, saveZov, validateZov,
@@ -107,8 +108,9 @@ export function ZovshoorolEdit({ init, all, onDone, onCancel }: {
   const bq = useBuildings();
   const bRows = bq.state === 'ready' ? bq.data.rows : null;
   const bagtsOpts = useMemo(() => {
-    const set = new Set<string>(buildPacks(bRows).map((p) => p.name));
-    for (const r of all) if (r.bagts) set.add(r.bagts);
+    /* 2026-12-09 (10-11): стандарт нэрээр нэгтгэнэ (`canonPkg`) — нэг багц хоёр бичлэгээр гарахгүй */
+    const set = new Set<string>(buildPacks(bRows).map((p) => canonPkg(p.name)));
+    for (const r of all) if (r.bagts) set.add(canonPkg(r.bagts));
     return [...set].sort((a, b) => a.localeCompare(b, 'mn', { numeric: true }));
   }, [all, bRows]);
 
@@ -116,7 +118,7 @@ export function ZovshoorolEdit({ init, all, onDone, onCancel }: {
    * Багц солиход ДАРААЛЛЫГ санал болгоно (сүүлийнх + 1).
    */
   const nextShat = (bagts: string): number => {
-    const mine = all.filter((r) => r.bagts === bagts && r.oid !== d.oid);
+    const mine = all.filter((r) => canonPkg(r.bagts) === canonPkg(bagts) && r.oid !== d.oid);
     return mine.length ? Math.max(...mine.map((r) => r.shat)) + 1 : 1;
   };
 
@@ -280,7 +282,7 @@ export function ZovshoorolEdit({ init, all, onDone, onCancel }: {
             {field('bagts', tr('Багц'), (
               <select
                 className={s.input}
-                value={d.bagts}
+                value={d.bagts ? canonPkg(d.bagts) : ''}
                 onChange={(e) => {
                   const b = e.target.value;
                   markDirty();

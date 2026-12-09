@@ -39,6 +39,23 @@ for (const u of [
   '/version.json?t=1',
 ]) assert.equal(isWriteEndpoint(u), false, u);
 
+/* 3б. 2026-12-09 (01-14): dev токены унших төгсгөлийн зөвшөөрөгдсөн жагсаалт — жагсаалтад ороогүй шинэ бичих төгсгөл хаалттай */
+{
+  const { isDevReadEndpoint } = await import('./authToken.ts');
+  for (const u of [
+    'https://gis.selbecity.mn/map/rest/services/Hosted/X/FeatureServer/0/query',
+    'https://gis.selbecity.mn/map/rest/services/Hosted/X/FeatureServer/0',
+    'https://gis.selbecity.mn/map/rest/services/Hosted/X/FeatureServer/0/12/attachments/3',
+    'https://gis.selbecity.mn/portal/sharing/rest/content/items/abc/data?f=json',
+    'https://gis.selbecity.mn/portal/sharing/rest/search',
+  ]) assert.equal(isDevReadEndpoint(u), true, u);
+  for (const u of [
+    'https://gis.selbecity.mn/map/rest/services/Hosted/X/FeatureServer/0/applyEdits',
+    'https://gis.selbecity.mn/map/rest/services/Hosted/X/FeatureServer/0/newWriteOp',
+    'https://gis.selbecity.mn/portal/sharing/rest/content/users/u/items/abc/updateThumbnail',
+  ]) assert.equal(isDevReadEndpoint(u), false, u);
+}
+
 /* 4. Төлөв — анхдагч нь хаалтгүй */
 assert.equal(B.isStaleBuild(), false);
 B._setStale(true);

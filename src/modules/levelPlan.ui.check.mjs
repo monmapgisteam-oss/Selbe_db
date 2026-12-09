@@ -125,7 +125,9 @@ const render = (d, initial) => renderToStaticMarkup(h(LocaleProvider, null, h(Le
   assert.match(lsrc, /const legacyQ = useAsync\(loadLegacyDeps, \[\]\);/, 'хуучин холбоог засах горимоос үл хамааран уншина');
   assert.match(lsrc, /if \(!on\) return \{ rowEdit: undefined, staged: NONE, ui: legacyErr \?\? \(legacy\.length \? <LegacyList deps=\{legacy\} \/> : null\), exit \};/,
     'харах горимд хуучин холбооны жагсаалт (уншилт унасан бол анхааруулга)');
-  assert.match(lsrc, /if \(!on \|\| !g \|\| !legacy\.length\) return;/, 'автомат устгал зөвхөн засах горимд');
+  /* 2026-12-09 (07-13): автомат устгал зөвхөн засах горимд, «Хадгалах» амжилттай болсны ДАРАА */
+  assert.match(lsrc, /if \(!on \|\| !g \|\| !legacy\.length \|\| savedTick === 0\) return;/, 'автомат устгал зөвхөн засах горимд, хадгалсны дараа');
+  assert.match(lsrc, /if \(wrote\) \{ setSavedTick\(\(n\) => n \+ 1\); reload\(\); \}/, 'хадгалалт амжилттай бол л устгалыг асаана');
 }
 
 /* ── 5. 2026-11-27 (засвар): хуучин холбооны уншилт унавал «холбоогүй» биш — ил анхааруулга + «Дахин оролдох» ── */

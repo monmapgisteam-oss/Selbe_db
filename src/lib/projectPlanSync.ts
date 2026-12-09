@@ -174,7 +174,7 @@ export async function syncPlanProgress(opts: { fresh?: boolean } = {}): Promise<
     const ups = planProgressUpdates(plan);
     let n = 0;
     for (let i = 0; i < ups.length; i += CHUNK) {
-      const r = await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: ups.slice(i, i + CHUNK) });
+      const r = await applyAll(CASHFLOW_NEW.url, CASHFLOW_NEW.oid, { updates: ups.slice(i, i + CHUNK) }, { system: 'projectPlanSync' });
       n += r.n;
     }
     if (n > 0) invalidateQuiet('CASHFLOW_NEW');

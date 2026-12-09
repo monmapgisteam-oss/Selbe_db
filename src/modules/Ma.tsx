@@ -39,7 +39,8 @@ import { Segmented } from '@/components/Switch';
 import s from './ma.module.css';
 
 
-const day = (ms: number | null) => (ms == null ? '—' : new Date(ms).toLocaleDateString('sv-SE'));
+/* 2026-12-09 (09-4): Улаанбаатарын өдрөөр (UTC+8, `chanarUi.ymd`-тэй адил) — хөтчийн цагийн бүсээс үл хамаарна */
+const day = (ms: number | null) => (ms == null ? '—' : new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10));
 const kb = (n: number | null) =>
   n == null ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 /** FIC · М-акт баримтын харагдах нэр */
@@ -662,7 +663,8 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
             <span className={s.cardNo}>{day(d.docDate)} · {d.uploadedBy}</span>
             {d.status !== 'pending' && <span className={s.cardNo}>{tr('Шийдвэрлэсэн: {0} · {1}', d.decidedBy, day(d.decidedAt))}</span>}
             {d.reason && <p className={s.pre}>{d.reason}</p>}
-            {d.status === 'pending' && canReview && !mine && !(locked && lockWhy) && (
+            {/* 2026-12-09 (09-5): түгжээтэй бол (ямар ч шалтгаанаар) шийдвэрийн товч гарахгүй */}
+            {d.status === 'pending' && canReview && !mine && !locked && (
                 <div className={s.addForm}>
                   <input className={s.input} value={reason[d.oid] ?? ''} onChange={(e) => setReason((m) => ({ ...m, [d.oid]: e.target.value }))}
                     placeholder={tr('Санал (AN) / буцаах шалтгаан (R)')} aria-label={tr('Санал (AN) / буцаах шалтгаан (R)')}

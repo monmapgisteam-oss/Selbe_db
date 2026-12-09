@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * ГҮЙЦЭТГЭЛИЙН ХЯНАЛТ — компани → талбайн инженер → менежер зөвшөөрлийн урсгал.
+ * ГҮЙЦЭТГЭЛИЙН ХЯНАЛТ — 7 шатны урсгал (`STAGE_ORDER`): компани → талбайн инженер → менежер → төлөвлөлтийн ахлах
+ * инженер → хэлтсийн дарга → газрын дарга. Сүүлийн шат баталмагц архивт бүртгэгдэнэ.
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -743,7 +744,7 @@ function Submitted({
 }
 
 /**
- * АЖИЛ ХААНА ЯВААГ 4 ЦЭГЭЭР.
+ * АЖИЛ ХААНА ЯВААГ ШАТ БҮРД НЭГ ЦЭГЭЭР (`STAGE_ORDER`, 7 цэг).
  */
 function Track({ status }: { status: Status }) {
   const done = status === STATUS.transferred;
@@ -1250,7 +1251,7 @@ const statusOptions = (stage: Stage): StatusOpt[] =>
     : Object.values(STATUS).map((x) => ({ value: x, label: STATUS_LABEL[x], match: [x] }));
 
 /**
- * УРСГАЛЫН ЗУРАГЛАЛ — гурван шат, тус бүрд хүлээгдэж буй ажлын тоо.
+ * УРСГАЛЫН ЗУРАГЛАЛ — шат бүрд (`STAGE_ORDER`) хүлээгдэж буй ажлын тоо.
  */
 /**
  * «Хяналтын хугацаа»-ны мөр бүрд багцын гүйцэтгэл: одоо · нэмэгдэх · нийлээд (2026-12-01, хэрэглэгч: «одоо байгаа хувь,
@@ -1269,7 +1270,8 @@ async function loadWaitGain(bagts: string, sheetOid: number): Promise<WaitGainV>
       bp.loadBlockWeights().catch(() => null),
       Promise.all([bp.loadPkgProgress(), bp.loadInfraProgress()]).catch(() => null),
     ]);
-    if (!g) return 'fail';
+    /* 2026-12-09 (07-10): блокийн жин уншигдаагүй бол 3 нүд «—» — нэмэгдэх ба бодит хувь өөр жингээр бодогдож зөрөхгүй */
+    if (!g || wts == null) return 'fail';
     const inc = fillGainOf(g.group, g.labels, g.dB, g.dA, g.synthetic, uni, wts, null).pkg;
     const now = prog ? (g.synthetic ? prog[1] : prog[0]).get(bagtsKey(g.group))?.pct ?? null : null;
     return { now, inc };
@@ -1301,8 +1303,10 @@ function WaitGain({ w }: { w: Work }) {
   );
 }
 
-/** Бүрэн батлагдсан огноо — газрын даргын илгээсэн огноо; хуучин мөрд алга бол компанийн илгээсэн огноо */
-const approvedAt = (w: Work): string | null => w.current[F.chiefSent] ?? w.current[F.companySent] ?? null;
+/** Бүрэн батлагдсан огноо — газрын даргын илгээсэн огноо; 2026-12-09 (07-9): алга бол «—» (компанийн илгээсэн огноо батлагдсан огноо биш) */
+const approvedAt = (w: Work): string | null => w.current[F.chiefSent] ?? null;
+/** Эрэмбийн түлхүүр — батлагдсан огноогүй хуучин мөрийг илгээсэн огноогоор байрлуулна (дэлгэцэнд гарахгүй) */
+const sortAt = (w: Work): string => w.current[F.chiefSent] ?? w.current[F.companySent] ?? '';
 
 /**
  * «ӨМНӨХ ГҮЙЦЭТГЭЛҮҮД» — бүрэн батлагдсан бүх гүйцэтгэл, шинэ нь дээрээ; багцын бодит · нэмэгдсэн · хүрсэн хувь
@@ -1475,7 +1479,7 @@ export function HyanaltHugatsaa() {
       .filter((w) => w.status === STATUS.transferred)
       /* 2026-12-01 (хэрэглэгч: «багцын нэрээр хамт байх ёстой, бүлэглэх шаардлагагүй»): багцаар эрэмбэлнэ, дотроо шинэ нь дээрээ */
       .sort((a, b) => a.bagts.localeCompare(b.bagts, 'mn', { numeric: true })
-        || (approvedAt(b) ?? '').localeCompare(approvedAt(a) ?? '') || b.current.__oid - a.current.__oid);
+        || sortAt(b).localeCompare(sortAt(a)) || b.current.__oid - a.current.__oid);
   }, [rows, scope]);
   return (
     <div className={s.wrap}>

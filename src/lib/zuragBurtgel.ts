@@ -325,7 +325,7 @@ type GNode = { phase: string; row: { geree_dugaar?: string | null } | null; pare
  */
 export function gereeOverride(pct: ReadonlyMap<string, number>): (n: GNode) => { S: number | null } | undefined {
   const own = (n: GNode): number | undefined => {
-    if (n.phase !== 'tezu' && n.phase !== 'zurag') return undefined;
+    if (n.phase !== 'tezu' && n.phase !== 'zurag' && n.phase !== 'tosov') return undefined;
     const k = gereeKey(n.row?.geree_dugaar);
     return k ? pct.get(k) : undefined;
   };

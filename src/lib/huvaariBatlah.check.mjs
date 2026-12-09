@@ -194,7 +194,7 @@ console.log('✅ ЗОХИОГЧ ӨӨРИЙГӨӨ БАТЛАХГҮЙ');
 /* ── 4. БУЦААХАД ШАЛТГААН ЗААВАЛ ── */
 r = await decidePlan({ oid: 1, approve: false, approver: 'batlagch_b', author: 'zohiogch_a' });
 assert.equal(r.ok, false, 'шалтгаангүй буцаалт өнгөрөв');
-assert.match(r.error, /шалтгааныг бичнэ/, `буруу шалтгаан: ${r.error}`);
+assert.match(r.error, /Шалтгааныг сонгох/, `буруу шалтгаан: ${r.error}`);
 
 r = await decidePlan({
   oid: 1, approve: false, approver: 'batlagch_b', author: 'zohiogch_a', reason: '   ',

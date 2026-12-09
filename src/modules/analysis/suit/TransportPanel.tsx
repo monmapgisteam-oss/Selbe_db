@@ -51,7 +51,7 @@ export function TransportPanel({
   return (
     <Card title={tr('Тээвэр-идэвхийн шинжилгээ')}>
       <div className={c.root} style={{ '--sim': def.hue } as CSSProperties}>
-        {/* ── 7 дүрслэлийн сонгогч ── */}
+        {/* ── 6 дүрслэлийн сонгогч ── */}
         <div className={c.seg} role="tablist" aria-label={tr('Тээврийн дүрслэл')} onKeyDown={(e) => tabFocusNav(e)}>
           {T_MODES.map((m, i) => (
             <button
@@ -160,7 +160,7 @@ function Legend({ mode, min, max, unit }: { mode: TMode; min: number; max: numbe
           <span className={c.legendEnd}>{BUS_OK_M} {tr('м+')}</span>
         </div>
         <p className={c.desc} style={{ marginTop: -2 }}>
-          {tr('Дунд цэг =')} <b>{tr('{0} м', BUS_GOOD_M)}</b> {tr('(шатлалын «сайн хүртээмж»-ийн зааг; БНБД 30-01-24, 10.22-ын норм {0} м). Ажиглагдсан хамгийн хол нь', TRANSIT_NORM_M)}{' '}<b>{tr('{0} м', nf0(max))}</b>.
+          {tr('Дунд цэг =')} <b>{tr('{0} м', BUS_GOOD_M)}</b> {tr('(шатлалын «сайн хүртээмж»-ийн зааг; Барилгын норм ба дүрэм 30-01-24, 10.22-ын норм {0} м). Ажиглагдсан хамгийн хол нь', TRANSIT_NORM_M)}{' '}<b>{tr('{0} м', nf0(max))}</b>.
         </p>
       </>
     );

@@ -64,7 +64,7 @@ export function useAddedOids(pkg: Pkg, rowsAll: SheetRow[]) {
 }
 
 /** Хайлтын текст — жижиг үсэг, илүү зайгүй */
-export const normQuery = (v: string): string => fixCyr(v).replace(/s+/g, " ").trim().toLowerCase();
+export const normQuery = (v: string): string => fixCyr(v).replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
  * Таарсан НАВЧ мөрүүд ба тэдгээрийн өвөг бүлгүүд — үлдэх мөрүүд (`true`). Шүүлт идэвхгүй бол `null`.

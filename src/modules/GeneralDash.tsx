@@ -44,7 +44,7 @@ import {
   type XDim,
   grainOf, kpisOf, inPeriod, yearsOf, periodActive, activeSubPkgTypes, effectivePeriod,
   type Grain,
-  NO_PERIOD, isContracted, lvl3Pct, wbsGroupPct, DESIGN_WBS, cfLiveFailed,
+  NO_PERIOD, isContracted, lvl3Pct, wbsGroupPct, wbsCodeByName, DESIGN_WBS, cfLiveFailed,
   type CfRow, type Period, type SubBar, type SubPkg, type TimePoint,
 } from '@/lib/gdash';
 import { SplitGrip, useSideResize } from '@/components/SplitGrip';
@@ -142,9 +142,14 @@ export function GeneralDash({
   /**
    * CASHFLOW-ИЙН S-МУРУЙ — багана нь сарын мөнгө, муруй нь хуримтлагдсан хувь.
    */
+  /* 2026-12-09 (11.7, CLAUDE.md 9): хуваагч = «Нийт төсөв» карттай НЭГ тоо — «Төсөл төлөвлөгөө биелэлт»-ийн «Төслийн нийт»
+     (`loadProjectBudgetTotal`). Уншигдаагүй бол л ажлын мөрийн нийлбэр (нөөц, `cfTotalFallback` ⚠) */
+  const officialQ = useAsync(loadProjectBudgetTotal, []);
+  const cfTotalFallback = officialQ.state === 'error' || (officialQ.state === 'ready' && officialQ.data == null);
   const cfTotal = useMemo(
-    () => (cf.state === 'ready' ? cf.data.reduce((a, r) => (r.inTotal ? a + r.cost : a), 0) : 0),
-    [cf],
+    () => (officialQ.state === 'ready' && officialQ.data != null ? officialQ.data
+      : cf.state === 'ready' ? cf.data.reduce((a, r) => (r.inTotal ? a + r.cost : a), 0) : 0),
+    [cf, officialQ],
   );
   /**
    * НИЙТ ТӨСӨВТ ОРДОГ ажлуудын сарын мөр л — `cfTotal`-тай НЭГ хүрээ.
@@ -235,10 +240,11 @@ export function GeneralDash({
     if (bad && bad.state === 'error') {
       return { state: 'error', data: null, error: bad.error, retry: bad.retry };
     }
-    const wait = srcs.find((q) => q.state === 'loading');
+    /* Албан ёсны нийт ирэхийг хүлээнэ — хувийн муруй мөрийн нийлбэрээр гараад дараа нь үсрэхгүй (унавал нөөцөөр ⚠) */
+    const wait = [...srcs, officialQ].find((q) => q.state === 'loading');
     if (wait) return { state: 'loading', data: null, error: null };
     return { state: 'ready', data: true, error: null };
-  }, [cfPlan, cf, hoQ]);
+  }, [cfPlan, cf, hoQ, officialQ]);
   const [cfMode, setCfMode] = useState<'chart' | 'table'>('chart');
 
   /**
@@ -531,10 +537,15 @@ export function GeneralDash({
                 ? <Empty label={tr('Сонгосон хугацаанд cashflow-ийн мөр алга')} />
                 : <Empty
                 label={tr('Сарын хуваарилалт бөглөгдөөгүй')}
-                hint={tr('«Санхүүжилт → Cashflow хувиарлах» хэсгээс ажил бүрийн сарын хувийг оруулна уу.')}
+                hint={tr('Сарын мөнгө «Хуваарь»-ийн ажлын огноонуудаас бодогдоно — «Хуваарь»-т ажлын эхлэх, дуусах огноог оруулна уу.')}
               />
             ) : (
-              <Timeline points={cfCurve} grain={grainOf(period)} total={cfTotal} mode={cfMode} />
+              <>
+                {cfTotalFallback && (
+                  <p className={g.note}>⚠ {tr('«Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт уншигдсангүй — хувь ажлын мөрийн нийлбэрээр (нөөц тоо)')}</p>
+                )}
+                <Timeline points={cfCurve} grain={grainOf(period)} total={cfTotal} mode={cfMode} />
+              </>
             ))}
           </Data>
         </Section>
@@ -577,6 +588,7 @@ export function GeneralDash({
           }}
         />
         <PlanCard totals={totals} />
+        <MsCard />
       </aside>
       </div>
     </div>
@@ -962,11 +974,13 @@ const DESIGN_KEY = '__design__';
 /**
  * «ТӨСЛИЙН ГҮЙЦЭТГЭЛ» ЧАРТЫН МӨРҮҮД — ЯГ ЭДГЭЭР зургаан үзүүлэлт.
  */
-const WBS_CHART: { label: string; wbs?: string[]; lvl3?: string; housing?: true }[] = [
+const WBS_CHART: { label: string; wbs?: string[]; find?: [RegExp, RegExp?]; optional?: true; lvl3?: string; housing?: true }[] = [
   { get label() { return tr('ТЭЗҮ, зураг төсөл'); }, wbs: [...DESIGN_WBS] },
-  { get label() { return tr('Сонгон шалгаруулалт'); }, wbs: ['5'] },
-  { get label() { return tr('Газар чөлөөлөлт'); }, wbs: ['3'] },
-  { get label() { return tr('Гадна инженерийн шугам сүлжээ'); }, wbs: ['6.2.3'] },
+  /* 2026-12-07: «Төсөв» тусдаа үе шат — мөр хүснэгтэд байхгүй үед чартад гарахгүй. Кодыг НЭРЭЭР олно (`wbsCodeByName`) */
+  { get label() { return tr('Төсөв'); }, find: [/^ *төсөв *$/i], optional: true },
+  { get label() { return tr('Сонгон шалгаруулалт'); }, find: [/сонгон/i] },
+  { get label() { return tr('Газар чөлөөлөлт'); }, find: [/газар\s*чөлөөл/i] },
+  { get label() { return tr('Гадна инженерийн шугам сүлжээ'); }, find: [/барилга\s*угсралт/i, /^инженерийн дэд бүтэц$/i] },
   { get label() { return tr('Гадна цахилгаан хангамж'); }, lvl3: 'Гадна цахилгаан холбоо, дохиолол' },
   { get label() { return tr('Орон сууцны барилга угсралт'); }, housing: true },
 ];
@@ -1031,13 +1045,15 @@ function FinCharts({
           return { spec, base: null as number | null, pctVal: lvl3Pct(rows, spec.lvl3) };
         }
         /* 2026-11-27: кодын бүлэг — удирдлагын тайлантай НЭГ функц (`gdash.wbsGroupPct`); жингүй үе шат — энгийн дундаж */
-        const g = wbsGroupPct(wbs.data.rows, wbs.data.calc, spec.wbs ?? []);
-        return { spec, base: g.base, pctVal: g.pct };
+        const codes = spec.find ? wbsCodeByName(wbs.data.rows, spec.find[0], spec.find[1]) : spec.wbs ?? [];
+        const g = wbsGroupPct(wbs.data.rows, wbs.data.calc, codes);
+        return { spec, base: g.base, pctVal: g.pct, skip: !!spec.optional && !codes.length };
       })
+      .filter((x) => !('skip' in x && x.skip))
       /* CLAUDE.md 7: хэмжигдээгүй бүлэг = 0%. Орон сууц (`housingNow`) хоосон = тусдаа эх уншигдаагүй — харуулахгүй */
       .filter((x) => x.pctVal != null || !x.spec.housing)
       .map((x) => ({
-        key: x.spec.lvl3 ?? (x.spec.housing ? 'housing' : (x.spec.wbs ?? []).join('+')),
+        key: x.spec.lvl3 ?? (x.spec.housing ? 'housing' : x.spec.find ? x.spec.find.map(String).join('+') : (x.spec.wbs ?? []).join('+')),
         label: x.spec.label,
         value: prog0(x.pctVal),
         display: pct(prog0(x.pctVal), 1),
@@ -2040,6 +2056,57 @@ function PlanCard({ totals }: { totals: ReturnType<typeof usePlanTotals> }) {
   );
 }
 
+/* ══════════════════════ БАРУУН — MILESTONE (2026-12-08) ══════════════════════ */
+
+/** Хэрэглэгчийн тавьсан milestone — өгөгдөлд хадгалсан таамаг огноо, хоцролтоор («Хуваарь» → «Milestone») */
+function MsCard() {
+  const q = useAsync(async () => {
+    const m = await import('@/lib/milestoneStore');
+    const r = await m.loadAllMilestones();
+    const onTime = r.items.filter((i) => i.rec.delay != null && i.rec.delay <= 0).length;
+    return { n: r.items.length, late: m.msLateCount(r.items), onTime, top: m.msTop(r.items, 5), failed: r.failed };
+  }, []);
+  const day = (ms: number | null) => (ms == null ? '—' : new Date(ms).toISOString().slice(0, 10));
+  return (
+    <Section title={tr('Milestone')}>
+      <Data q={q} minH={110}>
+        {(d) => (
+          <>
+            <Stats cols={3}>
+              <Stat value={num(d.n)} label={tr('Нийт')} />
+              <Stat value={num(d.late)} label={tr('Хоцорч буй')} color={d.late > 0 ? 'var(--bad)' : undefined} />
+              <Stat value={num(d.onTime)} label={tr('Хугацаандаа')} />
+            </Stats>
+            {d.failed.length > 0 && (
+              <p role="status" style={{ margin: '4px 0 0', fontSize: '0.75rem', color: 'var(--bad-ink)' }}>
+                {tr('Эдгээр хуудасны milestone уншигдсангүй: {0}', d.failed.join(', '))}
+              </p>
+            )}
+            {d.n === 0 && d.failed.length === 0 && <Empty label={tr('Milestone тавиагүй байна')} />}
+            {d.n > d.top.length && <p className={g.foot}>{tr('Эхний {0}-г харуулав — бүгдийг «Хуваарь» → «Milestone»-оос харна.', num(d.top.length))}</p>}
+            {d.top.length > 0 && (
+              <ul className={g.plain} aria-label={tr('Хоцорч буй ба ойрын milestone')}>
+                {d.top.map((i) => (
+                  <li key={`${i.pkg.key}:${i.kind}:${i.rowId}`}>
+                    <span title={`${i.rec.name}
+${i.pkg.label} · ${i.work || i.no}`}>
+                      <span aria-hidden="true">{(i.rec.delay ?? 0) > 0 ? '▲' : i.rec.delay == null ? '○' : '●'}</span> {i.rec.name} · {i.pkg.group}
+                    </span>
+                    <b className="num" style={(i.rec.delay ?? 0) > 0 ? { color: 'var(--bad-ink)' } : undefined}>
+                      {day(i.rec.date ?? i.rec.ctl)}
+                      {(i.rec.delay ?? 0) > 0 ? ` · ${tr('{0} хоног хоцорно', num(i.rec.delay!))}` : ''}
+                    </b>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Data>
+    </Section>
+  );
+}
+
 /* ══════════════════════ БАРУУН — ХАБ ══════════════════════ */
 
 function HseCard() {
@@ -2058,7 +2125,7 @@ function HseCard() {
               <Stat value={num(d.equipment)} label={tr('Техник хэрэгсэл')} />
               <Stat value={num(d.manHours)} label={tr('Хүн цаг')} />
             </Stats>
-            <p className={g.foot}>{tr('Хүн цаг = ажилтан × 8 цаг (тооцоолсон)')}</p>
+            <p className={g.foot}>{tr('Хүн цаг — маягтад бөглөсөн утга')}</p>
           </>
         ))}
       </Data>

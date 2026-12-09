@@ -315,4 +315,15 @@ console.log('✅ 2026-10-12 дарааллын аудит: serverNow · claimAt 
   console.log('✅ submitObyem — багцын түлхүүр/бүлгийн тулгалт');
 }
 
+/* 2026-12-09 (07-1): ирээдүйн огноотой түгжээ — хүчингүй (`ajilBatlah`-ийн адил) */
+{
+  const { claimHolderOf } = await import('@/lib/obyemBatlah.ts');
+  const now = 1_000_000_000;
+  const sub = (at) => ({ status: OBYEM_STATUS.pending, approver: 'A', approverAt: at });
+  assert.equal(claimHolderOf(sub(now - 60_000), now), 'a', 'нэг минутын өмнөх түгжээ хүчинтэй');
+  assert.equal(claimHolderOf(sub(now - 11 * 60_000), now), null, 'хугацаа дууссан');
+  assert.equal(claimHolderOf(sub(now + 11 * 60_000), now), null, 'ирээдүйн огноотой — хүчингүй');
+  console.log('✅ claimHolderOf — ирээдүйн түгжээ тайлагдана');
+}
+
 console.log('\nobyemBatlah.check: ok');

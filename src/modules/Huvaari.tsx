@@ -92,6 +92,8 @@ import { useAnalysis } from './huvaari/useAnalysis';
 import { useGroupPlan } from './huvaari/useGroupPlan';
 import { sameShapeGroups } from '@/lib/planAnalysis';
 import { LinkModal, linksReplaced } from './huvaari/LinkModal';
+import { MilestonePanel, delayText } from './huvaari/MilestonePanel';
+import { readMsSheet } from '@/lib/milestoneStore';
 import { CopyFromPkg, type CopyPreview } from './huvaari/CopyFromPkg';
 import { copyUnitItems } from './huvaari/copyPkg';
 import { Segmented } from '@/components/Switch';
@@ -798,6 +800,36 @@ export function Huvaari({
   const [link, setLink] = useState<{ i: number; x: number; y: number } | null>(null);
   const lanesRef = useRef<HTMLDivElement | null>(null);
   /** Холбосны дараах цонх — төрөл (FS/SS) ба хоног асууна (2026-09-22, хэрэглэгч). `si` урд, `ti` хамаарагч. */
+  /* 2026-12-08: «Milestone» хэсэг — сонгосон багцын milestone-ууд */
+  const [msOpen, setMsOpen] = useState(false);
+  /** ◆ тэмдгээс нээсэн мөр (OBJECTID) — хэсэгт тодруулна */
+  const [msFocus, setMsFocus] = useState<number | null>(null);
+  /** Мөр (OBJECTID) → milestone-ийн тэмдэг. Багц солигдох, «Milestone» хэсэг хаагдахад дахин уншина; уншигдаагүй бол тэмдэггүй */
+  const [msMarks, setMsMarks] = useState<Map<number, { text: string; late: boolean }>>(new Map());
+  /** Тайлангийн «Milestone» хэсгийн мөрүүд — `null` = уншигдаагүй */
+  const [msList, setMsList] = useState<NonNullable<Parameters<typeof huvaariBlocks>[0]['ms']> | null>(null);
+  useEffect(() => {
+    if (msOpen) return undefined;
+    let live = true;
+    readMsSheet(pkg, { strict: true, dates: false }).then((sh) => {
+      if (!live) return;
+      const out = new Map<number, { text: string; late: boolean }>();
+      for (const r of sh.rows) {
+        const recs = [r.ms, r.bms].filter((x): x is NonNullable<typeof x> => !!x);
+        if (!recs.length) continue;
+        out.set(r.oid, {
+          text: recs.map((x) => `Milestone: ${x.name} · ${tr('хяналт')} ${msToDay(x.ctl) || '—'} · ${tr('таамаг')} ${msToDay(x.date) || '—'} · ${delayText(x)}`).join('\n'),
+          late: recs.some((x) => (x.delay ?? 0) > 0),
+        });
+      }
+      setMsMarks(out);
+      setMsList(sh.rows.flatMap((r) => [
+        ...(r.ms ? [{ ...r.ms, kind: tr('Ажлын'), work: [r.no, r.work].filter(Boolean).join(' · ') }] : []),
+        ...(r.bms ? [{ ...r.bms, kind: tr('Багцын'), work: [r.no, r.work].filter(Boolean).join(' · ') }] : []),
+      ]));
+    }).catch(() => { if (live) { setMsMarks(new Map()); setMsList(null); } });
+    return () => { live = false; };
+  }, [pkg, msOpen]);
   const [linkAsk, setLinkAsk] = useState<{ so: number; to: number; dblks: number[] | null; collapse?: true } | null>(null);
   /** Popup/холбох цонх нээлттэй эсэх — async урсгалд (`refreshAjil`, 2026-09-25) */
   const uiOpenRef = useRef(false);
@@ -3688,7 +3720,7 @@ export function Huvaari({
     const why = bad.length
       ? `${txt.trim()}\nЗөвшөөрөгдөөгүй ${String(bad.length)} мөр: ${list}`
       : txt.trim();
-    void decide(false, why.slice(0, 2000), reviewLive ? reviewOids.filter((o) => okRows.has(o)) : undefined);
+    void decide(false, why.slice(0, REASON_MAX), reviewLive ? reviewOids.filter((o) => okRows.has(o)) : undefined);
   };
   /**
    * ДАРААГИЙН ЗӨВШӨӨРӨӨГҮЙ МӨР (2026-09-25 аудит, UX): ~1,400 мөрийн виртуал
@@ -4152,7 +4184,7 @@ export function Huvaari({
   }, [effRow, blk, rowSpanAt, plan, kind, byCode, refSpanAt, refSpanOf, now, showRef]);
 
   useEffect(() => setReportSource('huvaari', {
-    blocks: () => huvaariBlocks({ rows: exportAt(blk).map((r) => rowFor(r, blk)), hasActual }),
+    blocks: () => huvaariBlocks({ rows: exportAt(blk).map((r) => rowFor(r, blk)), hasActual, ms: msList }),
     filters: () => [
       `${tr('Багц')}: ${pkg.label}`,
       `${tr('Хуваарь')}: ${kind === 'geree' ? tr('Гэрээ') : tr('Төлөвлөгөө')}`,
@@ -4161,7 +4193,7 @@ export function Huvaari({
       /* Бүлгийн шүүлт ч тайланд нөлөөлдөг (`exportAt`) — тэмдэглэнэ (2026-11-20) */
       filtOn || fGrp !== 'all' ? tr('Шүүлт идэвхтэй — зөвхөн шүүлтэд таарсан ажил') : '',
     ].filter(Boolean),
-  }), [exportAt, blk, rowFor, hasActual, pkg, kind, n, sc, previewing, dirtyRows, savedView, filtOn, fGrp]);
+  }), [exportAt, blk, rowFor, hasActual, pkg, kind, n, sc, previewing, dirtyRows, savedView, filtOn, fGrp, msList]);
 
   const savePdf = useCallback(async () => {
     if (!sc || pdfBusy) return;
@@ -4882,6 +4914,22 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
         )}
         {/* 2026-11-05: «Үндсэн хугацаа» — гэрээ бүрийн төсөөллийн хуваарь (огноо + сарын хувь); «Cashflow хуваарилах»-ыг орлосон */}
         {!review && <MainSpanButton canEdit={hasCap(user?.username, 'finEdit')} scope={huvaariViewScope(user?.username)} />}
+        {/* 2026-12-08: «Milestone» — сонгосон багцын ажлын ба багцын milestone (тавих, засах: төлөвлөлтийн инженер, ахлах инженер) */}
+        {!review && (
+          <button type="button" className={h.discard}
+            title={tr('Энэ багцын milestone-ууд: нэр, хяналтын огноо, таамаг огноо, хоцролт.')
+              + (msList == null ? '' : `
+${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(msList.filter((x) => (x.delay ?? 0) > 0).length))}`)}
+            onClick={() => { setMsFocus(null); setMsOpen(true); }}>
+            <span aria-hidden="true">◆</span> {tr('Milestone')}
+            {msList != null && msList.length > 0 && (
+              <span className={h.msCount}>
+                {msList.length}
+                {msList.some((x) => (x.delay ?? 0) > 0) && <span className={h.msLate}> · ▲{msList.filter((x) => (x.delay ?? 0) > 0).length}</span>}
+              </span>
+            )}
+          </button>
+        )}
         {/* EXCEL (2026-12-01, F20): «Excel татах» урьд нь зөвхөн «Шинжилгээ» самбарт байсан — энгийн горимд тэр самбар нуугддаг
             тул бөглөх загвар файлаа авах боломжгүй байв. */}
         {SIMPLE && sc && visible.length > 0 && (
@@ -5775,6 +5823,8 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
                   <TaskRow
                     key={r.oid}
                     r={r}
+                    ms={msMarks.get(r.oid)}
+                    onMs={() => { setMsFocus(r.oid); setMsOpen(true); }}
                     on={sel === r.oid}
                     dirty={!savedView && dirtyOids.has(r.oid)}
                     hasActual={hasActual}
@@ -6115,6 +6165,7 @@ ${who} · ${msToDay(sp.start)} → ${msToDay(sp.end)} (${tr('{0} хоног', sp
         <CopyFromPkg pkgs={PKGS.filter((p) => p.key !== pkg.key && groupOpts.includes(p.group))} blocks={sc.bld} blk={blk}
           onClose={() => { copySrcRef.current = null; setCopyOpen(false); }} onCopy={copyFromPkg} onCheck={copyCheck} />
       )}
+      {msOpen && <MilestonePanel pkg={pkg} user={user?.username} focusOid={msFocus} onClose={() => { setMsOpen(false); setMsFocus(null); }} />}
       {linkAsk && linkRows && (
         <LinkModal
           src={linkRows.s}

@@ -15,7 +15,7 @@ const DAY = 86_400_000;
 
 /** Гүйцэтгэлийг хүн оруулдаг үе шатууд */
 export const MANUAL_PHASES: ReadonlySet<PhaseKind> = new Set<PhaseKind>([
-  'tezu', 'zurag', 'zovshoorol', 'songon', 'huleelgeh', 'zugshruulelt',
+  'tezu', 'zurag', 'tosov', 'zovshoorol', 'songon', 'huleelgeh', 'zugshruulelt',
 ]);
 
 /** Засагдах утга — `PlanStoredRow`-ийн түлхүүр, хүснэгтийн талбар, төрөл */

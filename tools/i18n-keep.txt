@@ -194,8 +194,6 @@
 # [pass] ExecReport-ийн дүгнэлтийн мөрүүд — reportData.ts-д аль хэдийн tr()-ээр үүсдэг
 @dyn modules/ExecReport.tsx  tr(s)
 
-# [const] Dashboard хавтангийн нэгж (га · өрх · хүн · ₮ · %) — тодорхойлолтдоо tr()
-@dyn modules/HeadKpi.tsx  tr(t.unit)
 # [data] гүйцэтгэгчийн харьяалал (Гадаад · Үндэсний) + газрын төлөв/шалтгаан — enData.ts
 @dyn modules/Dashboard.tsx  tr(label)
 @dyn modules/Dashboard.tsx  tr(r.origin)

@@ -64,15 +64,19 @@ export function cached<T>(
   };
 }
 
-/* ══════════════ Төсөв — CASHFLOW_NEW (Cashflow_0909 /0) ══════════════ */
+/* ══════════════ Төсөв — CASHFLOW_NEW («Төсөл төлөвлөгөө биелэлт», Guitsetgel_talbe / 182) ══════════════ */
 
 export type Budget = {
-  /** Төсөвт өртөг, ₮ — ЗӨВХӨН `finXlInTotal` хүрээ (2,493 тэрбум), 78 мөрийн нийлбэр БИШ (2026-09-21) */
+  /** Төсөвт өртөг, ₮ — ЗӨВХӨН `finXlInTotal` хүрээ (= «Төслийн нийт»-ийн Урьдчилсан төсөвт өртгийн одоогийн утга), бүх мөрийн нийлбэр БИШ */
   total: number;
   /** Захирамжийн нийт дүн, ₮ — `finXlInTotal` хүрээ */
   orderTotal: number;
   /** Гэрээлсэн дүн, ₮ — `finXlInTotal` ∧ `note === CONTRACTED` мөрийн `geree_dun` */
   contract: number;
+  /** 2026-12-07 (11.1): захирамжийн нийттэй (`orderTotal`) НЭГ хүрээний гэрээлсэн дүн — нийтэд орох, «Гэрээлсэн дүн» тэмдэгтэй ажлын мөр. «гэрээгүй» = `orderTotal − contractWork` */
+  contractWork: number;
+  /** 2026-12-07 (11.8): албан ёсны нийт төсөв («Төсөл төлөвлөгөө биелэлт»-ийн «Төслийн нийт») уншигдаагүй — `total` нь ажлын мөрийн нийлбэр (нөөц); дэлгэц ⚠ тавина */
+  totalFallback: boolean;
   /**
    * «Нийслэлийн төсвөөс санхүүжих» мөрүүд — төслийн нийт дүнд ОРДОГГҮЙ (нийгмийн байгууламж), ТУСАД НЬ харуулна
    * (2026-11-03, хэрэглэгч: «Нийслэлийн төсвөөс санхүүжих утгууд тусдаа гарах хэрэгтэй»). `amount` — захирамжийн дүн, ₮.
@@ -118,14 +122,15 @@ export const loadBudget = cached<Budget>(async () => {
   }));
 
   /* 2026-11-04: захирамжийн нийт — `zahiramj_dugaar`-тай мөрийн `ho_dun_zahiramj` (`orderTotalOf`-тай ижил дүрэм) */
-  const gOrder: Row[] = raw.filter((r) => r[CF.orderNo] != null).map((r) => ({ ...r, o: numOf(r[CF.budgetOrder]) }));
+  const gOrder: Row[] = raw.filter((r) => String(r[CF.orderNo] ?? '').trim()).map((r) => ({ ...r, o: numOf(r[CF.budgetOrder]) }));
 
   const inTotal = g.filter(finXlInTotal);
   const sumOf = (rows: readonly Row[], f: string) => rows.reduce((a, r) => a + Number(r[f] ?? 0), 0);
   const orderTotal = sumOf(gOrder.filter(finXlInTotal), 'o');
   const contract = sumOf(inTotal.filter((r) => cfLabel(r[CF.amountNote]) === CONTRACTED), 'c');
   const { loadProjectBudgetTotal, loadProjectContractTotal } = await import('@/lib/projectPlanInputs');
-  const official = await loadProjectBudgetTotal();
+  /* 2026-12-09 (08.4): «Зургийн бүртгэл» уншигдаагүй бол алдаа шиднэ — мөрийн нийлбэр ⚠ `totalFallback`-аар */
+  const official = await loadProjectBudgetTotal().catch(() => null);
   /* 2026-11-19 (аудит): гэрээлсэн дүн = ТТБ-ийн Төслийн нийт (ТЭЗҮ · зураг төслийн гэрээ орно) */
   const officialContract = await loadProjectContractTotal().catch(() => null);
   /* 2026-11-04: нийт төсөв = «Төсөл төлөвлөгөө биелэлт»-ийн Төслийн нийт E (бүхэл ₮); мөр алга бол ажлын мөрийн нийлбэр */
@@ -136,6 +141,8 @@ export const loadBudget = cached<Budget>(async () => {
     total,
     orderTotal,
     contract: officialContract ?? contract,
+    contractWork: contract,
+    totalFallback: official == null,
     cityOutside: { amount: sumOf(gOrder.filter((r) => !finXlInTotal(r) && CITY_FUNDED_RE.test(cfLabel(r[CF.amountNote]))), 'o'), n: city.reduce((a, r) => a + Number(r.n ?? 0), 0) },
     byType: tally(
       g,
@@ -158,6 +165,8 @@ export type Headline = {
   population: number;
   /** ТӨСЛИЙН нийт төсөвт өртөг, ₮ — `Budget.total` (`finXlInTotal` хүрээ, 2026-09-21) */
   investTotal: number;
+  /** 2026-12-07 (11.8): `investTotal` нь албан ёсны нийт биш, ажлын мөрийн нийлбэр (`Budget.totalFallback`) — дэлгэц ⚠ тавина */
+  investFallback?: boolean;
   /** Гэрээлсэн дүн, ₮ — `Budget.contract` (зөвхөн «Гэрээлсэн дүн» мөрөөр, 2026-09-21) */
   investConfirmed: number;
   /** Ногоон байгууламжийн талбай, га — test_data [35] */
@@ -203,6 +212,7 @@ export const loadHeadline = cached<Headline>(async () => {
     areaHa: b && b[0]?.hec_area != null ? Number(b[0].hec_area) : NaN,
     population: built ? sumBy(built, (r) => Number(r.p ?? 0)) : NaN,
     investTotal: budget ? budget.total : NaN,
+    investFallback: !!budget?.totalFallback,
     investConfirmed: budget ? budget.contract : NaN,
     greenHa: gr && gr.a != null ? Number(gr.a) / 10_000 : null,
     byStatus,

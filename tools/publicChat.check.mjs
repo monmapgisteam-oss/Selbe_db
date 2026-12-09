@@ -78,7 +78,7 @@ assert.ok(srv.indexOf('isPublicPath(req.url)') < srv.indexOf('!req.url?.startsWi
 
 /* 2026-11-23 (аудит №8/№31): `/public-admin`-ийн НУУЦ (`PUBLIC_ADMIN_SECRET`) — ЖИНХЭНЭ `publicChat` + `secretMatches`-ийг
    эх кодоос таслан хуурамч орчинд ажиллуулна. Нууц тохируулсан үед толгойгүй/буруу → 403 (биеийг уншихаас ӨМНӨ);
-   зөв толгой ба `/public-chat` гацаагүй (дараагийн шат — цагийн хязгаарын хуурамч 429 хүртэл явна); тохируулаагүй бол урьдын зан. */
+   зөв толгой ба `/public-chat` гацаагүй (дараагийн шат — цагийн хязгаарын хуурамч 429 хүртэл явна); тохируулаагүй бол 503 (2026-12-09). */
 {
   const { timingSafeEqual } = await import('node:crypto');
   const vm = await import('node:vm');
@@ -109,7 +109,8 @@ assert.ok(srv.indexOf('isPublicPath(req.url)') < srv.indexOf('!req.url?.startsWi
   assert.equal(await run('s3cret', 'adm', 'wrong'), 403, 'нууц тохируулсан · буруу толгой → 403');
   assert.equal(await run('s3cret', 'adm', 's3cret'), 429, 'зөв нууц → дараагийн шат (хуурамч цагийн хязгаар 429)');
   assert.equal(await run('s3cret', 'pub', null), 429, '/public-chat нууц шаардахгүй');
-  assert.equal(await run('', 'adm', null), 429, 'нууц тохируулаагүй → урьдын зан (зөвхөн Origin)');
+  assert.equal(await run('', 'adm', null), 503, '2026-12-09 (13-10): нууц тохируулаагүй → админ чат хаалттай (503)');
+  assert.equal(await run('', 'pub', null), 429, 'нууц тохируулаагүй ч /public-chat хэвээр');
   console.log('✅ /public-admin: PUBLIC_ADMIN_SECRET — толгойгүй/буруу → 403 · зөв → нэвтэрнэ · /public-chat хөндөгдөхгүй');
 }
 

@@ -14,6 +14,8 @@
 import assert from 'node:assert/strict';
 import { applyAll } from '@/lib/tableWrite';
 
+/* 2026-12-09 (01-7): `applyAll`-ийн эрхийн аргумент заавал */
+const SYS = { system: 'test' };
 const URL0 = 'https://example.invalid/arcgis/rest/services/Fin/FeatureServer/3';
 
 let pass = 0;
@@ -40,7 +42,7 @@ async function withFetch(reply, fn) {
 
 console.log('\n1. Хоосон засвар — сүлжээнд залгахгүй');
 {
-  const { sent, out } = await withFetch({}, () => applyAll(URL0, 'objectid', {}));
+  const { sent, out } = await withFetch({}, () => applyAll(URL0, 'objectid', {}, SYS));
   ok('{ n: 0, oids: [] }', out.n === 0 && out.oids.length === 0);
   ok('хүсэлт явсангүй', sent.length === 0);
 }
@@ -61,7 +63,7 @@ console.log('\n2. Нэмэх · засах · устгах — НЭГ хүсэл
       ],
       updates: [{ objectid: 7, dun: 30, last_edited_date: 123 }],
       deletes: [9, 10],
-    }),
+    }, SYS),
   );
   ok('нэг л хүсэлт (атом)', sent.length === 1, `${sent.length}`);
   const b = sent[0].body;
@@ -86,7 +88,7 @@ console.log('\n3. `success:false` мөр — HTTP 200 байсан ч АЛДАА
   await assert.rejects(
     () => withFetch(
       { updateResults: [{ success: true, objectId: 1 }, { success: false, error: { description: 'Field dun invalid' } }] },
-      () => applyAll(URL0, 'objectid', { updates: [{ objectid: 1, dun: 1 }, { objectid: 2, dun: 2 }] }),
+      () => applyAll(URL0, 'objectid', { updates: [{ objectid: 1, dun: 1 }, { objectid: 2, dun: 2 }] }, SYS),
     ),
     /Field dun invalid/,
   );
@@ -94,7 +96,7 @@ console.log('\n3. `success:false` мөр — HTTP 200 байсан ч АЛДАА
   await assert.rejects(
     () => withFetch(
       { addResults: [{ success: false }] },
-      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }] }),
+      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }] }, SYS),
     ),
   );
   ok('тайлбаргүй `success:false` ч шидэгдэнэ', true);
@@ -105,13 +107,13 @@ console.log('\n4. Дутуу/хоосон хариу — «бичигдээгү�
   await assert.rejects(
     () => withFetch(
       { addResults: [{ success: true, objectId: 1 }] },
-      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }, { ner: 'Б' }] }),
+      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }, { ner: 'Б' }] }, SYS),
     ),
     /1\/2/,
   );
   ok('2 мөр илгээгээд 1 хариу → алдаа (1/2)', true);
   await assert.rejects(
-    () => withFetch({}, () => applyAll(URL0, 'objectid', { deletes: [5] })),
+    () => withFetch({}, () => applyAll(URL0, 'objectid', { deletes: [5] }, SYS)),
     /0\/1/,
   );
   ok('хоосон бие (`deleteResults` алга) → алдаа (0/1)', true);
@@ -122,7 +124,7 @@ console.log('\n5. 200-аар ирдэг `{error}` бие — амжилт БИШ
   await assert.rejects(
     () => withFetch(
       { error: { code: 400, message: 'Unable to complete operation.' } },
-      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }] }),
+      () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }] }, SYS),
     ),
   );
   ok('`{ error }` нь шидэгдэнэ', true);
@@ -132,10 +134,20 @@ console.log('\n6. OID-гүй засах мөр — сүлжээнд залгах
 {
   let sentN = -1;
   await assert.rejects(async () => {
-    const r = await withFetch({}, () => applyAll(URL0, 'objectid', { updates: [{ dun: 1 }] }));
+    const r = await withFetch({}, () => applyAll(URL0, 'objectid', { updates: [{ dun: 1 }] }, SYS));
     sentN = r.sent.length;
   });
   ok('шидэв, хүсэлт явсангүй', sentN === -1);
+}
+
+console.log('\n7. 2026-12-09 (01-7): эрхийн аргументгүй бичилт — сүлжээнд залгахаас ӨМНӨ татгалзана');
+{
+  let sentN = -1;
+  await assert.rejects(async () => {
+    const r = await withFetch({}, () => applyAll(URL0, 'objectid', { adds: [{ ner: 'А' }] }, { system: ' ' }));
+    sentN = r.sent.length;
+  }, /эрхийн шалгалт/);
+  ok('хоосон «system» — шидэв, хүсэлт явсангүй', sentN === -1);
 }
 
 console.log(`\n✅ tableWrite.applyAll — ${pass} шалгуур давлаа`);
