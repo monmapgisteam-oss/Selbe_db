@@ -96,9 +96,9 @@ const [g1, g2] = PKG_GROUPS;
   agree(u, `${tag} хассаны дараа`);
 
   /* super — хөндөгдөхгүй, карт «нээлттэй» */
-  /* 2026-11-20: super ч бусдын адил — урсгалтай харагдац томилгооноос; карт ↔ resolveAccess таарна */
-  ok(!P.resolveAccess(SUPER).views.includes('guitsetgel'), `${tag}: томилгоогүй super-т «Гүйцэтгэл» хаалттай`);
-  agree(SUPER, `${tag} super`);
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  eq(P.resolveAccess(SUPER).views, 'all', `${tag}: super бүх харагдац`);
+  ok(rowsOf(SUPER).every((r) => r.open), `${tag}: super-ийн карт бүгд нээлттэй`);
   console.log('✅ §1 урсгалтай харагдац хуваарилалтаар · карт ↔ resolveAccess таарна · super хөндөгдөхгүй');
 }
 

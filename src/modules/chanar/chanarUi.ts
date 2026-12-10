@@ -35,11 +35,12 @@ export function matchesSearch(doc: Pick<MsDoc, 'docNo' | 'title'>, q: string): b
 }
 
 /**
- * Багцын жагсаалт — ноорог ЗӨВХӨН зохиогчид (2026-11-20: админд (super) ч биш); бусад бүх төлөв.
+ * Багцын жагсаалт — ноорог ЗӨВХӨН зохиогчид (эсвэл админ — super); бусад бүх төлөв.
+ * 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах.
  */
-export function visibleInPkg(docs: readonly MsDoc[], pkg: string, me: string): MsDoc[] {
+export function visibleInPkg(docs: readonly MsDoc[], pkg: string, me: string, isSuper = false): MsDoc[] {
   const u = me.trim().toLowerCase();
-  return docs.filter((d) => d.bagts === pkg && (d.status !== MS_STATUS.draft || (!!u && d.author === u)));
+  return docs.filter((d) => d.bagts === pkg && (d.status !== MS_STATUS.draft || isSuper || (!!u && d.author === u)));
 }
 
 /** Төрөл бүрийн СҮҮЛИЙН хувилбарын тоо — таб дээрх тоо */

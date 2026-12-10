@@ -13,9 +13,10 @@ import { WORKFLOW_VIEWS } from './caps';
 const BOARD_OPTIONAL: readonly ViewKey[] = ['zahiramj', 'songon', 'zovshoorolTtb', 'ashiglalt', 'hyanaltHugatsaa', 'ipc', 'dulaan'];
 
 /**
- * @param authOff нэвтрэлт унтраалттай (локал dev). 2026-11-20: админ (super) энд үл хамаарна — бусдын адил харагдацаар.
+ * @param isSuper админ (super = `roleForUser`) эсвэл нэвтрэлт унтраалттай (локал dev) — самбар ҮРГЭЛЖ.
+ *   2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах.
  */
-export function boardAllowedFor(allowed: 'all' | readonly ViewKey[], authOff: boolean, role: Role | null = null): boolean {
-  if (authOff || allowed === 'all' || role === 'zahiral') return true;
+export function boardAllowedFor(allowed: 'all' | readonly ViewKey[], isSuper: boolean, role: Role | null = null): boolean {
+  if (isSuper || allowed === 'all' || role === 'zahiral') return true;
   return VIEWS.every((v) => WORKFLOW_VIEWS.includes(v.key) || BOARD_OPTIONAL.includes(v.key) || allowed.includes(v.key));
 }

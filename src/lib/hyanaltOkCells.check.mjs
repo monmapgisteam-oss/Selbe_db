@@ -100,8 +100,9 @@ console.log('✅ зөвшөөрсөн нүд — мөрийн түлхүүрээ
   const tg = G.slice(G.indexOf('const toggleOk = useCallback('));
   assert.ok(/^const toggleOk = useCallback\(\(row: number, block: string\): string \| undefined => \{\s*const k = `\$\{row\}:\$\{block\}`;\s*if \(negSet\.has\(k\)\)\s*return tr\(/.test(tg),
     'toggleOk: сөрөг нүдийг ногоон болгохгүй, шалтгааныг буцаана');
-  /* 2026-11-20: админы «бүгдийг ногоон болгох» (onOkAll) товч хасагдсан — нүд бүрийг шатны хянагч өөрөө зөвшөөрнө */
-  assert.ok(!G.includes('onOkAll') && !G.includes('okAllBtn'), '«бүгдийг ногоон» админы товч буцаж ирэв');
+  /* 2026-12-09 (хэрэглэгч): админы «бүгдийг ногоон болгох» (onOkAll) товч сэргэсэн — ЗӨВХӨН super, сөрөг нүдийг алгасна */
+  assert.ok(G.includes('onOkAll={isSuper && mine && reviewing'), '«бүгдийг ногоон» товч зөвхөн админд (super) биш');
+  assert.ok(G.includes('? () => setOkKeys(new Set((changes ?? []).filter((c) => !c.neg).map((c) => `${c.row}:${c.block}`)))'), '«бүгдийг ногоон» сөрөг нүдийг алгасахгүй');
   assert.ok(G.includes('if (untouched && seedRes.fresh && !seedNeg) return undefined;'), 'recheckOkArg: сөрөг нүдтэй дээд жагсаалтыг хэвээр дамжуулахгүй');
   assert.ok(G.includes('okCells: changes != null ? toOkRefs(okKeys, okRows) : [],'), 'буцаалт шүүсэн okKeys-ийг бичнэ');
   /* гүйцэтгэгч: хянагчийн жагсаалтад байсан ч сөрөг нүд `backOk`-д орохгүй → `okLockAt`/`FillRows.okLock` түгжихгүй */

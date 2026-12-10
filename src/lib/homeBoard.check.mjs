@@ -36,8 +36,11 @@ console.log('✅ самбар: super · урсгалтай бус бүх хар�
 
 const root = readFileSync(new URL('../components/Root.tsx', import.meta.url), 'utf8');
 const ag = readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8');
-ok(root.includes("boardAllowed={boardAllowedFor(allowed, status === 'off', roleOf(user?.username))}"), 'Root: самбар `boardAllowedFor`-оор (2026-11-20: админ автоматаар биш)');
-ok(!boardAllowedFor(['gdash'], false), '2026-11-20: харагдацгүй админ (зөвхөн тойм) — самбаргүй');
+/* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — самбар админд үргэлж */
+ok(root.includes('boardAllowed={boardAllowedFor(allowed, isSuper, roleOf(user?.username))}'), 'Root: самбар `boardAllowedFor`-оор (super үргэлж)');
+ok(root.includes("const allowed: ViewKey[] | 'all' = hardSuper ? 'all' : (access?.views ?? []);"), 'Root: админ (super) — бүх харагдац');
+ok(boardAllowedFor(['gdash'], true), '2026-12-09: админ (super) — самбартай');
+ok(!boardAllowedFor(['gdash'], false), 'зөвхөн тойм хардаг энгийн хэрэглэгч — самбаргүй');
 ok(boardAllowedFor([], false, 'zahiral'), '«Ерөнхий захирал» → самбартай (харагдац хумигдсан ч)');
 ok(boardAllowedFor(roleAccess('zahiral').views === 'all' ? 'all' : roleAccess('zahiral').views, false), '«Ерөнхий захирал»-ын загвар — удирдлагын бүх харагдац');
 ok(!boardAllowedFor([], false, 'gazar'), 'бусад үүрэг харагдацгүй бол самбаргүй');

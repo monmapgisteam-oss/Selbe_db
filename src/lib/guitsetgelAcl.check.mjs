@@ -131,13 +131,13 @@ r = resolveFlowStage('huniigui', null);
 assert.equal(r.stage, null);
 assert.equal(r.canReview, false);
 assert.deepEqual(r.scope, []);
-/* 2026-11-20 (хэрэглэгчийн шийдвэр «админ зөвхөн эрх удирдана»): томилгоогүй super — шийдвэр гаргахгүй, сонгогчгүй */
+/* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
 r = resolveFlowStage(superName, 'super');
-assert.equal(r.canPick, false, 'хатуу super сонгогчгүй');
-assert.equal(r.canReview, false, 'томилгоогүй super шийдвэр гаргахгүй');
-assert.deepEqual(r.scope, []);
-assert.equal(r.stage, null);
-assert.equal(resolveFlowStage(superName, 'super', 'director').stage, null, 'super шат сонгож тойрохгүй');
+assert.equal(r.canPick, true, 'хатуу super сонгогчтой');
+assert.equal(r.canReview, true, 'super шийдвэр гаргана');
+assert.equal(r.scope, null, 'super — бүх багц');
+assert.equal(r.stage, 'engineer');
+assert.equal(resolveFlowStage(superName, 'super', 'director').stage, 'director', 'super шат сонгоно');
 r = resolveFlowStage(null, null, null, true); // дев — нэвтрэлт унтраалттай
 assert.equal(r.canPick, true);
 assert.equal(r.scope, null);
@@ -146,11 +146,11 @@ assert.equal(r.scope, null);
   RL._setTableSupers(['tsup_flow']);
   _syncRemoteAssigns([{ user: 'tsup_flow', stage: 'director', bagts: ['Багц 2'] }]);
   r = resolveFlowStage('tsup_flow', 'super');
-  assert.equal(r.stage, 'director', 'super — өөрийн томилгооны шат');
-  assert.equal(r.canReview, true, 'томилогдсон super тэр шатанд шийдвэр гаргана');
-  assert.equal(r.canPick, false);
-  assert.deepEqual(r.scope, ['Багц 2'], 'super — өөрийн багц л (аврах эрхгүй)');
-  assert.equal(resolveFlowStage('tsup_flow', 'super', 'manager').stage, 'director', 'super өөр шат сонгож чадахгүй');
+  assert.equal(r.stage, 'director', 'super-ийн анхдагч шат — өөрийн томилгоо');
+  assert.equal(r.canReview, true);
+  assert.equal(r.canPick, true);
+  assert.equal(r.scope, null, 'super — бүх багц (аврах эрх)');
+  assert.equal(resolveFlowStage('tsup_flow', 'super', 'manager').stage, 'manager', 'сонгосон шат давамгайлна');
   RL._setTableSupers(null);
   _syncRemoteAssigns([{ user: 'zah_flow', stage: 'engineer', bagts: ['Багц 2'] }]);
   r = resolveFlowStage('zah_flow', 'zahiral');

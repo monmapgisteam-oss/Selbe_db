@@ -77,9 +77,9 @@ assert.equal(huvaariScope('buh', 'author'), null, '«бүх багц» = хяз�
 assert.deepEqual(huvaariScope('buh', 'approver'), [], 'бүх багц ч ЗӨВХӨН тэр үүрэгт');
 assert.equal(huvaariScope('BUH', 'author'), null, 'том/жижиг үсэг ялгахгүй');
 
-/* 2026-11-20: super хуваарилалтгүй бол хүрээгүй — бусдын адил (админ зөвхөн эрх удирдана) */
-assert.deepEqual(huvaariScope(superName, 'author'), [], 'super = хуваарилалтаар (хязгааргүй биш)');
-assert.deepEqual(huvaariScope(superName, 'approver'), [], 'super = хоёр үүрэгт ч хуваарилалтаар');
+/* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+assert.equal(huvaariScope(superName, 'author'), null, 'super = хязгааргүй');
+assert.equal(huvaariScope(superName, 'approver'), null, 'super = хоёр үүрэгт ч');
 assert.equal(setHuvaariAssign(superName, ['author'], ['Багц 2']).ok, false, 'super-ийг хуваарилахгүй');
 console.log('✅ бүх багц · super');
 

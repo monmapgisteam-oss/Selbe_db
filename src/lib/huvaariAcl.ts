@@ -18,7 +18,7 @@ import { ROLE_CAPS } from './aclRoleCaps';
 import { t as tr } from './i18nCore';
 import { listUsers } from './permissions';
 import { portalMissing } from './portalPresence';
-import { AUTH, bagtsKey } from './services';
+import { AUTH, bagtsKey, roleForUser } from './services';
 import { hasCap } from './caps';
 import { currentUser, writeGuardsOn } from './who';
 
@@ -166,7 +166,7 @@ const liveAccount = (u: string): boolean => {
 /**
  * БАГЦЫН БАТЛАГЧИД (2026-10-09) — хуваарилалтаар «Батлагч» үүрэгтэй, тэр багц (эсвэл бүх багц) заасан
  * аккаунтууд, эрэмбэлсэн. Зөвхөн МЭДЭЭЛЭЛ («хүлээгдэж буй илгээлтийг хэн батлах вэ») — эрхийн шалгалт
- * биш (`huvaariScope`/`decidePlan`). 2026-11-20: админ (super) ч зөвхөн хуваарилалтаар батлана.
+ * биш (`huvaariScope`/`decidePlan`); админ (super — хүрээ хязгааргүй) жагсаалтад орохгүй (`planAdminCanApprove`).
  */
 export const planApproversOf = (group: string): string[] =>
   listHuvaariAssigns()
@@ -174,3 +174,15 @@ export const planApproversOf = (group: string): string[] =>
     .map((a) => a.user)
     .filter(liveAccount)
     .sort();
+
+/**
+ * Энгийн батлагч алга үед АДМИН (super — хүрээ хязгааргүй, `huvaariScope` → `null`) батлах боломжтой юу (2026-10-23).
+ * Устгагдсан/порталд алга super тоологдохгүй. 2026-12-09 (хэрэглэгч): админ өөрийн илгээснийг ч батална — зохиогч ч тоологдоно.
+ * 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах.
+ */
+export const planAdminCanApprove = (_author: string): boolean => {
+  return listUsers().some((x) => {
+    const k = x.username.trim().toLowerCase();
+    return roleForUser(k) === 'super' && !portalMissing(k);
+  });
+};

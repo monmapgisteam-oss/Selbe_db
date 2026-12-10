@@ -11,7 +11,7 @@ import { capsRemoteReady, hasCap } from './caps';
 import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { arcgisPost } from '@/lib/authToken';
-import { currentUser } from './who';
+import { currentUser, superSelfOk } from './who';
 import { invalidate } from './dataBus';
 import { cached } from '@/lib/live';
 import { REASON_MAX, sameClaimAt, serverNow, syncServerClock } from './huvaariBatlah';
@@ -477,7 +477,7 @@ function obyemAuthzDeny(cur: Attrs, me: string): string | null {
     if (!scopeHas(sc, String(cur[F.pkgGroup] ?? ''))) return tr('Энэ багцын обьёмыг батлах эрхгүй.');
   }
   const author = s(cur[F.author])?.trim().toLowerCase() ?? '';
-  if (me && author && me === author) return tr('Өөрийн илгээсэн засварыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.');
+  if (me && author && me === author && !superSelfOk()) return tr('Өөрийн илгээсэн засварыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.');
   return null;
 }
 
@@ -671,7 +671,7 @@ export async function decideObyem(args: {
 }): Promise<{ ok: boolean; error?: string }> {
   const me = args.approver.trim().toLowerCase();
   const claimed = (args.author ?? '').trim().toLowerCase();
-  if (me && claimed && me === claimed) {
+  if (me && claimed && me === claimed && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн засварыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   if (!args.approve && !args.reason?.trim()) {
@@ -697,7 +697,7 @@ export async function decideObyem(args: {
       return { ok: false, error: tr('Энэ багцын обьёмыг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (me && author && me === author) {
+  if (me && author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн засварыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const curStatus = s(cur[0][F.status]);
@@ -812,7 +812,7 @@ export async function returnStuckObyem(args: { oid: number; approver: string; re
       return { ok: false, error: tr('Энэ багцын обьёмыг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (author && me === author) {
+  if (author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн засварыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const curStatus = s(cur[0][F.status]);
@@ -981,7 +981,7 @@ export async function countObyemPending(username: string | null | undefined): Pr
     const sc = AUTH.appId ? obyemScope(me, 'approver') : null;
     if (Array.isArray(sc) && sc.length === 0) return 0;
     const rows = await loadBadgePending();
-    return rows.filter((x) => scopeHas(sc, x.pkgGroup) && x.author.trim().toLowerCase() !== me).length;
+    return rows.filter((x) => scopeHas(sc, x.pkgGroup) && (x.author.trim().toLowerCase() !== me || superSelfOk())).length;
   } catch {
     return null;
   }

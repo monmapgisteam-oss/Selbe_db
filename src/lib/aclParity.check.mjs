@@ -823,7 +823,8 @@ console.log('✅ aclOps зан төлөв — олон шат (нэмэх · ш�
   assert.ok(ne.includes("return hasCap(user, 'finEdit');") && !ne.includes("=== 'super'"), '№6: canEditNegtgel — finEdit эрхээр (админ биш)');
   const pm = readCode('src/lib/permissions.ts');
   const ra = pm.slice(pm.indexOf('export function resolveAccess('), pm.indexOf('export function resolveBaseAccess('));
-  assert.ok(ra.includes('if (isHardSuper(username)) for (const v of ADMIN_VIEWS) set.add(v);') && !ra.includes("roleOf(username) === 'super'"), '№6: resolveAccess — хатуу super-т зөвхөн эрх удирдлагын хуудас нэмэгдэнэ');
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — `isHardSuper` (хүснэгтийн/кодын super), localStorage-ийн үүрэг биш */
+  assert.ok(ra.includes("if (isHardSuper(username)) return { views: 'all', docs: true };") && !ra.includes("roleOf(username) === 'super'"), '№6: resolveAccess — хатуу super-т бүх харагдац');
 
   const hb = readCode('src/lib/huvaariBatlah.ts');
   for (const f of ['countPlanPending', 'countPlanReturned', 'countPlanApproved']) {

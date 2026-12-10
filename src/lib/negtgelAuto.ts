@@ -750,8 +750,9 @@ export type NegSyncState =
   | { kind: 'error'; at: number; reason: string };
 
 /**
- * БИЧИХ ЭРХ — «Санхүүгийн бүртгэл засах» (`finEdit`) эрхтэй хүн (2026-11-20: урьд нь зөвхөн админ — админ ажлын эрхгүй
- * болсон). Хэрэглэгч тодорхойгүй бол БИЧИХГҮЙ (fail-closed).
+ * БИЧИХ ЭРХ — «Санхүүгийн бүртгэл засах» (`finEdit`) эрхтэй хүн (2026-11-20-ноос). 2026-12-09 (хэрэглэгч): админ (super) дахин
+ * бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — `finEdit`-ийг `caps.capsOf`-оор авна. Хэрэглэгч тодорхойгүй бол
+ * БИЧИХГҮЙ (fail-closed).
  */
 export const canSyncNegtgel = (user: string | null = currentUser()): boolean =>
   !!user && hasCap(user, 'finEdit');

@@ -11,7 +11,7 @@ import { huvaariAclReady, huvaariScope } from './huvaariAcl';
 import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { arcgisPost } from '@/lib/authToken';
-import { currentUser } from './who';
+import { currentUser, superSelfOk } from './who';
 import { invalidate } from './dataBus';
 import { cached } from '@/lib/live';
 import { serverNow, clockOffsetOf, syncServerClock as syncClockAt } from './serverClock';
@@ -1118,7 +1118,7 @@ export async function decidePlan(args: {
 }): Promise<{ ok: boolean; error?: string; warn?: string }> {
   const me = args.approver.trim().toLowerCase();
   const claimed = (args.author ?? '').trim().toLowerCase();
-  if (me && claimed && me === claimed) {
+  if (me && claimed && me === claimed && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   /* 2026-12-09 (05-4): доод урт серверийн талд ч (`reasonOk`) — урьд нь зөвхөн хоосон эсэхийг */
@@ -1147,7 +1147,7 @@ export async function decidePlan(args: {
       return { ok: false, error: tr('Энэ багцын хуваарийг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (me && author && me === author) {
+  if (me && author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const curStatus = s(cur[0][F.status]);
@@ -1410,7 +1410,7 @@ export async function claimPlan(args: { oid: number; approver: string; author?: 
   const me = args.approver.trim().toLowerCase();
   if (!me) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
   const claimed = (args.author ?? '').trim().toLowerCase();
-  if (claimed && me === claimed) {
+  if (claimed && me === claimed && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const own = sameAsLogin(me);
@@ -1428,7 +1428,7 @@ export async function claimPlan(args: { oid: number; approver: string; author?: 
       return { ok: false, error: tr('Энэ багцын хуваарийг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (author && me === author) {
+  if (author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   if (s(cur[0][F.status]) !== PLAN_STATUS.pending) {
@@ -1640,7 +1640,7 @@ export async function returnStuckPlan(args: { oid: number; approver: string; rea
       return { ok: false, error: tr('Энэ багцын хуваарийг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (author && me === author) {
+  if (author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const curStatus = s(cur[0][F.status]);
@@ -1836,7 +1836,7 @@ export async function countPlanPending(username: string | null | undefined): Pro
     const now = serverNow();
     return rows.filter((x) => {
       if (!scopeHas(sc, x.pkgGroup)) return false;
-      if (x.author.trim().toLowerCase() === me) return false;
+      if (x.author.trim().toLowerCase() === me && !superSelfOk()) return false; // 2026-12-09: админ өөрийнхөө илгээлтийг ч батална
       const h = claimHolderOf(x, now);
       return !h || h === me;
     }).length;

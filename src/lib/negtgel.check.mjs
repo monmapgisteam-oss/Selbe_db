@@ -340,8 +340,11 @@ console.log('negtgelAuto: ok — Excel мод · нөөц мод · багцын
   assert.equal(TUSUL_NEGTGEL.sysWrite, true, 'sys_* талбаруудад бичнэ');
   assert.equal((await A.syncNegtgel({}, io(null))).kind, 'off', 'хэрэглэгчгүй → бичихгүй');
   assert.equal((await A.syncNegtgel({}, io('selbe_et'))).kind, 'off', '«Санхүү засах» эрхгүй → бичихгүй');
-  /* 2026-11-20: админ (super) эрхгүй бол бичихгүй — бичигчид «Санхүү засах» (finEdit) олгоно */
-  assert.equal((await A.syncNegtgel({}, io('manager_3'))).kind, 'off', 'эрхгүй админ → бичихгүй');
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх эрх — «Санхүү засах» (finEdit)-ийг автоматаар авч бичигч болно
+     (энд бичилт хийлгэхгүй — доорх тоолуур тестийн бичигчийнх) */
+  assert.equal(A.canSyncNegtgel('manager_3'), true, 'админ (super) → бичигч');
+  assert.equal(A.canSyncNegtgel('selbe_et'), false, '«Санхүү засах» эрхгүй → бичигч биш');
+  assert.equal(A.canSyncNegtgel(null), false, 'хэрэглэгчгүй → бичигч биш (fail-closed)');
   (await import('./caps.ts'))._syncRemoteCaps([{ user: 'saruul_monmap', caps: ['finEdit'] }]);
   assert.equal((await A.syncNegtgel()).kind, 'off', 'анхдагч (нэвтрээгүй Node) → бичихгүй');
   assert.equal(writes, 0);

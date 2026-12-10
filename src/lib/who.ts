@@ -3,7 +3,7 @@
  */
 import { t as tr } from '@/lib/i18nCore';
 import { hasCap, type CapKey } from './caps';
-import { AUTH } from './services';
+import { AUTH, roleForUser } from './services';
 import { capLabel } from '@/modules/capText';
 
 let current: string | null = null;
@@ -13,6 +13,9 @@ export function setCurrentUser(username: string | null | undefined): void {
 }
 
 export const currentUser = (): string | null => current;
+
+/* 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална */
+export const superSelfOk = (): boolean => !!current && roleForUser(current) === 'super';
 
 /**
  * Бичилтийн хамгаалалт (`requireSuper`, `huvaariAcl.requirePlanWrite`) — ЗӨВХӨН нэгж шалгуурт унтраана

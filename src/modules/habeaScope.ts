@@ -4,13 +4,14 @@
  * ХАБЭА ХАРАХ ХҮРЭЭ (2026-11-04) — «ХАБЭА-ийн бүртгэл оруулах» хуудасны «ХАБЭА — багцаар харах» хүснэгтэд
  * (`habeaAcl`) багц оноосон аккаунт ЗӨВХӨН тэр багцын мэдээллийг харна.
  *   · нэвтрэлт унтраалттай орчин · хүснэгтэд байхгүй → хязгааргүй (`null`)
- *   · хүснэгтэд байгаа → заасан багцууд — админ (super) ч мөн адил
- *     (2026-11-23, засвар: тайлбар «super үргэлж хязгааргүй» гэсэн хэвээр байв — тийм давуу эрх кодод байхгүй)
+ *   · админ (super) → хязгааргүй (`null`). 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц,
+ *     бусдын оронд батлах
+ *   · хүснэгтэд байгаа → заасан багцууд
  *   · хуваарилалт уншигдаагүй эсвэл мөр нь эвдэрсэн → юу ч биш (`[]`, бусад ACL-ийн fail-closed дүрэм)
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { AUTH } from '@/lib/services';
+import { AUTH, roleForUser } from '@/lib/services';
 import { habeaAclReady, habeaRowBroken, hasHabeaViewer, habeaViewerScope, subscribeHabeaAcl } from '@/lib/habeaAcl';
 import { habeaPkgKey } from './habeaUzleg';
 
@@ -20,6 +21,7 @@ import { habeaPkgKey } from './habeaUzleg';
  */
 export function habeaViewScope(user: string | null | undefined): string[] | null {
   if (!user || !AUTH.appId) return null;
+  if (roleForUser(user) === 'super') return null;
   if (!habeaAclReady() || habeaRowBroken(user)) return [];
   if (!hasHabeaViewer(user)) return null;
   const own = habeaViewerScope(user);

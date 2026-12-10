@@ -71,7 +71,7 @@ export function ErhMatrix({
       view ? tr('зөвхөн харна') : '',
       isGone ? tr('устгагдсан аккаунт — тухайн эрхийн хуудсанд «Цэвэрлэх»') : '',
       isAbsent ? tr('Enterprise порталд алга — нэвтэрч чадахгүй; ✕-ээр хасаад өөр аккаунт томилно уу') : '',
-      isAdm ? tr('админ (super) — эрх удирдана; энэ томилгоо түүнд бусдын адил үйлчилнэ (багцын хязгаар, өөрийгөө батлах дүрэм ч)') : '',
+      isAdm ? tr('админ (super) — бүх багц, бүх эрхтэй; энэ томилгоо түүнийг хязгаарлахгүй (өөрийн илгээлтийг ч батална)') : '',
     ].filter(Boolean);
     const cls = [s.mxName, view ? s.mxView : '', isGone || isAbsent ? s.aclGoneName : '', isAdm ? s.aclAdminName : ''].filter(Boolean).join(' ');
     return (

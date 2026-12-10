@@ -19,7 +19,8 @@ const off = (): boolean => !writeGuardsOn() || typeof window === 'undefined' || 
 /**
  * Гүйцэтгэлийн хуудас (`bagtsSheet.applyAdds` · `applyUpdates` · `applyDeletes`), нэгтгэл (`negtgelWrite.registerApproved`),
  * төлбөрийн актын автомат мөр (`ipcAutoWrite.syncIpcFromFill`) — гүйцэтгэлийн урсгалын аль нэг шатанд томилогдсон («Зөвхөн харна» биш) хүн, эсвэл
- * бичих аль нэг нэмэлт эрхтэй хүн (2026-11-20: системийн админ ч бусдын адил — эрх удирдлага нь ажлын бичих эрх биш). Юу ч үгүй (зөвхөн харах) бол шиднэ.
+ * бичих аль нэг нэмэлт эрхтэй хүн. Админ (super) бүх эрхтэй (`caps.capsOf`) тул бичнэ — 2026-12-09 (хэрэглэгч): админ (super)
+ * дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах. Юу ч үгүй (зөвхөн харах) бол шиднэ.
  */
 export async function requireWriter(): Promise<void> {
   if (off()) return;

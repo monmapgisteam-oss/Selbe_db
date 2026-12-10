@@ -782,7 +782,9 @@ export function Habea({ dim, setDim }: { dim: Dim; setDim: (d: Dim) => void }) {
   /* «Хог хаягдал» (2026-10-08) — долоо хоногийн бүх төрөл, хуудасны «Багц» шүүлтийг дагана */
   const waste = useAsync(() => loadHabeaWaste(new Date(now)), [weekKey, tick], { keepOn: [tick] });
   /* 2026-11-23 (засвар): энд админд (super) зориулсан тусгай зөвшөөрөл байсан — «админ ажил хийхгүй» шийдвэртэй зөрчилдөж,
-     `habeaData` эрхгүй админд ямар ч нөлөөгүй үхмэл салаа байв. Хасагдсан: зөвхөн `habeaData` эрх ба үйлчилгээний эрхээр. */
+     `habeaData` эрхгүй админд ямар ч нөлөөгүй үхмэл салаа байв. Хасагдсан: зөвхөн `habeaData` эрх ба үйлчилгээний эрхээр.
+     2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — `habeaData`-г
+     `caps.capsOf`-оор автоматаар авна. */
   const wasteCan = useAsync<{ create: boolean | null; admin: boolean }>(async () => {
     if (!canEnter) return { create: null, admin: false };
     const create = await loadWasteCanCreate();

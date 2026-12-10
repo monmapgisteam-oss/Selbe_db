@@ -6,7 +6,7 @@
  * шалгуурын горимд шалгахгүй — бусад бичилтийн хамгаалалттай нэг дүрэм (`writeGuard`).
  */
 import { t as tr } from './i18nCore';
-import { AUTH, bagtsKey } from './services';
+import { AUTH, bagtsKey, roleForUser } from './services';
 import { bagtsFor, isViewOnly } from './guitsetgelAcl';
 import { currentUser, writeGuardsOn } from './who';
 
@@ -30,6 +30,7 @@ export function milestoneAllowed(
 export function canMilestone(user: string | null | undefined, group: string): boolean {
   if (!writeGuardsOn() || typeof window === 'undefined' || !AUTH.appId) return true;
   if (!user) return false;
+  if (roleForUser(user) === 'super') return true; // 2026-12-09 (хэрэглэгч): админ бүх багцад
   return milestoneAllowed(group, (st) => bagtsFor(user, st), (st) => isViewOnly(user, st));
 }
 

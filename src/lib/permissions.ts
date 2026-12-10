@@ -36,12 +36,8 @@ import { _setRoleReader, stageOfUser } from './guitsetgelAcl';
 /** Нэг хэрэглэгчийн эрх — харагдацууд ('all' = бүгд) ба ТЭЗҮ-БОНУ баримт */
 export type Access = { views: ViewKey[] | 'all'; docs: boolean };
 
-/**
- * ЭРХ УДИРДЛАГЫН ХАРАГДАЦ (2026-11-20) — админ (super) хадгалсан харагдацаас үл хамааран авна. Админ самбар нь харагдац биш
- * (толгойн товч) тул порталд орох ганц хуудас хэрэгтэй: «Системийн баримт» — хэн юу засах эрхтэйг тайлбарласан лавлах.
- */
-/* 2026-11-23: «Системийн баримт» хасагдсан — харагдацгүй админ порталд орохын тулд зөвхөн харах тойм (ажлын эрхгүй) */
-export const ADMIN_VIEWS: readonly ViewKey[] = ['gdash'];
+/* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — тусдаа «эрх удирдлагын
+   харагдац» (`ADMIN_VIEWS`, 2026-11-20) хэрэггүй болж хасагдсан: super нь `resolveBaseAccess`-ээс «бүх харагдац» авна */
 
 /** Панелд харуулах нэг мөр — суурь эсвэл override хэрэглэгч */
 export type UserPerm = {
@@ -654,13 +650,12 @@ export function autoViewsFor(open: readonly ViewKey[]): ViewKey[] {
 function resolveAccessRaw(username?: string | null): Access | null {
   const base = resolveBaseAccess(username);
   if (!base || !username) return base;
-  /* 2026-11-20: админ (super) бүх харагдацыг автоматаар авахаа больсон — бусдын адил хадгалсан харагдац + эрх, томилгооны
-     харагдац; нэмээд эрх удирдлагын харагдац (`ADMIN_VIEWS`), ингэснээр харагдацгүй админ ч порталд орж самбараа нээнэ */
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — «бүх харагдац» */
+  if (isHardSuper(username)) return { views: 'all', docs: true };
   const stored: ViewKey[] = base.views === 'all' ? VIEWS.map((v) => v.key) : base.views;
   const set = new Set<ViewKey>(stored.filter((v) => !isWorkflowView(v)));
   for (const v of capViewsOf(username)) set.add(v);
   for (const v of workflowViewsOf(username)) set.add(v);
-  if (isHardSuper(username)) for (const v of ADMIN_VIEWS) set.add(v);
   const views = [...set].sort((a, b) => (VIEW_ORDER.get(a) ?? 999) - (VIEW_ORDER.get(b) ?? 999));
   return { ...base, views };
 }
@@ -673,9 +668,9 @@ export function resolveBaseAccess(username?: string | null): Access | null {
   const ov = loadStore()[username.trim().toLowerCase()];
   // Устгагдсан аккаунт — эрх өгөхгүй. Хатуу super халдашгүй.
   if (ov?.removed || ov?.untrusted) return isHardSuper(username) ? baseline(username) : null;
-  /* 2026-11-20: хүснэгтийн super-ийн хадгалсан мөр бусдынхтай адил уншигдана (урьд нь үргэлж суурь «бүгд»). Кодын super-т
-     мөр бичигддэггүй (`setUser` no-op) тул үлдсэн хуучин мөр үл тооцогдоно — загвараас (`baseline`) */
-  if (isCodeSuper(username)) return baseline(username);
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — хүснэгтийн ба кодын
+     super хоёулаа суурь «бүгд» (`roleAccess('super')`); хадгалсан мөрийн харагдац super-т үл тооцогдоно */
+  if (isHardSuper(username)) return baseline(username);
   if (ov && remoteLoaded) return { views: ov.views, docs: ov.docs };
   const base = baseline(username);
   if (!ov || !base) return base;
@@ -724,8 +719,8 @@ export function listUsers(): UserPerm[] {
     }
     if (isCodeSuper(uname)) continue;
     if (roleForUser(uname) === 'super') {
-      /* 2026-11-20: админы ХАДГАЛСАН харагдац (урьд нь үргэлж «бүгд») — самбараас бусдынх шиг засагдана */
-      rows.set(uname.toLowerCase(), { username: uname, role: 'super', views: ov.views, docs: ov.docs, overridden: false });
+      /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — «бүгд» */
+      rows.set(uname.toLowerCase(), { username: uname, role: 'super', views: 'all', docs: true, overridden: false });
       continue;
     }
     const existing = rows.get(uname.toLowerCase());
@@ -845,7 +840,7 @@ export function setUser(
   }
   const boot = role === 'super' ? bootstrapOnlySuper() : null;
   if (boot && boot !== key) {
-    /* 2026-11-20: анхны админ өөрийн мөрөнд «бүх харагдац» бичихээ больсон — одоогийн (суурь) харагдац нь хэвээр */
+    /* Анхны админ өөрийн мөрийг эхэлж бичнэ. 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — суурь нь «бүгд» */
     const own = resolveBaseAccess(boot) ?? roleAccess('super');
     return setUser(boot, { views: own.views, docs: own.docs }, 'super')
       .then((own) => (own ? setUser(username, access, role, baseOf, opts) : false));

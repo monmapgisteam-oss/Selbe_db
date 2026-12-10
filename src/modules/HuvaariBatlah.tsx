@@ -30,7 +30,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { useAuth } from '@/components/AuthGate';
 import { hasPlanRole, huvaariScope, subscribeHuvaariAcl } from '@/lib/huvaariAcl';
-import { sameBagts, type ViewKey } from '@/lib/services';
+import { roleForUser, sameBagts, type ViewKey } from '@/lib/services';
 import { dayKey, num } from '@/lib/format';
 import { PKGS, type Pkg } from '@/modules/sheet/bagts.pkg';
 import { msToDay } from '@/modules/sheet/bagtsSheet';
@@ -107,6 +107,8 @@ export function HuvaariBatlah({
   const [review, setReview] = useState<{ pkgKey: string; oid: number; kind: PlanPayload['kind'] } | null>(null);
 
   const me = (user?.username ?? '').trim().toLowerCase();
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  const isSuper = roleForUser(user?.username) === 'super';
 
   /* ══════════════════════ ТАТАХ ══════════════════════ */
   useEffect(() => {
@@ -139,7 +141,7 @@ export function HuvaariBatlah({
       }
     })();
     return () => { alive = false; };
-  }, [tick, status, user?.username]);
+  }, [tick, status, isSuper, user?.username]);
 
   /* ══════════════════════ ХАМРАХ ХҮРЭЭ ══════════════════════ */
   /**
@@ -155,15 +157,15 @@ export function HuvaariBatlah({
    *     `[]`       → ХООСОН + «админаас багц гуй»
    */
   const scope = useMemo(
-    /* 2026-11-20: админ (super) бусдын адил хуваарилалтаар — бүх дараалал автоматаар биш */
-    () => (status === 'off' ? null : huvaariScope(user?.username, 'approver')),
+    /* 2026-12-09 (хэрэглэгч): админ (super) — бүх багцын дараалал (бусдын оронд ч, өөрийн илгээлтийг ч батална) */
+    () => (status === 'off' || isSuper ? null : huvaariScope(user?.username, 'approver')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.username, status, aclN],
+    [user?.username, status, isSuper, aclN],
   );
   /** Нэг ч багц хуваарилагдаагүй — дараалал хоосон байгаагийн ШАЛТГААН */
   const noScope = Array.isArray(scope) && scope.length === 0;
   /** Батлагчийн үүрэг ОГТ байхгүй — өөр шалтгаан, өөр мессеж */
-  const noRole = status !== 'off' && !hasPlanRole(user?.username, 'approver');
+  const noRole = status !== 'off' && !isSuper && !hasPlanRole(user?.username, 'approver');
 
   const all = useMemo(() => (st.k === 'ready' ? st.rows : []), [st]);
   const mine = useMemo(
@@ -195,10 +197,13 @@ export function HuvaariBatlah({
   }, [mine, q, grp]);
 
   /* ── Гурван хэсэг: шийдвэрлэх · өөрийн · бүртгэлгүй багц ── */
-  const isOwn = useCallback(
+  /* Өөрөө илгээсэн эсэх — буцаагдсан жагсаалт ба «Татах»-д */
+  const authored = useCallback(
     (x: PlanSubmission) => !!me && me === x.author.trim().toLowerCase(),
     [me],
   );
+  /* Шийдвэрлэх боломжгүй өөрийн илгээлт — 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална */
+  const isOwn = useCallback((x: PlanSubmission) => !isSuper && authored(x), [isSuper, authored]);
   const todo = useMemo(
     () => filtered.filter((x) => known(x) && !isOwn(x)).sort((a, b) => a.oid - b.oid),
     [filtered, isOwn],
@@ -458,7 +463,7 @@ export function HuvaariBatlah({
             {tr('Шинэчлэх')}
           </button>
         )}
-        {/* Шилжүүлэлтийн хэрэгсэл — 2026-11-20: админд биш, БҮХ багцын хуваарийн батлагчид (эсвэл дев) */}
+        {/* Шилжүүлэлтийн хэрэгсэл — админ (super, 2026-12-09-нд сэргэсэн) ба БҮХ багцын хуваарийн батлагчид (эсвэл дев) */}
         {/* 2026-11-23: ноорог шилжүүлэх техникийн хэрэгсэл — бүх багцын батлагчид, «Техник» доор хураасан (ердийн ажилд харагдахгүй) */}
         {st.k === 'ready' && (status === 'off' || scope === null) && (
           <details className={s.tech}>
@@ -541,13 +546,13 @@ export function HuvaariBatlah({
               ))}
             </div>
 
-            {back.filter(isOwn).length > 0 && (
+            {back.filter(authored).length > 0 && (
               <div className={s.list} style={{ marginTop: 18 }}>
                 <div className={s.groupHead}>
                   <span>{tr('Буцаасан — засаад дахин илгээнэ')}</span>
-                  <span className={s.groupCount}>{num(back.filter(isOwn).length)}</span>
+                  <span className={s.groupCount}>{num(back.filter(authored).length)}</span>
                 </div>
-                {back.filter(isOwn).map((x) => (
+                {back.filter(authored).map((x) => (
                   <div key={x.oid} className={s.item}>
                     <div className={`${s.open} ${s.actions}`}>
                       <span className={s.who}>
@@ -605,7 +610,7 @@ export function HuvaariBatlah({
                     reason={reason.get(x.oid) ?? ''}
                     onReason={(v) => setReason((m) => new Map(m).set(x.oid, v))}
                     onReject={isOwn(x) ? undefined : () => void reject(x)}
-                    onWithdraw={isOwn(x) ? () => void withdraw(x) : undefined}
+                    onWithdraw={authored(x) ? () => void withdraw(x) : undefined}
                     ownWhy={tr('Энэ багцын түлхүүр бүртгэлд алга — «Хуваарь» хуудас руу шилжих боломжгүй. Буцаавал гүйцэтгэгч зөв багцаар дахин илгээнэ.')}
                     onReturnStuck={!isOwn(x) && partialBy(x.status, x.reason) != null ? () => void returnStuck(x) : undefined}
                   />

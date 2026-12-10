@@ -75,9 +75,12 @@ ok('`u`-гүй лог (R5): доод шатуудын дэлгэцийн нэр�
 });
 {
   const S = (await import('node:fs')).readFileSync('src/lib/hyanaltStore.ts', 'utf8');
-  ok('authz: bypass ЗӨВХӨН нэвтрэлт унтраалттай дев — админ (super) тойрохгүй (2026-11-20)', () => {
+  ok('authz: bypass ЗӨВХӨН нэвтрэлт унтраалттай дев · 2026-12-09: админ (super) бусдын оронд батална, өөрийгөө батлах дүрэмтэй', () => {
     assert.ok(S.includes('    by = bypass && !AUTH.appId;'), 'bypass нэвтрэлт асаалттай үед ч үйлчилж байна');
-    assert.ok(!S.slice(S.indexOf('function authz('), S.indexOf('const SAME_ROUND_MSG')).includes("=== 'super'"), 'authz-д super тойрох зам буцаж ирэв');
+    const az = S.slice(S.indexOf('function authz('), S.indexOf('const SAME_ROUND_MSG'));
+    const su = az.indexOf("if (roleForUser(u) === 'super') return null;"); // 2026-12-09 (хэрэглэгч): админ өөрийн илгээснийг ч батална
+    assert.ok(su > 0, 'authz: super-ийн зам (бүх шат, бүх багц, өөрийн илгээлт ч) алга');
+    assert.ok(su > az.indexOf("if (!u) return tr("), 'super-ийн зам нэвтрээгүй хэрэглэгчийн шалгалтын ДАРАА байх ёстой (fail-closed)');
     assert.ok(S.includes('  if (by) return null;'), 'дев bypass салаа бүрэн чөлөөтэй биш');
     assert.ok(!S.includes('if (by) return AUTH.appId && u ? selfApprovalDeny('), 'super-т өөрийгөө батлах дүрэм буцаж орсон');
     assert.ok(S.includes('return selfApprovalDeny(stage, u, hist, same, submitters);'), 'энгийн хэрэглэгчийн дүрэм алга');
@@ -106,12 +109,12 @@ ok('`u`-гүй лог (R5): доод шатуудын дэлгэцийн нэр�
     assert.ok(az.indexOf('const sc = bagtsFor(u, stage);') > az.indexOf('if (!stagesOfUser(u).includes(stage)) {'), 'authz: багцын хүрээ ТЭР шатных, томилгооны шалгалтын дараа');
     assert.ok(az.includes('return selfApprovalDeny(stage, u, hist, same, submitters);'), 'authz: өөрийгөө батлах дүрэм (нэг илгээлтийг хоёр шатанд) хэвээр байх ёстой');
   });
-  ok('countReviewPending: захирал 0 · 2026-11-20: super-т ч томилсон багц л · 2026-11-30: шат бүрээр', () => {
+  ok('countReviewPending: захирал 0 · 2026-12-09: super-т бүх багц · 2026-11-30: шат бүрээр', () => {
     const fn = S.slice(S.indexOf('export async function countReviewPending('), S.indexOf('const blocked = await selfBlocks(ws, me, st);'));
-    assert.ok(fn.length > 0 && fn.includes('const stages = stagesOfUser(me);'), 'countReviewPending: аккаунтын БҮХ шатыг тоолох ёстой');
-    assert.ok(/if \(role === 'zahiral'\) return 0;/.test(fn), 'захиралыг батлагчаар тоолж байна');
-    assert.ok(fn.includes('.filter((st) => !isViewOnly(me, st))'), 'countReviewPending: харагч шатыг тоолж байна');
-    assert.ok(fn.includes('.map((st) => ({ st, sc: bagtsFor(me, st) }))') && !fn.includes("=== 'super'"), 'super-т хязгааргүй хүрээ буцаж ирэв');
+    assert.ok(fn.length > 0 && fn.includes('const stages: Stage[] = sup ? [...REVIEW_STAGES] : stagesOfUser(me);'), 'countReviewPending: аккаунтын БҮХ шатыг (админд бүх шат) тоолох ёстой');
+    assert.ok(/if \(!sup && role === 'zahiral'\) return 0;/.test(fn), 'захиралыг батлагчаар тоолж байна');
+    assert.ok(fn.includes('.filter((st) => sup || !isViewOnly(me, st))'), 'countReviewPending: харагч шатыг тоолж байна');
+    assert.ok(fn.includes("const sup = roleForUser(me) === 'super';") && fn.includes('.map((st) => ({ st, sc: sup ? null : bagtsFor(me, st) }))'), 'super-т бүх багцын хүрээ алга');
     assert.ok(fn.includes('w.owner === st') && fn.includes('scopeHas(sc, w.bagts)'), 'countReviewPending: шат бүр өөрийн багцаар шүүгдэх ёстой');
   });
   const SUB = (await import('node:fs')).readFileSync('src/lib/submission.ts', 'utf8').replace(/\r\n/g, '\n');
@@ -123,9 +126,9 @@ ok('`u`-гүй лог (R5): доод шатуудын дэлгэцийн нэр�
       assert.ok(z > 0 && z < fn.indexOf('bagtsFor(me,'), `${name}: захиралын хориг томилгооны шалгалтаас ӨМНӨ алга`);
     }
   });
-  ok('selfBlocks: 2026-11-20 — өөрийгөө батлах дүрэм super-т ч үйлчилнэ', () => {
+  ok('selfBlocks: 2026-12-09 (хэрэглэгч) — админ (super) өөрийн илгээснийг ч батална (хориг үйлчлэхгүй)', () => {
     const fn = S.slice(S.indexOf('export async function selfBlocks('), S.indexOf('export async function selfBlocks(') + 700);
-    assert.ok(!fn.includes("=== 'super'"), 'super-ийн чөлөөлөлт буцаж ирэв');
+    assert.ok(fn.includes("if (roleForUser(me) === 'super') return out;"), 'super-ийн чөлөөлөлт алга');
   });
   ok('цэвэр дүрэм хэнийг ч ялгадаггүй (super-ийг `authz`-ийн bypass салаа дуудалгүй чөлөөлнө — 2026-10-26)', () => {
     const h = H(ev('engineer', 'approve', 'admin1', 1));

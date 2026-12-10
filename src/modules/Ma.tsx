@@ -10,6 +10,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { askConfirm } from '@/lib/confirm';
 import { useAsync } from '@/lib/useAsync';
 import { hasCap, subscribeCaps } from '@/lib/caps';
+import { superSelfOk } from '@/lib/who';
 import { isAuthorFor, reviewerRolesFor, subscribeChanarAcl } from '@/lib/chanarAcl';
 import { PKGS, loadSchema } from '@/modules/sheet/bagts.pkg';
 import { loadRows } from '@/modules/sheet/bagtsSheet';
@@ -650,7 +651,8 @@ function FmColumn({ kind, maNo, state, rows, canAuthor, canReview, me, onChanged
         <p className={s.note}>{locked ? lockNote : kind === 'FIC'
           ? tr('Ажлын явцын үзлэг — PDF хавсаргаж батална.') : tr('Ажил дууссаныг шалгах эцсийн акт — PDF хавсаргаж батална.')}</p>
       ) : rows.map((d) => {
-        const mine = me.some((x) => !!x && d.uploadedBy.toLowerCase() === x.toLowerCase());
+        /* 2026-12-09 (хэрэглэгч): админ (super) өөрийн оруулсныг ч батална */
+        const mine = !superSelfOk() && me.some((x) => !!x && d.uploadedBy.toLowerCase() === x.toLowerCase());
         const st = d.status === 'pending' ? 'pending' : d.status === 'R' ? 'rejected' : 'done';
         return (
           <div key={d.oid} className={`${s.mir} ${s[`st_${st}`] ?? ''}`}>

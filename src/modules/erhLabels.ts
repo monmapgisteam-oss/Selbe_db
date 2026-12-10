@@ -88,7 +88,13 @@ export const capLabelShort = (k: CapKey): string => {
 };
 
 /** Цоорхойн мессеж — `erhOverview.pkgIssues` тайлбарын дагуу */
-export const issueText = (i: PkgIssue): string => issueBase(i);
+/* 2026-12-09 (хэрэглэгч): админ (super) дахин бусдын оронд батлах — «зөвхөн админ» тэмдэг сэргэсэн */
+export const issueText = (i: PkgIssue): string => {
+  const base = issueBase(i);
+  return i.superOnly
+    ? `${base} ${tr('(Одоогоор зөвхөн админ (super) шийдвэрлэх боломжтой — энгийн хариуцагч томилоогүй.)')}`
+    : base;
+};
 
 const issueBase = (i: PkgIssue): string => {
   if (i.key === 'huvaariNoApprover') {

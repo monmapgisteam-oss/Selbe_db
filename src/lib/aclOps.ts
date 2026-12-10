@@ -570,7 +570,8 @@ export function capDirectOp(user: string, cap: CapKey, on: boolean): AclOp {
   try { requireRootForAdmin(u); } catch (e) { return { error: (e as Error).message }; }
   const tableSuper = roleForUser(u) === 'super';
   if ((tableSuper ? capsStored(u) : capsOf(u)).includes(cap) === on) return null;
-  /* 2026-11-20: админд (super) ч хуваарилалтаас гардаг эрхийг шууд олгохгүй — бусдын адил багцаар */
+  /* Хуваарилалтаас гардаг эрхийг хэнд ч ШУУД хадгалахгүй — багцаар. 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац,
+     бүх эрх, бүх багц, бусдын оронд батлах — тэр бүх эрхийг `caps.capsOf`-оос автоматаар авах тул хадгалах шаардлагагүй */
   if (on && isDerivedCap(cap)) {
     return { error: tr('Энэ эрх багцын хуваарилалтаас гардаг — багц онооно уу, шууд олгохгүй.') };
   }
