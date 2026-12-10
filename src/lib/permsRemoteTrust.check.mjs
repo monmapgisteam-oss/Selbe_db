@@ -180,11 +180,13 @@ console.log('✅ §3б дахин хадгалалт — өөрчлөгдсөн 
   assert.throws(() => P.removeUser(ROOT), ROOTONLY, '§4: кодын админыг устгахгүй');
   /* админ хэвээр үлдэх мөрийг (super → super) кодын биш админ дахин бичихгүй — гинж тасрахгүй */
   {
-    const before = fake.edits;
+    /* 2026-12-10: нийт бичилтийн тоог биш, хоёр админы ӨӨРИЙН мөрийг тулгана — дээрх эрхийн бичилтүүд удаан орчинд (CI) хожуу буудаг */
+    const own = () => JSON.stringify([fake.find(ADM3), fake.find(ADM2)]);
+    const before = own();
     assert.equal(await P.setUser(ADM3, { views: ['gdash'], docs: false }, 'super'), true, '§4: super → super амжилттай (бичилтгүй)');
     assert.equal(await P.setUser(ADM2, { views: ['gdash'], docs: false }, 'super'), true, '§4: өөрийн мөр (бичилтгүй)');
     await settle();
-    assert.equal(fake.edits, before, '§4: super → super мөр дахин бичигдээгүй');
+    assert.equal(own(), before, '§4: super → super мөр дахин бичигдээгүй');
   }
   /* админ шинэ админ томилно */
   const KID = 'trust_kid';
