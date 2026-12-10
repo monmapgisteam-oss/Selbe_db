@@ -1491,12 +1491,20 @@ export function Series({
      * давхцдаг байв («584» дээр «232»). Тэр цэгт ДЭЭД шугамын тоог дутуу зайгаар нь дээш өргөнө (`VAL_GAP` = нэг мөр тоо).
      */
     const VAL_GAP = 15;
+    /* Графикийн өндрийн хувиар — зураг CSS-ээр сунадаг (`grow`) тул `py`-ийн зөрүү дэлгэцийн px биш */
+    const VAL_NEAR = 0.2;
     const valLift = (v: number, i: number): number => {
       if (!topAt || v !== topAt[i]) return 0;
       const near = defs.map((d) => d.values[i]).filter((o): o is number => isNum(o) && o < v && py(o) / H >= 0.9)
         .map((o) => py(o) - py(v));
-      return near.length ? Math.max(0, VAL_GAP - Math.min(...near)) : 0;
+      return near.length && Math.min(...near) / H < VAL_NEAR ? VAL_GAP : 0;
     };
+    /*
+     * 2026-12-10: доод захад тулсан доод шугамын тоо өөрийн цэгийн дээр бичигдэхдээ ойрхон дээд шугамыг дайрдаг байв
+     * («205»-ыг шугам зурсан мэт). Дээд шугам `VAL_NEAR`-аас ойр бол доод тоог дээд шугамын ДЭЭР (`lowOver`) гаргаж, дээд тоог нэг мөрөөр өргөнө.
+     */
+    const lowOver = (v: number, i: number): boolean =>
+      !!topAt && v < topAt[i] && !valBelow(v, i) && (py(v) - py(topAt[i])) / H < VAL_NEAR;
     const keep = labelKeep(n, ticksW);
     /*
      * X ШОШГО — Environment: БҮГД, 10px tabular ink-3 (идэвхтэй нь ink); олон (n > 8), урт (≥ 4
@@ -1608,7 +1616,7 @@ export function Series({
                     <span
                       key={items[i].key}
                       className={`${s.seriesLineVal} ${active === i ? s.seriesLineValOn : ''} num`}
-                      style={{ left: `${px(i)}%`, top: `${(py(v) / H) * 100}%`, transform: valBelow(v, i) ? `translate(${edge}, 6px)` : `translate(${edge}, calc(-100% - ${6 + valLift(v, i)}px))` }}
+                      style={{ left: `${px(i)}%`, top: `${(py(lowOver(v, i) ? topAt![i] : v) / H) * 100}%`, transform: valBelow(v, i) ? `translate(${edge}, 6px)` : `translate(${edge}, calc(-100% - ${6 + valLift(v, i)}px))` }}
                     >
                       {multi ? unitNum(v, unit) : items[i].display ?? unitNum(v, unit)}
                     </span>

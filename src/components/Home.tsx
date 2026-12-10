@@ -107,7 +107,7 @@ export function Home({
           <img src="/logo.svg" alt="" className={s.logo} />
           <span className={s.brandDivider} aria-hidden />
           <span className={s.brandText}>
-            <b>{tr('СЭЛБЭ')}</b> {tr('Ухаалаг хот')}
+            <span className={s.brandName}><b>{tr('СЭЛБЭ')}</b> {tr('Ухаалаг хот')}</span>
             <small className={s.brandTag}>Digital Twin Platform</small>
           </span>
         </div>

@@ -217,3 +217,4 @@ CLAUDE.md 7, 8
 - 2026-12-09 — src/components/CeoScorecard.tsx — №12: газрын тайлбарын босгыг `PCT_GOOD`, `PCT_WARN`-аас уншина.
 - 2026-12-09 — src/lib/ceo/scorecard.ts — №13: давхцлын хүрэх боломжгүй «анхааруулга» салааг хасав.
 - 2026-12-09 — src/lib/ceo/registry.ts, src/lib/ceo/scorecard.ts, src/components/CeoScorecard.tsx, src/lib/live.ts — №14: 12 үзүүлэлт, 5 бүлэг; албан ёсны нийтийн тоог тайлбараас хасаж «Төслийн нийт» гэж бичив. GeneralDash-ийн «дөрвөн эх» аль хэдийн байхгүй.
+- 2026-12-10 — src/components/ceoScorecard.module.css (`.summary`) — нүүр хуудасны онооны картууд мөрөө дүүргэнэ (`auto-fit`). Урьд 7 багана тогтмол байж, 6 карттай үед баруун талд хоосон зай үлддэг байв.
