@@ -100,10 +100,9 @@ export function ErhNew({ pane, onPane, oldDrafts, onDirty, lookup, askLeave }: {
   const panel = edit && draft ? (() => {
     const u = edit.user;
     const codeAdmin = isCodeSuper(u);
-    const adminRow = have.role === 'super' && !isNew;
     const readOnly = codeAdmin
       ? tr('Кодонд бүртгэлтэй админы (super) эрх самбараас тохируулагдахгүй.')
-      : adminRow && !root ? tr('Админы эрхийн мөрийг зөвхөн үндсэн админ ({0}) засна.', BOOTSTRAP_SUPER) : null;
+      : isRootAdmin(u) && !root ? tr('Кодонд бүртгэлтэй админы ({0}) эрхийг зөвхөн өөрөө нь засна.', BOOTSTRAP_SUPER) : null;
     const saveLock = !allAclReady() ? lockMsg()
       : oldDrafts.has(u) ? tr('Энэ хүнд «Хэрэглэгчдийн эрх удирдах» хуудсанд хадгалаагүй ноорог байна — эхлээд тэнд хадгална уу эсвэл болино уу.')
         : aclPendingFor(u) || typeApplyBusy(u) ? tr('Энэ хэрэглэгчид тохируулга явагдаж байна — дуустал хүлээнэ үү.') : null;
@@ -119,7 +118,7 @@ export function ErhNew({ pane, onPane, oldDrafts, onDirty, lookup, askLeave }: {
         onDraft={(p) => setEdit({ ...edit, draft: p })}
         onReset={() => setEdit({ ...edit, draft: isNew ? newPerson(u) : null })}
         readOnly={readOnly}
-        canSuper={root}
+        canSuper
         jobLock={u === me && have.role === 'super' ? tr('Өөрийн super эрх — өөр super админ өөрчилнө') : null}
         removeLock={u === me ? tr('Өөрийн аккаунтыг хасахгүй.') : readOnly}
         saveLock={saveLock}

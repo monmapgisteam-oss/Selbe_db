@@ -762,12 +762,21 @@ export function listRemoved(): string[] {
  * 2026-11-23: зөвхөн уншихад экспортлов — «Шинэ эрх» самбар админы мөрийг үндсэн бус админд зөвхөн харуулна.
  */
 export const isRootAdmin = isRootAdminName;
-function requireRootForAdminRow(username: string, nextRole: Role | null): void {
+/**
+ * 2026-12-10 (хэрэглэгч: «нэг л төрлийн админ — системийн бүх зүйлийг хийж чаддаг»): админ болгох · админы мөр засах · админаас
+ * хасахыг АЛЬ Ч АДМИН хийнэ (2026-11-23-аас 2026-12-10 хүртэл зөвхөн кодонд бүртгэлтэй админ). Итгэмжлэл гинжээр дамжина
+ * (`permsRemote.trustRules`): кодын админ → түүний томилсон админ → тэдний томилсон админ.
+ * Үлдсэн хамгаалалт (систем админгүй үлдэхээс):
+ *   · кодонд бүртгэлтэй админы (`BOOTSTRAP_SUPER`) мөрийг зөвхөн өөрөө нь бичнэ;
+ *   · админ өөрийн админ эрхийн улбаа болсон админыг хасахгүй (`restampBefore` → `adminSurvivesWithout`).
+ */
+function requireAdminRowWrite(username: string, _nextRole: Role | null): void {
   if (!writeGuardsOn() || typeof window === 'undefined' || !AUTH.appId) return;
-  if (nextRole !== 'super' && roleOf(username) !== 'super') return;
-  if (isRootAdmin(currentUser())) return;
-  throw new Error(tr('Админы эрхийн мөрийг зөвхөн үндсэн админ ({0}) засна.', BOOTSTRAP_SUPER));
+  if (isRootAdmin(username) && !isRootAdmin(currentUser())) {
+    throw new Error(tr('Кодонд бүртгэлтэй админы ({0}) эрхийг зөвхөн өөрөө нь засна.', BOOTSTRAP_SUPER));
+  }
 }
+const guardsActive = (): boolean => writeGuardsOn() && typeof window !== 'undefined' && !!AUTH.appId;
 /**
  * Админ эрхээ алдахын өмнө түүний хадгалсан мөрүүдийг одоогийн (үндсэн) админы нэрээр дахин хадгална — `restampRowsOf`.
  * 2026-11-24 (засвар): алдааг залгидаг байв — дахин хадгалалт унасан ч хасалт үргэлжилж, тэр админы бичсэн хүмүүс эрхээ чимээгүй
@@ -778,12 +787,23 @@ const restampBefore = (username: string): Promise<void> => {
   const fail = (): never => {
     throw new Error(tr('«{0}»-ийн хадгалсан эрхийн мөрүүдийг дахин баталгаажуулж чадсангүй — админ эрхийг нь хасаагүй, юу ч бичигдээгүй. Дахин оролдоно уу.', username));
   };
-  return import('./permsRemote').then((m) => m.restampRowsOf(username)).then((n) => { if (n == null) fail(); }, fail);
+  /* 2026-12-10: хасах гэж буй админаас миний админ эрх улбаатай бол (тэр намайг томилсон, эсвэл намайг томилсон хүнийг томилсон)
+     хасалтын дараа миний бичсэн мөрүүд хүчингүй болно — тиймээс хасахгүй, юу ч бичихгүй. */
+  const me = currentUser() ?? '';
+  return import('./permsRemote').then(async (m) => {
+    const keeps = await m.adminSurvivesWithout(me, username);
+    if (keeps == null) fail();
+    if (keeps === false) {
+      throw new Error(tr('«{0}»-ийг админаас хасах боломжгүй — таны админ эрх түүнээс улбаатай. Өөр админаар хасуулна уу.', username));
+    }
+    const n = await m.restampRowsOf(username);
+    if (n == null) fail();
+  }, fail);
 };
 
 export function removeUser(username: string): Promise<boolean> {
   requireSuper();
-  requireRootForAdminRow(username, null);
+  requireAdminRowWrite(username, null);
   if (roleOf(username) === 'super' && !isCodeSuper(username)) return restampBefore(username).then(() => removeUserNow(username));
   return removeUserNow(username);
 }
@@ -831,9 +851,12 @@ export function setUser(
   opts: { revive?: boolean; restamped?: boolean } = {},
 ): Promise<boolean> {
   requireSuper();
-  requireRootForAdminRow(username, role);
+  requireAdminRowWrite(username, role);
   const key = username.trim().toLowerCase();
   if (isCodeSuper(username)) return Promise.resolve(true);
+  /* 2026-12-10: админ хэвээр үлдэх мөрийг (super → super) кодын бус админ ДАХИН БИЧИХГҮЙ — админ бүх харагдац, бүх эрхтэй тул
+     мөрийн агуулга өөрчлөгдөхгүй, харин сүүлд зассан хүн солигдвол итгэмжлэлийн гинж тасарч болно (өөрийн мөр · харилцан засвар). */
+  if (role === 'super' && roleOf(username) === 'super' && guardsActive() && !isRootAdmin(currentUser())) return Promise.resolve(true);
   /* Админаас хасах — түүний хадгалсан мөрүүдийг эхлээд дахин хадгална (эс бөгөөс тэдгээр хүчингүй болно) */
   if (role !== 'super' && roleOf(username) === 'super' && !opts.restamped) {
     return restampBefore(username).then(() => setUser(username, access, role, baseOf, { ...opts, restamped: true }));
@@ -935,7 +958,7 @@ export function mergeUserDelta(base: UserBase | null, next: UserBase, fresh: Use
  */
 export function clearOverride(username: string, opts: { revive?: boolean } = {}): Promise<boolean> {
   requireSuper();
-  requireRootForAdminRow(username, null);
+  requireAdminRowWrite(username, null);
   const key = username.trim().toLowerCase();
   const revive = opts.revive === true;
   return serialWrite(key, async () => {

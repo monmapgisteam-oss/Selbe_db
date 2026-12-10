@@ -14,7 +14,7 @@ import { typeHuvaariScope } from './roleTypes';
 import { ownPkgScope } from './huvaariView';
 import { allPkgErh, type ErhSource, type PkgIssue, type ScopedRow } from './erhOverview';
 import { capUsers, capsOf, capsRemoteReady, capsStored, toggleCap, type CapKey } from './caps';
-import { ALL_BAGTS, requireRootForAdmin, scopeHas, type Grant } from './scopedAcl';
+import { ALL_BAGTS, requireAdminForAdmin, scopeHas, type Grant } from './scopedAcl';
 import { ROLE_CAPS, capSystem, isDerivedCap, type ScopedSys } from './aclRoleCaps';
 import { PKG_GROUPS } from '@/modules/sheet/bagts.pkg';
 import { BUTETS_PACKS } from './butetsPacks';
@@ -567,7 +567,7 @@ export function capDirectOp(user: string, cap: CapKey, on: boolean): AclOp {
   if (!u) return null;
   if (isCodeSuper(u)) return on ? null : { error: tr('Кодонд бүртгэлтэй админы (super) эрх самбараас тохируулагдахгүй.') };
   /* 2026-11-24 (засвар): админы (super) эрхийг зөвхөн үндсэн админ — урьд нь зөвхөн `toggleCap`-ийн requireSuper байв */
-  try { requireRootForAdmin(u); } catch (e) { return { error: (e as Error).message }; }
+  try { requireAdminForAdmin(u); } catch (e) { return { error: (e as Error).message }; }
   const tableSuper = roleForUser(u) === 'super';
   if ((tableSuper ? capsStored(u) : capsOf(u)).includes(cap) === on) return null;
   /* Хуваарилалтаас гардаг эрхийг хэнд ч ШУУД хадгалахгүй — багцаар. 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац,
@@ -878,7 +878,7 @@ export async function runOp(
   const who = op.user ? norm(op.user) : '';
   if (who) bump(who, 1);
   try {
-    /* 2026-12-09 (02-2): үйлдэл эрхийн шалгуураар ШИДВЭЛ (`requireSuper` · `requireRootForAdmin`) — баригдаагүй алдаа биш, мэдэгдэл */
+    /* 2026-12-09 (02-2): үйлдэл эрхийн шалгуураар ШИДВЭЛ (`requireSuper` · `requireAdminForAdmin`) — баригдаагүй алдаа биш, мэдэгдэл */
     let r: ReturnType<typeof op.run>;
     try { r = op.run(); } catch (e) { setErr((e as Error)?.message || String(e)); return false; }
     if (!r.ok) { setErr(r.error ?? ''); return false; }

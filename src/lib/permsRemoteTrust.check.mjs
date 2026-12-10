@@ -1,12 +1,12 @@
 /**
- * АДМИНЫ МӨРИЙГ ЗӨВХӨН ҮНДСЭН АДМИН (2026-11-24, засвар) — хуурамч ArcGIS дээр, сүлжээгүй.
+ * НЭГ ТӨРЛИЙН АДМИН (2026-12-10; өмнө нь «админы мөрийг зөвхөн үндсэн админ», 2026-11-24) — хуурамч ArcGIS дээр, сүлжээгүй.
  *   node --experimental-transform-types --import ./tools/ts-alias.mjs --import ./tools/test-users.mjs src/lib/permsRemoteTrust.check.mjs
  *
- *   §1 унших тал: үндсэн бус админы бичсэн super мөр · админы мөр (эрх · `__cap__:` · `__flow__:` · хуваарилалт) хүчингүй;
- *      үндсэн админыг өөр хүн хасах/устгах боломжгүй
+ *   §1 унших тал: админы бичсэн super мөр · админы мөр (эрх · `__cap__:` · `__flow__:` · хуваарилалт) хүчинтэй (гинжээр);
+ *      админ биш хүний бичсэн нь хүчингүй; кодын админыг өөр хүн хасах/устгах боломжгүй
  *   §2 итгэмжлэгдээгүй super мөрийн орлох мөр — самбарт харагдана, нэвтрэлт · баримтын сан өгөхгүй
  *   §3 дахин хадгалалт (`restampRowsOf`) унавал админаас хасах/устгах зогсоно, юу ч бичигдэхгүй
- *   §4 lib түвшин: үндсэн бус админ өөр админы нэмэлт эрх · урсгал · хуваарилалтыг бичихгүй
+ *   §4 lib түвшин: админ бүр өөр админы эрх · урсгал · хуваарилалтыг бичнэ, админ томилно, хасна; кодын админ ба өөрийн улбаа хамгаалагдсан
  */
 import assert from 'node:assert/strict';
 import { fake, settle } from './aclE2E.fake.mjs';
@@ -35,54 +35,69 @@ const reload = async () => { await settle(); assert.ok(await P.initRemote(false,
 const untrusted = () => P.remoteMalformed().filter((m) => m.reason === 'untrusted').map((m) => m.key);
 
 /* ══════════ §1 ══════════ */
+const DEEP = 'trust_deep';
+const FORGE = 'trust_forge';
+const SELF = 'trust_self';
 fake.seed([
   { username: ROOT, role: 'super', views: JSON.stringify(['gdash']), last_edited_user: ROOT },
   { username: ADM2, role: 'super', views: JSON.stringify(['gdash']), last_edited_user: ROOT },
   { username: ADM3, role: 'super', views: JSON.stringify(['gdash']), last_edited_user: ROOT },
   { username: PLAIN, role: 'taniltsah', views: JSON.stringify(['gdash']), last_edited_user: ADM2 },
-  /* үндсэн бус админ REST-ээр шинэ админ үүсгэв */
+  /* админ (кодын биш) шинэ админ томилов — 2026-12-10-аас хүчинтэй; түүний томилсон админ ч мөн (гинж) */
   { username: NEWADM, role: 'super', views: JSON.stringify('all'), last_edited_user: ADM2 },
-  /* үндсэн бус админ үндсэн админыг устгах тэмдэг нэмэв */
+  { username: DEEP, role: 'super', views: JSON.stringify('all'), last_edited_user: NEWADM },
+  /* админ БИШ хүн бичсэн super мөр · өөрөө өөртөө бичсэн super мөр — хүчингүй */
+  { username: FORGE, role: 'super', views: JSON.stringify('all'), last_edited_user: PLAIN },
+  { username: SELF, role: 'super', views: JSON.stringify('all'), last_edited_user: SELF },
+  /* кодын админыг өөр админ устгах тэмдэг нэмэв — хүчингүй */
   { username: ROOT, role: null, views: 'removed', last_edited_user: ADM2 },
-  /* админы нэмэлт эрх · урсгал · хуваарилалтыг үндсэн бус админ бичэв */
+  /* админы нэмэлт эрх · урсгал · хуваарилалтыг өөр админ бичэв — 2026-12-10-аас хүчинтэй */
   { username: `__cap__:${ADM3}`, views: JSON.stringify(['finEdit']), last_edited_user: ADM2 },
   { username: `__flow__:${ADM3}`, views: JSON.stringify({ stage: STAGE_ORDER[0], bagts: ['*'] }), last_edited_user: ADM2 },
   { username: `__huvaari__:${ADM3}`, views: JSON.stringify({ grants: [{ role: 'author', bagts: ['*'] }] }), last_edited_user: ADM2 },
-  /* үндсэн админы бичсэн — хүчинтэй */
+  /* админы нэмэлт эрхийг админ БИШ хүн бичэв — хүчингүй */
+  { username: `__cap__:${NEWADM}`, views: JSON.stringify(['finEdit']), last_edited_user: PLAIN },
   { username: `__cap__:${ADM2}`, views: JSON.stringify(['finEdit']), last_edited_user: ROOT },
-  /* энгийн хэрэглэгчийн мөрийг үндсэн бус админ — урьдын адил хүчинтэй */
   { username: `__cap__:${PLAIN}`, views: JSON.stringify(['finEdit']), last_edited_user: ADM2 },
 ]);
 await reload();
-assert.equal(P.roleOf(NEWADM) === 'super', false, '§1: үндсэн бус админы бичсэн super мөр админ болгох ёсгүй');
-assert.equal(P.roleOf(ROOT), 'super', '§1: үндсэн админыг өөр хүн устгах ёсгүй');
-assert.ok(P.hasAccess(ROOT) && !P.listRemoved().includes(ROOT), '§1: үндсэн админ нэвтэрнэ');
-assert.equal(P.roleOf(ADM2), 'super', '§1: үндсэн админы томилсон админ хэвээр');
-/* 2026-12-09: админ (super) бүх эрхийг `capsOf`-оор автоматаар авдаг тул итгэмжлэлийн дүрмийг ХАДГАЛСАН жагсаалтаар шалгана */
+assert.equal(P.roleOf(NEWADM), 'super', '§1: админы томилсон админ хүчинтэй (нэг төрлийн админ)');
+assert.equal(P.roleOf(DEEP), 'super', '§1: томилогдсон админы томилсон админ ч хүчинтэй (гинж)');
+assert.notEqual(P.roleOf(FORGE), 'super', '§1: админ биш хүний бичсэн super мөр админ болгох ёсгүй');
+assert.notEqual(P.roleOf(SELF), 'super', '§1: өөртөө бичсэн super мөр админ болгох ёсгүй');
+assert.equal(P.hasAccess(SELF), false, '§1: өөртөө бичсэн super мөр нэвтрэлт өгөхгүй');
+assert.equal(P.roleOf(ROOT), 'super', '§1: кодын админыг өөр хүн устгах ёсгүй');
+assert.ok(P.hasAccess(ROOT) && !P.listRemoved().includes(ROOT), '§1: кодын админ нэвтэрнэ');
+assert.equal(P.roleOf(ADM2), 'super', '§1: кодын админы томилсон админ хэвээр');
 assert.ok(CAPS.capsOf(ADM3).includes('finEdit'), '§1: админ (super) бүх эрхтэй (2026-12-09)');
-assert.ok(!CAPS.capsStored(ADM3).includes('finEdit'), '§1: админы нэмэлт эрхийг үндсэн бус админ бичих ёсгүй');
-assert.equal(FL.stageOfUser(ADM3), null, '§1: админы урсгалын томилгоог үндсэн бус админ бичих ёсгүй');
-assert.ok(!HV.listHuvaariAssigns().some((a) => a.user === ADM3), '§1: админы хуваарилалтыг үндсэн бус админ бичих ёсгүй');
-assert.ok(CAPS.capsStored(ADM2).includes('finEdit'), '§1: үндсэн админы бичсэн админы эрх хүчинтэй');
-assert.ok(CAPS.capsOf(PLAIN).includes('finEdit'), '§1: үндсэн бус админ энгийн хэрэглэгчийн эрхийг удирдсаар');
+assert.ok(CAPS.capsStored(ADM3).includes('finEdit'), '§1: админы нэмэлт эрхийг өөр админ бичсэн — хүчинтэй');
+assert.equal(FL.stageOfUser(ADM3), STAGE_ORDER[0], '§1: админы урсгалын томилгоог өөр админ бичсэн — хүчинтэй');
+assert.ok(HV.listHuvaariAssigns().some((a) => a.user === ADM3), '§1: админы хуваарилалтыг өөр админ бичсэн — хүчинтэй');
+assert.ok(!CAPS.capsStored(NEWADM).includes('finEdit'), '§1: админы нэмэлт эрхийг админ биш хүн бичих ёсгүй');
+assert.ok(CAPS.capsStored(ADM2).includes('finEdit'), '§1: кодын админы бичсэн админы эрх хүчинтэй');
+assert.ok(CAPS.capsOf(PLAIN).includes('finEdit'), '§1: админ энгийн хэрэглэгчийн эрхийг удирдана');
 assert.equal(P.roleOf(PLAIN), 'taniltsah', '§1: энгийн хэрэглэгчийн мөр хүчинтэй');
-for (const k of [NEWADM, ROOT, `__cap__:${ADM3}`, `__flow__:${ADM3}`, `__huvaari__:${ADM3}`]) {
+for (const k of [FORGE, SELF, ROOT, `__cap__:${NEWADM}`]) {
   assert.ok(untrusted().includes(k), `§1: «${k}» итгэмжлэгдээгүй жагсаалтад`);
 }
-/* үндсэн админы ганц мөрийг REST-ээр шууд дарав (update) — хүчингүй, үндсэн админ хэвээр */
+for (const k of [NEWADM, DEEP, `__cap__:${ADM3}`, `__flow__:${ADM3}`, `__huvaari__:${ADM3}`]) {
+  assert.ok(!untrusted().includes(k), `§1: «${k}» итгэмжлэгдсэн`);
+}
+fake.rows = fake.rows.filter((r) => ![FORGE, SELF, DEEP, `__cap__:${NEWADM}`].includes(r.username));
+/* кодын админы ганц мөрийг REST-ээр шууд дарав (update) — хүчингүй, кодын админ хэвээр */
 fake.rows = fake.rows.filter((r) => !(r.username === ROOT && r.views === 'removed'));
 Object.assign(fake.find(ROOT)[0], { role: 'taniltsah', views: JSON.stringify([]), last_edited_user: ADM2 });
 await reload();
-assert.equal(P.roleOf(ROOT), 'super', '§1: үндсэн админы мөрийг өөр хүн дарсан ч super хэвээр');
-/* үндсэн админы мөрийг устгав (бусад админ байсаар) — super хэвээр */
+assert.equal(P.roleOf(ROOT), 'super', '§1: кодын админы мөрийг өөр хүн дарсан ч super хэвээр');
+/* кодын админы мөрийг устгав (бусад админ байсаар) — super хэвээр */
 fake.rows = fake.rows.filter((r) => r.username !== ROOT);
 await reload();
-assert.equal(P.roleOf(ROOT), 'super', '§1: үндсэн админы мөр устгагдсан ч super хэвээр');
+assert.equal(P.roleOf(ROOT), 'super', '§1: кодын админы мөр устгагдсан ч super хэвээр');
 fake.seed([{ username: ROOT, role: 'super', views: JSON.stringify(['gdash']), last_edited_user: ROOT }]);
-console.log('✅ §1 super мөр ба админы мөр зөвхөн үндсэн админы бичсэн бол хүчинтэй · үндсэн админыг хасах боломжгүй');
+console.log('✅ §1 админ бүр админ томилно (гинж) · админ биш хүний бичсэн super мөр хүчингүй · кодын админыг хасах боломжгүй');
 
 /* ══════════ §2 ══════════ */
-fake.seed([{ username: GHOST, role: 'super', views: JSON.stringify('all'), docs: 1, last_edited_user: ADM2 }]);
+fake.seed([{ username: GHOST, role: 'super', views: JSON.stringify('all'), docs: 1, last_edited_user: PLAIN }]);
 await reload();
 assert.equal(P.hasAccess(GHOST), false, '§2: итгэмжлэгдээгүй super мөр нэвтрэлт өгөх ёсгүй');
 assert.equal(P.resolveAccess(GHOST), null, '§2: эрхгүй (баримтын сан ч — `docsAllowed = !!access`)');
@@ -114,14 +129,14 @@ fake.editor = SUPER;
   assert.equal(await P.setUser(ADM2, { views: ['gdash'], docs: false }, 'taniltsah'), true, '§3: хэвийн үед хасалт явна');
   await settle();
   assert.equal(fake.find(`__cap__:${PLAIN}`)[0].last_edited_user, SUPER, '§3: админы бичсэн мөр үндсэн админы нэрээр дахин хадгалагдсан');
-  /* 2026-11-27: итгэмжлэгдээгүй мөрийг (super мөр · админы тухай мөр) дахин хадгалахгүй — үндсэн админы нэрээр хүчинтэй болох ёсгүй */
+  /* 2026-12-10: хасагдсан админы бичсэн хүчинтэй мөрүүд (түүний томилсон админ · админы тухай мөр) мөн дахин хадгалагдана */
   for (const k of [NEWADM, `__cap__:${ADM3}`, `__flow__:${ADM3}`, `__huvaari__:${ADM3}`]) {
-    assert.ok(fake.find(k).every((r) => r.last_edited_user === ADM2), `§3: «${k}» дахин хадгалагдах ёсгүй`);
+    assert.ok(fake.find(k).every((r) => r.last_edited_user === SUPER), `§3: «${k}» дахин хадгалагдсан`);
   }
   await reload();
   assert.ok(CAPS.capsOf(PLAIN).includes('finEdit'), '§3: хасагдсан админы бичсэн хүний эрх хэвээр');
-  assert.notEqual(P.roleOf(NEWADM), 'super', '§3: дахин хадгалалт итгэмжлэгдээгүй super мөрийг хүчинтэй болгох ёсгүй');
-  assert.ok(!CAPS.capsStored(ADM3).includes('finEdit'), '§3: дахин хадгалалт админы тухай итгэмжлэгдээгүй мөрийг хүчинтэй болгох ёсгүй');
+  assert.equal(P.roleOf(NEWADM), 'super', '§3: хасагдсан админы томилсон админ хэвээр');
+  assert.ok(CAPS.capsStored(ADM3).includes('finEdit'), '§3: хасагдсан админы бичсэн админы эрх хэвээр');
 }
 console.log('✅ §3 дахин хадгалалт унавал (алдаа · null) админаас хасах/устгах зогсоно, юу ч бичигдэхгүй');
 
@@ -141,31 +156,70 @@ console.log('✅ §3б дахин хадгалалт — өөрчлөгдсөн 
 
 /* ══════════ §4 ══════════ */
 {
-  /* ADM2-г дахин админ болгоод түүний нэрээр ажиллана (үндсэн бус админ) */
+  /* ADM2-г дахин админ болгоод түүний нэрээр ажиллана (кодын биш админ) */
   assert.equal(await P.setUser(ADM2, { views: ['gdash'], docs: false }, 'super'), true);
   await reload();
   assert.equal(P.roleOf(ADM2), 'super');
   WHO.setCurrentUser(ADM2);
-  const NO = /зөвхөн үндсэн админ/;
-  await assert.rejects(() => CAPS.setCaps(ADM3, ['finEdit']), NO, '§4: setCaps — өөр админд');
-  assert.throws(() => CAPS.toggleCap(ADM3, 'finEdit', true), NO, '§4: toggleCap — өөр админд');
-  assert.match(OPS.capDirectOp(ADM3, 'finEdit', true)?.error ?? '', NO, '§4: capDirectOp — өөр админд');
-  /* 2026-12-09 (02-2): шидэхгүй — `{ ok: false, error }` (самбар мэдэгдэл харуулна) */
-  assert.match(FL.setAssign(ADM3, STAGE_ORDER[0], [PKG_GROUPS[0]]).error ?? '', NO, '§4: setAssign — өөр админд');
-  assert.throws(() => FL.removeAssign(ADM3, STAGE_ORDER[0]), NO, '§4: removeAssign — өөр админд');
-  assert.match(HV.setHuvaariGrants(ADM3, [{ role: 'author', bagts: [PKG_GROUPS[0]] }]).error ?? '', NO, '§4: хуваарилалт — өөр админд');
-  assert.match(HV.removeHuvaariAssign(ADM3).error ?? '', NO, '§4: хуваарилалт хасах — өөр админд');
-  assert.throws(() => CAPS.toggleCap(ADM2, 'finEdit', true), NO, '§4: өөрийн (админы) эрхийг ч');
+  fake.editor = ADM2;
+  const BLOCK = /зөвхөн админ|Кодонд бүртгэлтэй админы|улбаатай/;
+  const free = (e) => !BLOCK.test(e ?? '');
+  /* 2026-12-10: админ бүр өөр админы нэмэлт эрх · урсгал · хуваарилалтыг бичнэ */
+  await assert.doesNotReject(() => CAPS.setCaps(ADM3, ['finEdit']), '§4: setCaps — өөр админд');
+  await settle();
+  assert.doesNotThrow(() => CAPS.toggleCap(ADM3, 'docsUpload', true), '§4: toggleCap — өөр админд');
+  assert.ok(free(OPS.capDirectOp(ADM3, 'finEdit', true)?.error), '§4: capDirectOp — өөр админд');
+  assert.ok(free(FL.setAssign(ADM3, STAGE_ORDER[0], [PKG_GROUPS[0]]).error), '§4: setAssign — өөр админд');
+  assert.ok(free(HV.setHuvaariGrants(ADM3, [{ role: 'author', bagts: [PKG_GROUPS[0]] }]).error), '§4: хуваарилалт — өөр админд');
+  assert.doesNotThrow(() => CAPS.toggleCap(ADM2, 'finEdit', true), '§4: өөрийн (админы) эрхийг');
+  await settle();
+  /* кодонд бүртгэлтэй админы мөрийг зөвхөн өөрөө нь */
+  const ROOTONLY = /Кодонд бүртгэлтэй админы/;
+  assert.throws(() => CAPS.toggleCap(ROOT, 'finEdit', true), ROOTONLY, '§4: кодын админы эрхийг өөр админ бичихгүй');
+  assert.throws(() => P.setUser(ROOT, { views: ['gdash'], docs: false }, 'taniltsah'), ROOTONLY, '§4: кодын админыг буулгахгүй');
+  assert.throws(() => P.removeUser(ROOT), ROOTONLY, '§4: кодын админыг устгахгүй');
+  /* админ хэвээр үлдэх мөрийг (super → super) кодын биш админ дахин бичихгүй — гинж тасрахгүй */
+  {
+    const before = fake.edits;
+    assert.equal(await P.setUser(ADM3, { views: ['gdash'], docs: false }, 'super'), true, '§4: super → super амжилттай (бичилтгүй)');
+    assert.equal(await P.setUser(ADM2, { views: ['gdash'], docs: false }, 'super'), true, '§4: өөрийн мөр (бичилтгүй)');
+    await settle();
+    assert.equal(fake.edits, before, '§4: super → super мөр дахин бичигдээгүй');
+  }
+  /* админ шинэ админ томилно */
+  const KID = 'trust_kid';
+  assert.equal(await P.setUser(KID, { views: ['gdash'], docs: false }, 'super'), true, '§4: админ шинэ админ томилно');
+  await reload();
+  assert.equal(P.roleOf(KID), 'super', '§4: томилогдсон админы томилсон админ хүчинтэй');
+  assert.equal(fake.find(KID)[0].last_edited_user, ADM2);
+  /* өөрийн админ эрхийн улбаа болсон админыг хасахгүй */
+  WHO.setCurrentUser(KID);
+  fake.editor = KID;
+  {
+    const rowsBefore = JSON.stringify(fake.rows);
+    await assert.rejects(() => P.setUser(ADM2, { views: ['gdash'], docs: false }, 'taniltsah'), /улбаатай/, '§4: өөрийг томилсон админыг буулгахгүй');
+    await assert.rejects(() => P.removeUser(ADM2), /улбаатай/, '§4: өөрийг томилсон админыг устгахгүй');
+    await settle();
+    assert.equal(JSON.stringify(fake.rows), rowsBefore, '§4: юу ч бичигдээгүй');
+  }
+  /* хамааралгүй админыг (кодын админы томилсон ADM3) хасна — түүний бичсэн мөрүүд хасагчийн нэрээр дахин хадгалагдана */
+  assert.equal(await P.setUser(ADM3, { views: ['gdash'], docs: false }, 'taniltsah'), true, '§4: админ өөр админыг буулгана');
+  await reload();
+  assert.equal(P.roleOf(ADM3), 'taniltsah', '§4: буулгагдсан');
+  assert.equal(P.roleOf(KID), 'super', '§4: буулгасан админ хэвээр');
+  assert.equal(P.roleOf(ADM2), 'super', '§4: бусад админ хэвээр');
   /* энгийн хэрэглэгчид — урьдын адил */
   assert.equal(OPS.capDirectOp(PLAIN, 'docsUpload', true)?.error, undefined, '§4: энгийн хэрэглэгчид саадгүй');
   await assert.doesNotReject(() => CAPS.setCaps(PLAIN, ['finEdit', 'docsUpload']), '§4: энгийн хэрэглэгчид setCaps');
   await settle();
-  /* үндсэн админ — бүгдийг */
+  /* кодын админ — бүгдийг; ADM2-г хасахад түүний томилсон KID кодын админы нэрээр дахин хадгалагдаж админ хэвээр */
   WHO.setCurrentUser(SUPER);
-  await assert.doesNotReject(() => CAPS.setCaps(ADM3, ['finEdit']), '§4: үндсэн админ өөр админд');
-  await settle();
+  fake.editor = SUPER;
+  assert.equal(await P.setUser(ADM2, { views: ['gdash'], docs: false }, 'taniltsah'), true, '§4: кодын админ ADM2-г буулгана');
+  await reload();
+  assert.equal(fake.find(KID)[0].last_edited_user, SUPER, '§4: хасагдсан админы томилсон админы мөр дахин хадгалагдсан');
+  assert.equal(P.roleOf(KID), 'super', '§4: хасагдсан админы томилсон админ хэвээр');
 }
 WHO._setWriteGuards(false);
 assert.deepEqual(fake.unexpected, [], 'хүлээгээгүй сүлжээний хүсэлт');
-console.log('✅ §4 үндсэн бус админ өөр админы нэмэлт эрх · урсгал · хуваарилалтыг бичихгүй (lib түвшин)');
-process.exit(0);
+console.log('✅ §4 нэг төрлийн админ: өөр админы эрх · урсгал · хуваарилалт · админ томилох, хасах; кодын админ ба өөрийн улбаа хамгаалагдсан');

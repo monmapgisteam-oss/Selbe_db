@@ -108,17 +108,18 @@ assert.doesNotThrow(() => requirePlanWrite('Багц 1'), 'админ хуваа
   await assert.doesNotReject(() => requireWriter(), '2026-12-09: админ хадгалсан эрхгүй ч ажлын хүснэгтэд бичнэ');
 }
 
-/* 2026-11-23: админы мөрийг ЗӨВХӨН үндсэн админ бичнэ — үндсэн биш админ өөрийн мөрөө хадгалбал итгэмжлэлээ алддаг байв */
+/* 2026-12-10 (хэрэглэгч: «нэг л төрлийн админ»): хүснэгтээр томилогдсон админ шинэ админ томилно; кодын админы мөрийг зөвхөн өөрөө нь.
+   (2026-11-23-аас 2026-12-10 хүртэл админы мөрийг зөвхөн кодын админ бичдэг байв.) */
 {
   const { _setTableSupers, tableSuperUsers } = await import('./services.ts');
   const before = tableSuperUsers();
   _setTableSupers([...(before ?? []), 'table_admin']);
   who.setCurrentUser('table_admin');
-  assert.equal(perms.roleOf('table_admin'), 'super', 'хүснэгтээр томилогдсон (үндсэн биш) админ');
-  const ROOT = /үндсэн админ/;
-  assert.throws(() => perms.setUser('table_admin', { views: ['plan'], docs: false }, 'super'), ROOT, 'өөрийн админ мөрөө хадгалахгүй');
-  assert.throws(() => perms.setUser('x_new_admin', { views: ['plan'], docs: false }, 'super'), ROOT, 'шинэ админ томилохгүй');
-  assert.throws(() => perms.setUser('manager_3', { views: ['plan'], docs: false }, 'gazar'), ROOT, 'өөр админыг эрхээс нь хасахгүй');
+  assert.equal(perms.roleOf('table_admin'), 'super', 'хүснэгтээр томилогдсон админ');
+  const ROOT = /Кодонд бүртгэлтэй админы/;
+  assert.equal(await perms.setUser('table_admin', { views: ['plan'], docs: false }, 'super'), true, 'өөрийн админ мөр — алдаагүй (дахин бичихгүй)');
+  assert.doesNotThrow(() => { void perms.setUser('x_new_admin', { views: ['plan'], docs: false }, 'super').catch(() => {}); }, 'шинэ админ томилно');
+  assert.throws(() => perms.setUser('manager_3', { views: ['plan'], docs: false }, 'gazar'), ROOT, 'кодын админыг эрхээс нь хасахгүй');
   assert.throws(() => perms.removeUser('manager_3'), ROOT);
   assert.doesNotThrow(() => { void perms.setUser('x_user', { views: ['gdash'], docs: false }, 'gazar'); }, 'энгийн хэрэглэгчийн эрхийг урьдын адил удирдана');
   _setTableSupers(before);

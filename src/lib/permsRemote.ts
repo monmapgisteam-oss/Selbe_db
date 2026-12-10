@@ -315,10 +315,17 @@ function trustRules(rows: readonly RawAttrs[]): {
      энгийн хэрэглэгчийн эрхийн мөр урьдын адил (портал бүхэлдээ хаагдахгүй), самбар анхааруулга хэвээр. */
   const rootWritten = (a: RawAttrs): boolean =>
     a.last_edited_user != null && roots.has(lc(String(a.last_edited_user)));
+  /* 2026-12-10 (хэрэглэгч: «нэг л төрлийн админ — системийн бүх зүйлийг хийж чаддаг»): гинж СЭРГЭВ — админ бүр админ томилно.
+     Итгэмжлэгдсэн админ = кодын админ + итгэмжлэгдсэн админы бичсэн идэвхтэй super мөрийн эзэн (давталтаар, `trustedSupers`).
+     Кодын админы ТУХАЙ мөрийг (устгалын тэмдэг ч) зөвхөн кодын админ бичсэн бол хүчинтэй — систем админгүй үлдэхгүй. */
   const admins = new Set<string>(roots);
-  for (const r of rows) {
-    if (activeSuper(r) && r.username && isUserKey(String(r.username)) && rootWritten(r)) admins.add(lc(String(r.username)));
-  }
+  for (const u of trustedSupers(
+    rows.filter((r) => activeSuper(r) && r.username && isUserKey(String(r.username)))
+      .map((r) => ({ user: String(r.username), editor: r.last_edited_user })),
+    [...roots],
+  )) admins.add(u);
+  const adminEdited = (a: RawAttrs): boolean =>
+    a.last_edited_user != null && admins.has(lc(String(a.last_edited_user)));
   /** Мөр хэний тухай вэ — угтваргүй нэр; `__type__:` · `__sys__:` хэрэглэгчийнх биш (`null`) */
   const targetOf = (a: RawAttrs): string | null => {
     const lu = lc(String(a.username ?? ''));
@@ -329,11 +336,14 @@ function trustRules(rows: readonly RawAttrs[]): {
   };
   const adminWritten = (a: RawAttrs): boolean => {
     const t = targetOf(a);
-    if (t && admins.has(t)) return rootWritten(a);
+    if (t && roots.has(t)) return rootWritten(a);
+    if (t && admins.has(t)) return adminEdited(a);
     const e = typeof a.last_edited_user === 'string' ? lc(a.last_edited_user) : '';
     return e === '' || admins.has(e);
   };
-  return { adminWritten, superRowOk: rootWritten, rowOk: (a) => (activeSuper(a) ? rootWritten(a) : adminWritten(a)), admins };
+  const superRowOk = (a: RawAttrs): boolean =>
+    (roots.has(lc(String(a.username ?? ''))) ? rootWritten(a) : adminEdited(a));
+  return { adminWritten, superRowOk, rowOk: (a) => (activeSuper(a) ? superRowOk(a) : adminWritten(a)), admins };
 }
 
 /**
@@ -664,6 +674,31 @@ export function restampSame(a: RestampRow | undefined, b: RestampRow | undefined
   const n = (v: unknown) => (v == null ? '' : String(v));
   return n(a.last_edited_user).trim().toLowerCase() === n(b.last_edited_user).trim().toLowerCase()
     && n(a.username) === n(b.username) && n(a.role) === n(b.role) && n(a.views) === n(b.views) && n(a.docs) === n(b.docs);
+}
+
+/**
+ * `target`-ийг админаас хассаны дараа `actor` итгэмжлэгдсэн админ хэвээр үлдэх үү (2026-12-10). `actor`-ын super мөрийг `target`
+ * (эсвэл `target`-аас улбаатай админ) бичсэн бол үлдэхгүй — хасалтын дараа `actor`-ын бичсэн бүх мөр хүчингүй болно.
+ * Буцаах: `true` үлдэнэ · `false` үлдэхгүй · `null` уншиж чадсангүй.
+ */
+export async function adminSurvivesWithout(actor: string, target: string): Promise<boolean | null> {
+  try {
+    const lc = (s: string) => s.trim().toLowerCase();
+    const a = lc(actor), t = lc(target);
+    const roots = [BOOTSTRAP_SUPER, ...SUPER_OWNERS].map(lc);
+    if (roots.includes(a)) return true;
+    if (!a || a === t) return false;
+    const url = await tableUrl();
+    if (!url) return null;
+    const all = await queryAllRows(await layer(url), '1=1');
+    const rows = all
+      .filter((r) => r.role === 'super' && r.views !== 'removed' && r.username && isUserKey(String(r.username)) && lc(String(r.username)) !== t)
+      .map((r) => ({ user: String(r.username), editor: r.last_edited_user }));
+    return trustedSupers(rows, roots.filter((r) => r !== t)).has(a);
+  } catch (e) {
+    noteWriteError(e);
+    return null;
+  }
 }
 
 /**

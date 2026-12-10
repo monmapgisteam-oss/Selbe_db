@@ -10,7 +10,7 @@ import { t as tr } from './i18nCore';
 import {
   ROLE_STAGE, STAGE_ROLE, isCodeSuper, roleForUser, type Role, type ViewKey,
 } from './services';
-import { _newerThanSnapshot, _touchSeq, requireRootForAdmin } from './scopedAcl';
+import { _newerThanSnapshot, _touchSeq, requireAdminForAdmin } from './scopedAcl';
 import { roleAccess } from './roleTypes';
 
 
@@ -301,7 +301,7 @@ export function setAssign(
   user: string, stage: Stage, bagts: string[], grant = true, viewOnly = false,
 ): { ok: boolean; error?: string; sync?: Promise<boolean>; granted?: Promise<boolean> } {
   /* 2026-12-09 (02-2): `scopedAcl.setGrants`-ийн адил — шидэхгүй, `{ ok: false, error }` */
-  try { requireSuper(); requireRootForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  try { requireSuper(); requireAdminForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
   const u = user.trim().toLowerCase();
   if (!u) return { ok: false, error: tr('Аккаунтын нэрээ бичнэ үү') };
   if (isCodeSuper(u)) {
@@ -367,7 +367,7 @@ export function setAssign(
  */
 export function removeAssign(user: string, stage: Stage, revoke = true): { sync: Promise<boolean> } {
   requireSuper();
-  requireRootForAdmin(user);
+  requireAdminForAdmin(user);
   const u = user.trim().toLowerCase();
   if (!u) return { sync: Promise.resolve(false) };
   const before = load();
@@ -420,7 +420,7 @@ async function regrantAfterDrop(user: string, stage: Stage): Promise<boolean> {
  */
 export function purgeAssign(user: string): Promise<boolean> {
   /* 2026-11-23 (засвар): админы шалгуур ОГТ байгаагүй — нэвтэрсэн хэн ч энэ функцийг шууд дуудаж чаддаг байв (`scopedAcl`-ийн ижил үйлдэл шалгадаг) */
-  try { requireSuper(); requireRootForAdmin(user); } catch { return Promise.resolve(false); }
+  try { requireSuper(); requireAdminForAdmin(user); } catch { return Promise.resolve(false); }
   const u = user.trim().toLowerCase();
   if (!u) return Promise.resolve(true);
   save(load().filter((a) => a.user !== u));
@@ -437,7 +437,7 @@ export function purgeAssign(user: string): Promise<boolean> {
 export function retryFlow(user: string, grant = true): { sync: Promise<boolean> } {
   /* 2026-11-23 (засвар): админы шалгуур ОГТ байгаагүй — нэвтэрсэн хэн ч энэ функцийг шууд дуудаж чаддаг байв (`scopedAcl`-ийн ижил үйлдэл шалгадаг) */
   requireSuper();
-  requireRootForAdmin(user);
+  requireAdminForAdmin(user);
   const u = user.trim().toLowerCase();
   if (!u) return { sync: Promise.resolve(false) };
   const sync = enqueue(u, async () => {
@@ -457,7 +457,7 @@ export function setViewOnly(
   user: string, viewOnly: boolean, stage?: Stage,
 ): { ok: boolean; error?: string; sync?: Promise<boolean> } {
   /* 2026-11-23 (засвар): админы шалгуур ОГТ байгаагүй — нэвтэрсэн хэн ч энэ функцийг шууд дуудаж чаддаг байв (`scopedAcl`-ийн ижил үйлдэл шалгадаг) */
-  try { requireSuper(); requireRootForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  try { requireSuper(); requireAdminForAdmin(user); } catch (e) { return { ok: false, error: (e as Error).message }; }
   const u = user.trim().toLowerCase();
   if (!u) return { ok: false, error: tr('Аккаунтын нэрээ бичнэ үү') };
   const list = load();
