@@ -5,7 +5,7 @@
  */
 
 import { requireSuper } from './who';
-import { AUTH, type ViewKey } from './services';
+import { AUTH, roleForUser, type ViewKey } from './services';
 import type { CapRow } from './permsRemote';
 import { _newerThanSnapshot, _touchSeq, requireRootForAdmin } from './scopedAcl';
 
@@ -414,13 +414,12 @@ function applyDone(s: Store, done: Record<string, CapKey[]>): void {
 }
 
 /**
- * Нэг хэрэглэгчийн олгогдсон эрхүүд.
- * 2026-11-20 (хэрэглэгчийн шийдвэр «админ зөвхөн эрх удирдана»): админ (super) БҮХ эрхийг автоматаар авахаа больсон —
- * бусдын адил өөрт нь хадгалсан эрх л. Эрх удирдлага (`who.requireSuper`) нь эрх БИШ, үүргээс. Баримтын сангийн бүлэг
- * (`docsGroups`) нь агуулгын ажил тул бусад эрхийн адил олгогдоно.
+ * Нэг хэрэглэгчийн олгогдсон эрхүүд. Админ (super = `roleForUser` — эрхийн хүснэгтийн super эсвэл кодын super) БҮХ эрхтэй.
+ * 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах.
  */
 export function capsOf(username?: string | null): CapKey[] {
   if (!username) return [];
+  if (roleForUser(username) === 'super') return Object.keys(CAP_HOST_VIEW) as CapKey[];
   if (!remoteSynced) return [];
   return cache[username.toLowerCase()] ?? [];
 }

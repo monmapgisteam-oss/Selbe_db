@@ -87,10 +87,6 @@ const keepWorkflow = (cur: ViewKey[] | 'all', next: ViewKey[]): ViewKey[] => {
   return [...next, ...held];
 };
 
-/** Админ (super) олгох үеийн харагдац — одоогийнх + загварынх (2026-11-20; `roleTypeApply.applyType`-тэй ижил дүрэм) */
-const superViews = (cur: ViewKey[] | 'all', tpl: ViewKey[] | 'all'): ViewKey[] | 'all' =>
-  (cur === 'all' || tpl === 'all' ? 'all' : [...new Set<ViewKey>([...cur, ...tpl])]);
-
 /**
  * Үүргийн preset товчнууд — «Эрхийн төрөл»-ийн 12 төрөл (`TYPE_ORDER`).
  */
@@ -515,21 +511,18 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
       && !(await askConfirm(superDemoteMsg(u.username, typeLabel(role)), { danger: true, ok: tr('Админ эрх хасах') }))) return;
     const a = roleAccess(role);
     const d = draftOf(u);
-    /* 2026-11-20: Админ (super) олгоход одоогийн харагдац ХЭВЭЭР, загварынх нэмэгдэнэ (`superViews`) — super нь ажлын харагдац
-       өгөхгүй, хасахгүй (эрх удирдлага л) */
-    const next: ViewKey[] | 'all' = role === 'super'
-      ? superViews(d.views, a.views)
-      : a.views === 'all' ? 'all' : keepWorkflow(d.views, a.views);
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — super-ийн загвар «бүгд» */
+    const next: ViewKey[] | 'all' = a.views === 'all' ? 'all' : keepWorkflow(d.views, a.views);
     const drop = next !== 'all' && dropsGuits(u, d.views, next);
     if (drop && !confirmed && !(await confirmDropGuits())) return;
     putDraft(u, {
-      ...d, views: next, docs: role === 'super' ? d.docs || a.docs : a.docs, role, touchedRole: true,
+      ...d, views: next, docs: a.docs, role, touchedRole: true,
       ...(drop ? { touchedGuits: true } : null),
     });
   };
   const flipView = async (u: UserPerm, k: ViewKey) => {
-    /* 2026-11-20: хүснэгтийн админы (super) харагдац бусдынх шиг засагдана — зөвхөн кодын админ түгжээтэй */
-    if (isCodeSuper(u.username)) return;
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — түүний харагдац түгжээтэй («бүгд») */
+    if (roleForUser(u.username) === 'super') return;
     if (WORKFLOW_VIEWS.includes(k)) return;
     const d = draftOf(u);
     if (!hasView(d.views, k) && capViewsOf(u.username).includes(k)) return;
@@ -539,7 +532,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
     putDraft(u, { ...d, ...touched, views: next });
   };
   const setAllViews = async (u: UserPerm, on: boolean) => {
-    if (isCodeSuper(u.username)) return;
+    if (roleForUser(u.username) === 'super') return;
     const d = draftOf(u);
     const next: ViewKey[] = keepWorkflow(d.views, on ? [...TOGGLE_KEYS] : []);
     const drop = dropsGuits(u, d.views, next);
@@ -772,8 +765,9 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
        засах эрхээр) хүнд «Төлбөрийн акт (IPC)» ч автоматаар; урьд самбар үүнийг «хаалттай» гэж харуулдаг байв */
     const openBase = ALL_KEYS.filter((k) => (WORKFLOW_VIEWS.includes(k) ? wf.includes(k) : hasView(d.views, k) || capViews.includes(k)));
     const autoViews: ViewKey[] = autoViewsFor(openBase);
-    /* 2026-11-20: админ (super) бусдын адил — урсгалтай харагдац томилгооноос, бусад нь хадгалсан + эрхийн харагдац */
-    const opened = (k: ViewKey): boolean => openBase.includes(k) || autoViews.includes(k);
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — бүх харагдац нээлттэй */
+    const hard = roleForUser(u.username) === 'super';
+    const opened = (k: ViewKey): boolean => hard || openBase.includes(k) || autoViews.includes(k);
     return {
       u,
       rowKey: key,
@@ -808,7 +802,7 @@ export function UserAdmin({ open, onClose }: { open: boolean; onClose: () => voi
       onFlipRemove: () => flipRemove(u),
       onGoFlow: () => goPane('guits'),
       superUser: roleForUser(u.username) === 'super' && (key === myName || isCodeSuper(u.username)),
-      viewsLocked: isCodeSuper(u.username),
+      viewsLocked: roleForUser(u.username) === 'super',
       onOpenCard: () => setCard({ user: key }),
     };
   };

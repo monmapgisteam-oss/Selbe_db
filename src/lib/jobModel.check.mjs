@@ -234,7 +234,8 @@ const MANAGER = {
 };
 const TANILTSAH_HABEA = { role: 'taniltsah', views: tplViews('taniltsah'), docs: true, caps: ['habeaData'] };
 const ADMIN = {
-  role: 'super', views: ['gdash'], docs: false,
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — super олгоход мөр «бүгд» бичигдэнэ (`roleTypeApply`) */
+  role: 'super', views: 'all', docs: true,
   flow: { stage: 'director', bagts: ['Багц-2'] },
   acl: { huvaari: [{ role: 'approver', bagts: ['Багц-2'] }] },
   caps: ['finEdit', 'planApprove'],

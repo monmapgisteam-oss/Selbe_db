@@ -58,10 +58,12 @@ assert.equal(P.roleOf(NEWADM) === 'super', false, '§1: үндсэн бус ад
 assert.equal(P.roleOf(ROOT), 'super', '§1: үндсэн админыг өөр хүн устгах ёсгүй');
 assert.ok(P.hasAccess(ROOT) && !P.listRemoved().includes(ROOT), '§1: үндсэн админ нэвтэрнэ');
 assert.equal(P.roleOf(ADM2), 'super', '§1: үндсэн админы томилсон админ хэвээр');
-assert.ok(!CAPS.capsOf(ADM3).includes('finEdit'), '§1: админы нэмэлт эрхийг үндсэн бус админ бичих ёсгүй');
+/* 2026-12-09: админ (super) бүх эрхийг `capsOf`-оор автоматаар авдаг тул итгэмжлэлийн дүрмийг ХАДГАЛСАН жагсаалтаар шалгана */
+assert.ok(CAPS.capsOf(ADM3).includes('finEdit'), '§1: админ (super) бүх эрхтэй (2026-12-09)');
+assert.ok(!CAPS.capsStored(ADM3).includes('finEdit'), '§1: админы нэмэлт эрхийг үндсэн бус админ бичих ёсгүй');
 assert.equal(FL.stageOfUser(ADM3), null, '§1: админы урсгалын томилгоог үндсэн бус админ бичих ёсгүй');
 assert.ok(!HV.listHuvaariAssigns().some((a) => a.user === ADM3), '§1: админы хуваарилалтыг үндсэн бус админ бичих ёсгүй');
-assert.ok(CAPS.capsOf(ADM2).includes('finEdit'), '§1: үндсэн админы бичсэн админы эрх хүчинтэй');
+assert.ok(CAPS.capsStored(ADM2).includes('finEdit'), '§1: үндсэн админы бичсэн админы эрх хүчинтэй');
 assert.ok(CAPS.capsOf(PLAIN).includes('finEdit'), '§1: үндсэн бус админ энгийн хэрэглэгчийн эрхийг удирдсаар');
 assert.equal(P.roleOf(PLAIN), 'taniltsah', '§1: энгийн хэрэглэгчийн мөр хүчинтэй');
 for (const k of [NEWADM, ROOT, `__cap__:${ADM3}`, `__flow__:${ADM3}`, `__huvaari__:${ADM3}`]) {
@@ -119,7 +121,7 @@ fake.editor = SUPER;
   await reload();
   assert.ok(CAPS.capsOf(PLAIN).includes('finEdit'), '§3: хасагдсан админы бичсэн хүний эрх хэвээр');
   assert.notEqual(P.roleOf(NEWADM), 'super', '§3: дахин хадгалалт итгэмжлэгдээгүй super мөрийг хүчинтэй болгох ёсгүй');
-  assert.ok(!CAPS.capsOf(ADM3).includes('finEdit'), '§3: дахин хадгалалт админы тухай итгэмжлэгдээгүй мөрийг хүчинтэй болгох ёсгүй');
+  assert.ok(!CAPS.capsStored(ADM3).includes('finEdit'), '§3: дахин хадгалалт админы тухай итгэмжлэгдээгүй мөрийг хүчинтэй болгох ёсгүй');
 }
 console.log('✅ §3 дахин хадгалалт унавал (алдаа · null) админаас хасах/устгах зогсоно, юу ч бичигдэхгүй');
 

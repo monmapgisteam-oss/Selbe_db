@@ -1,7 +1,7 @@
 /**
  * ХУВААРИЙН САРЫН ОБЬЁМ — төлөвлөсөн тоо хэмжээг САР ТУТМААР.
  */
-import { currentUser, requireCap } from './who';
+import { currentUser, requireCap, superSelfOk } from './who';
 import { agsFetch } from '@/modules/sheet/ags';
 import { t as tr } from '@/lib/i18nCore';
 import { AUTH, GUITS, canonPkg } from '@/lib/services';
@@ -1364,7 +1364,7 @@ export async function approveWeek(meta: WorkMeta, blok: string, week: number, ex
   await requirePlanApproveOf(meta.bagts);
   const [pend, appr] = await Promise.all([weekRows(meta, blok, week, TURUL_WEEK_PEND), weekRows(meta, blok, week, TURUL_WEEK)]);
   /* 2026-11-24: өөрийн оруулсан обьёмыг өөрөө батлахгүй (сарын хуваарьтай ижил дүрэм) */
-  if (weekSelfApproved(pend, currentUser() ?? '')) throw new Error(tr('Өөрийн оруулсан обьёмыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.'));
+  if (!superSelfOk() && weekSelfApproved(pend, currentUser() ?? '')) throw new Error(tr('Өөрийн оруулсан обьёмыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.'));
   /* 2026-11-30: оруулсан хүн тодорхойгүй мөр батлалтыг хаахгүй (дээрх `weekSelfApproved`-ын тайлбар) — урьдын адил батална */
   const e = weekApproveEdits(meta, blok, week, pend, appr, expect);
   if (!e) throw new Error(tr('Хүлээгдэж буй обьём өөрчлөгдсөн эсвэл алга — хуудсаа шинэчилнэ үү.'));

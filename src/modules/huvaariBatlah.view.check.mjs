@@ -211,7 +211,7 @@ console.log('✅ батлах шилжилт — санах ойгоор, setVie
   const bar = b0 > 0 ? H.slice(b0, H.indexOf('</header>', b0)) : '';
   assert.ok(/!allOk/.test(bar) && /decide\(true/.test(bar),
     'Huvaari: хяналтын «Батлах» нь бүх мөр ногоон болохыг шаардахгүй байна');
-  assert.ok(/isOwnSubmission/.test(bar), 'Huvaari: хяналтад өөрийн илгээлтийн хамгаалалт алга');
+  assert.ok(/ownBlock/.test(bar), 'Huvaari: хяналтад өөрийн илгээлтийн хамгаалалт алга (2026-12-09: админ (super)-аас бусдад)');
   /* Буцаахад okRows дамжина */
   assert.ok(/decidePlan\(\{[\s\S]{0,260}okRows:\s*okList/.test(H),
     'Huvaari: буцаахад зөвшөөрсөн мөр `decidePlan`-д дамжихгүй');
@@ -322,7 +322,7 @@ console.log('✅ буцаагдсан санал — автоматаар ноо
     'Huvaari: сольж харах товч батлагчид ч гарч байна — strict бус харалтаас батлагдаж болно');
   assert.ok(/const viewSent = useCallback[\s\S]{0,900}applyPayloadToDraft\(p0, srv\.rows, false/.test(H), 'Huvaari: `viewSent` алга');
   /* 7. Буцаасан шалтгаан — «Хуваарь батлах» хуудсанд зохиогчид; хуудсанд 30 с тутам шалгана */
-  assert.ok(/loadLastPerPkg\(\)/.test(V) && /x\.status === PLAN_STATUS\.returned/.test(V) && /back\.filter\(isOwn\)/.test(V),
+  assert.ok(/loadLastPerPkg\(\)/.test(V) && /x\.status === PLAN_STATUS\.returned/.test(V) && /back\.filter\(authored\)/.test(V),
     'HuvaariBatlah: өөрийн буцаагдсан илгээлт шалтгаантайгаа харагдахгүй');
   assert.ok(/void loadPendingBoth\(key\)\.then\(\(both\) => \{[\s\S]{0,900}both\[k0\][\s\S]{0,400}void refreshFlow\(\);[\s\S]{0,2500}setPendingOther\(pO\)/.test(H),
     'Huvaari: хүлээгдэж буй илгээлт шийдэгдсэнийг хуудас өөрөө мэдэхгүй (эсвэл нөгөө табынхыг шинэчлэхгүй)');

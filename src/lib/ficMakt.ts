@@ -5,7 +5,7 @@ import { ENT_HOSTED } from '@/lib/services/env';
 import { attTypeLabel, chainOf, latestPerRespNo, loadMa, maDocsMissingNow, type DocsState, type MaRow, type Verdict } from '@/lib/ma';
 import { loadMir, mirVerdictFor, mirsByMa } from '@/lib/mir';
 import { isAuthorFor, reviewerRolesFor } from '@/lib/chanarAcl';
-import { currentUser, requireCap } from '@/lib/who';
+import { currentUser, requireCap, superSelfOk } from '@/lib/who';
 import { AUTH } from '@/lib/services';
 import { PKGS } from '@/modules/sheet/bagts.pkg';
 import { fromDateInput } from '@/modules/chanar/chanarUi';
@@ -332,7 +332,7 @@ export async function decideFm(row: FmRow, verdict: Verdict, reason: string): Pr
   const fresh = (await queryFm(url, `objectid = ${Number(row.oid)}`))[0];
   if (!fresh) throw new Error(tr('Баримт олдсонгүй — устгагдсан байж магадгүй.'));
   const actor = actorOf(s);
-  if (isOwnUpload(fresh.uploadedBy, actor, s.user)) throw new Error(tr('Өөрийн оруулсан баримтыг өөрөө батлах боломжгүй.'));
+  if (!superSelfOk() && isOwnUpload(fresh.uploadedBy, actor, s.user)) throw new Error(tr('Өөрийн оруулсан баримтыг өөрөө батлах боломжгүй.'));
   if (fresh.status !== 'pending') throw new Error(tr('Баримт аль хэдийн шийдвэрлэгдсэн ({0}) — дахин шийдвэрлэхгүй.', fresh.status));
   if (fresh.maNo !== row.maNo || fresh.kind !== row.kind) {
     throw new Error(tr('Төлөв өөрчлөгдсөн — жагсаалт шинэчлэгдлээ, дахин шалгана уу'));

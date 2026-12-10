@@ -61,20 +61,21 @@ P._markRemoteLoaded();
 
 /* ── 1б. Хатуу super ЖИГД — хуучин override мөр ҮЛ ТООЦОГДОНО (2026-10-12) ── */
 {
-  /* 2026-11-20: кодын super «бүгд» биш — super-ийн загвар (эрх удирдлагын хуудас); хуучин override мөр үл тооцогдоно */
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — хуучин override мөр үл тооцогдоно */
   const supTpl = (await import('./roleTypes.ts')).roleAccess('super');
-  assert.deepEqual(P.resolveBaseAccess(legacySuper).views, supTpl.views, 'хатуу super — override views үл тооцно (загвар)');
-  assert.equal(P.resolveBaseAccess(legacySuper).docs, supTpl.docs, 'хатуу super — override docs үл тооцно');
-  { const v = P.resolveAccess(legacySuper).views; assert.ok(v.includes('gdash') && !v.includes('finance'), 'хатуу super — зөвхөн тойм (2026-11-23: «Системийн баримт» хасагдсан)'); }
+  assert.equal(supTpl.views, 'all', 'super-ийн загвар — бүх харагдац');
+  assert.equal(P.resolveBaseAccess(legacySuper).views, 'all', 'хатуу super — override views үл тооцно');
+  assert.equal(P.resolveBaseAccess(legacySuper).docs, true, 'хатуу super — override docs үл тооцно');
+  assert.equal(P.resolveAccess(legacySuper).views, 'all', 'хатуу super — resolveAccess all');
   assert.equal(P.roleOf(legacySuper), 'super', 'хатуу super — override role (injener) үл тооцно');
   const r = P.listUsers().find((u) => u.username.toLowerCase() === legacySuper.toLowerCase());
   assert.ok(r, 'super жагсаалтад байх ёстой');
-  assert.deepEqual(r.views, supTpl.views, 'самбарын мөр — super-ийн загварын харагдац');
+  assert.equal(r.views, 'all', 'самбарын мөр — бүх харагдац');
   assert.equal(r.role, 'super', 'самбарын мөр — үүрэг super');
   assert.equal(r.overridden, false, 'самбарын мөр — override гэж тэмдэглэхгүй');
   /* setUser хатуу super-т override бичихгүй (no-op, true) */
   assert.equal(await P.setUser(legacySuper, { views: ['gdash'], docs: false }, 'injener'), true, 'super-т setUser no-op');
-  assert.deepEqual(P.resolveBaseAccess(legacySuper).views, supTpl.views, 'setUser-ийн дараа ч загвар хэвээр');
+  assert.equal(P.resolveBaseAccess(legacySuper).views, 'all', 'setUser-ийн дараа ч бүх харагдац');
   assert.ok(!P.dirtyKeys().includes(legacySuper.toLowerCase()), 'super-т dirty тэмдэг үүсэхгүй');
 }
 const acc = P.resolveAccess('selbe_redesign');
@@ -211,8 +212,8 @@ assert.notEqual(P.roleOf('test_dirty_user'), 'tolovlolt', 'offline устгал 
   FL._syncRemoteAssigns([]);
   CAPS._syncRemoteCaps([]);
   assert.deepEqual(P.resolveAccess('wf_user').views, ['gdash'], 'хуваарилалт хасагдахад урсгалтай хуудас хаагдана');
-  /* (е) 2026-11-20: хатуу super ч «бүгд» биш — загвар + эрх удирдлагын хуудас (ажлын харагдац бусдын адил олгогдоно) */
-  { const v = P.resolveAccess(superName).views; assert.ok(Array.isArray(v) && v.includes('gdash') && !v.includes('finance'), `хатуу super — бүх харагдац биш (${v})`); }
+  /* (е) хатуу super ХӨНДӨГДӨХГҮЙ — 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац */
+  assert.equal(P.resolveAccess(superName).views, 'all', 'хатуу super — бүх харагдац');
   await P.setUser('wf_sup', { views: ['gdash', 'guitsetgel'], docs: true }, 'super');
   assert.deepEqual(P.resolveAccess('wf_sup').views, ['gdash'], 'хуучин панелийн super — хадгалсан урсгалтай харагдац хүчингүй');
   await P.setUser('wf_sup', { views: 'all', docs: true }, 'super');
@@ -275,8 +276,8 @@ assert.notEqual(P.roleOf('test_dirty_user'), 'tolovlolt', 'offline устгал 
   assert.equal(R.roleForUser(R.BOOTSTRAP_SUPER), null, 'super мөр байхад анхны админ ҮЙЛЧЛЭХГҮЙ');
   assert.equal(P.roleOf('tbl_sup'), 'super');
   assert.equal(P.hasAccess('tbl_sup'), true, 'хүснэгтийн super нэвтэрнэ');
-  /* 2026-11-20: админ хадгалсан харагдацаа л авна (энд «бүгд» хадгалсан — урсгалтай харагдац томилгооноос) */
-  { const v = P.resolveAccess('tbl_sup').views; assert.ok(Array.isArray(v) && v.includes('gdash') && !v.includes('guitsetgel'), 'super: хадгалсан харагдац'); }
+  /* 2026-12-09 (хэрэглэгч): хүснэгтийн super — бүх харагдац */
+  assert.equal(P.resolveAccess('tbl_sup').views, 'all');
   assert.equal(P.resolveBaseAccess('tbl_sup').docs, true);
   const row = P.listUsers().find((u) => u.username.toLowerCase() === 'tbl_sup');
   assert.ok(row && row.role === 'super' && row.views === 'all' && row.docs === true && row.overridden === false, 'самбарт super мөр (Сэргээхгүй)');
@@ -307,7 +308,7 @@ assert.notEqual(P.roleOf('test_dirty_user'), 'tolovlolt', 'offline устгал 
 
   R._setTableSupers([]);
   const boot = R.BOOTSTRAP_SUPER;
-  assert.ok(P.listUsers().some((u) => u.username === boot && u.role === 'super' && Array.isArray(u.views) && u.views.includes('gdash') && u.overridden === false),
+  assert.ok(P.listUsers().some((u) => u.username === boot && u.role === 'super' && u.views === 'all' && u.overridden === false),
     'идэвхтэй анхны админ самбарт синтетик super мөрөөр');
   WHO.setCurrentUser(boot);
   assert.equal(await P.setUser('tbl_sup2', { views: 'all', docs: true }, 'super'), false, 'өөрийн мөр ArcGIS-т бичигдээгүй → нөгөөд олгохгүй');
@@ -318,7 +319,7 @@ assert.notEqual(P.roleOf('test_dirty_user'), 'tolovlolt', 'offline устгал 
   assert.equal(R.roleForUser('tbl_sup2'), null, 'нөгөөд super олгогдоогүй (fail-closed)');
   assert.ok(P.dirtyKeys().includes(boot), 'өөрийн мөр dirty — retry бичнэ');
   const bootRow = P.listUsers().find((u) => u.username.toLowerCase() === boot);
-  assert.ok(bootRow && bootRow.role === 'super' && Array.isArray(bootRow.views) && bootRow.views.includes('gdash') && bootRow.overridden === false, 'самбарт өөрийн super мөр');
+  assert.ok(bootRow && bootRow.role === 'super' && bootRow.views === 'all' && bootRow.overridden === false, 'самбарт өөрийн super мөр');
   /* ДАХИН оролдлого — хүснэгтэд super мөр алга хэвээр тул ДАХИАД өөрийн мөрийг эхэлж бичнэ (унавал нөгөөд олгохгүй) */
   assert.equal(await P.setUser('tbl_sup2', { views: 'all', docs: true }, 'super'), false, 'дахин оролдлого ч өөрийн мөргүйгээр олгохгүй');
   assert.equal(R.roleForUser('tbl_sup2'), null);

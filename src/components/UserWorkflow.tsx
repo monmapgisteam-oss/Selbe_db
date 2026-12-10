@@ -51,15 +51,17 @@ export function UserWorkflow({ user, onGo }: { user: string; onGo: (pane: ErhPan
   const e = userErh(liveErhSource(), user);
   const rows = workflowRows(e);
   const pending = aclPendingFor(user);
-  /* 2026-11-23: хүснэгтийн админ (super) бусдын адил — зөвхөн кодын админ хуваарилалтгүй */
-  const missing = e.codeSuper || pending ? [] : ungrantedCaps(rows);
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц — хуваарилалт түүнд үйлчлэхгүй */
+  const missing = e.superUser || e.codeSuper || pending ? [] : ungrantedCaps(rows);
   const title = (v: string) => VIEWS.find((x) => x.key === v)?.title ?? v;
 
   return (
     <section className={s.cardSec} id="erh-sec-workflow">
       {head}
       <div className={s.capNote}>
-        {tr('Эдгээр хуудас унтраалгаар биш, тухайн эрхийн хуудсанд багц/шат олгоход нээгдэж, хасахад хаагдана. Эх сурвалж дээр дарж тэр хуудас руу очно.')}
+        {e.superUser
+          ? tr('Админ (super) — урсгалтай бүх хуудас нээлттэй, хуваарилалт үйлчлэхгүй.')
+          : tr('Эдгээр хуудас унтраалгаар биш, тухайн эрхийн хуудсанд багц/шат олгоход нээгдэж, хасахад хаагдана. Эх сурвалж дээр дарж тэр хуудас руу очно.')}
       </div>
       {missing.length > 0 && (
         <div className={s.capErr} role="alert">
@@ -86,7 +88,7 @@ export function UserWorkflow({ user, onGo }: { user: string; onGo: (pane: ErhPan
             </span>
             <span className={s.wfSrcs}>
               {r.sources.map((x, i) => {
-                const bad = !x.granted && !e.codeSuper && !pending;
+                const bad = !x.granted && !e.superUser && !e.codeSuper && !pending;
                 return (
                   <button
                     key={`${x.sys}|${x.role}|${i}`}

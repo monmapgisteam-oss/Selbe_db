@@ -4,6 +4,7 @@
 import type { ViewKey } from '@/lib/services';
 import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
+import { superSelfOk } from '@/lib/who';
 import { register } from '@/lib/dataBus';
 import type { MaAttIndex, MaRow } from '@/lib/ma';
 import type { MirRow } from '@/lib/mir';
@@ -95,7 +96,7 @@ async function countMaPending(username: string | null): Promise<number | null> {
       for (const kind of ['FIC', 'MAKT'] as const) {
         const st = chain.find((x) => x.key === kind);
         if (!st || st.state === 'locked') continue;
-        n += docs[kind].filter((d) => d.status === 'pending' && !fm.isOwnUpload(d.uploadedBy, me, sess.user)).length;
+        n += docs[kind].filter((d) => d.status === 'pending' && (superSelfOk() || !fm.isOwnUpload(d.uploadedBy, me, sess.user))).length;
       }
     }
     return n;

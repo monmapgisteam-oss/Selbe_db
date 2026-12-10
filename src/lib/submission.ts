@@ -1132,12 +1132,14 @@ const VIEW_ONLY_DENY = () => tr('Танд зөвхөн ХАРАХ эрх олг�
 
 export async function companyDeny(group: string, allowChief = false): Promise<string | null> {
   if (typeof window === 'undefined') return null;
-  const [{ AUTH }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }] = await Promise.all([
+  const [{ AUTH, roleForUser }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }] = await Promise.all([
     import('./services'), import('./who'), import('./guitsetgelAcl'), import('./scopedAcl'),
   ]);
   if (!AUTH.appId) return null;
   const me = currentUser();
   if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  if (roleForUser(me) === 'super') return null;
   if (isViewOnly(me)) return VIEW_ONLY_DENY();
   if (await isZahiralUser(me)) return ZAHIRAL_DENY();
   /* 2026-11-30: аккаунт олон шатанд — «Зөвхөн харна» нь шат бүрийнх */
@@ -1154,12 +1156,14 @@ export async function companyDeny(group: string, allowChief = false): Promise<st
  */
 export async function chiefDeny(group: string): Promise<string | null> {
   if (typeof window === 'undefined') return null;
-  const [{ AUTH }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }] = await Promise.all([
+  const [{ AUTH, roleForUser }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }] = await Promise.all([
     import('./services'), import('./who'), import('./guitsetgelAcl'), import('./scopedAcl'),
   ]);
   if (!AUTH.appId) return null;
   const me = currentUser();
   if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх багц */
+  if (roleForUser(me) === 'super') return null;
   if (isViewOnly(me)) return VIEW_ONLY_DENY();
   if (await isZahiralUser(me)) return ZAHIRAL_DENY();
   const ch = bagtsFor(me, 'chief');

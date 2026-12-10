@@ -568,9 +568,9 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   ok(OPS.capDirectOp(SUPER, 'planApprove', true) === null, `${tag}: super-т олгох — no-op`);
   const sd = OPS.capDirectOp(SUPER, 'planApprove', false);
   ok(sd && 'error' in sd && /super/i.test(sd.error), `${tag}: super-ээс хасах — татгалзал`);
-  /* 2026-11-20 (хэрэглэгчийн шийдвэр «админ зөвхөн эрх удирдана»): super ажлын эрхийг автоматаар АВАХГҮЙ */
-  ok(CAPS.capsOf(SUPER).length === 0, `${tag}: хадгалсан эрхгүй super эрхгүй (${CAPS.capsOf(SUPER)})`);
-  if (SV.AUTH.appId) ok(!CAPS.hasCap(SUPER, 'planApprove') && !CAPS.hasCap(SUPER, 'finEdit'), `${tag}: super hasCap ажлын эрхийг давахгүй`);
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  ok(Object.keys(CAPS.CAP_HOST_VIEW).every((c) => CAPS.capsOf(SUPER).includes(c)), `${tag}: super бүх эрхтэй`);
+  ok(CAPS.hasCap(SUPER, 'planApprove') && CAPS.hasCap(SUPER, 'finRow'), `${tag}: super hasCap`);
   ok((fake.json('__cap__:', SUPER.toLowerCase()) ?? []).length === 0, `${tag}: super-т __cap__ мөр бичигдээгүй`);
   let r;
   /* өнчин гаргалгаатай эрх (хуваарилалтгүй) — ХАСАХ нь зөвшөөрөгдөнө */
@@ -623,11 +623,10 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await both((w) => {
     eq(SV.roleForUser(u), 'super', `${tag} ${w}: хүснэгтийн role:super мөр → super`);
     eq(P.roleOf(u), 'super', `${tag} ${w}: roleOf super`);
-    /* 2026-11-20: super олгоход одоогийн харагдац хэвээр + эрх удирдлагын хуудас; «бүгд» биш, ажлын эрх нэмэгдэхгүй */
-    const v = P.resolveAccess(u).views;
-    ok(Array.isArray(v) && v.includes('gdash') && RT.roleAccess('gazar').views.every((x) => v.includes(x)), `${tag} ${w}: хуучин харагдац + эрх удирдлагын хуудас (${v})`);
-    ok(P.listUsers().some((x) => x.username.toLowerCase() === u && x.role === 'super' && Array.isArray(x.views) && !x.overridden), `${tag} ${w}: самбарт super мөр`);
-    ok(!CAPS.capsOf(u).includes('finEdit'), `${tag} ${w}: super ажлын эрхийг автоматаар авахгүй`);
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах («Систем түр хаах» сэргээгүй) */
+    eq(P.resolveAccess(u).views, 'all', `${tag} ${w}: бүх харагдац`);
+    ok(P.listUsers().some((x) => x.username.toLowerCase() === u && x.role === 'super' && x.views === 'all' && !x.overridden), `${tag} ${w}: самбарт super мөр`);
+    ok(CAPS.capsOf(u).includes('plan') && CAPS.capsOf(u).includes('finEdit') && !CAPS.capsOf(u).includes('sysClose'), `${tag} ${w}: super бүх эрхтэй («Систем түр хаах»-гүй)`);
   });
   res = await RTA.applyType(SUPER, 'injener');
   ok(!res.ok, `${tag}: кодын (тестийн) super-ийг доошлуулахгүй`);
@@ -791,8 +790,8 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     eq(flowRowsOf(S2), [], `${tag} ${w}: super урсгалын мөр (хуучин ба шаттай) алга`);
     eq(sorted(CAPS.capsStored(S2)), sorted(directCaps), `${tag} ${w}: super-ийн хадгалагдсан __cap__ хэвээр`);
     eq(sorted(fake.json('__cap__:', S2)), sorted(directCaps), `${tag} ${w}: ArcGIS __cap__ хэвээр`);
-    /* 2026-11-20: super — ЗӨВХӨН хадгалсан эрх (бүх эрх автоматаар биш) */
-    eq(sorted(CAPS.capsOf(S2)), sorted(directCaps), `${tag} ${w}: super — зөвхөн хадгалсан эрх`);
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх эрх — хадгалсан эрхээс үл хамаарна */
+    ok(Object.keys(CAPS.CAP_HOST_VIEW).every((c) => CAPS.capsOf(S2).includes(c)), `${tag} ${w}: super бүх эрхтэй`);
   });
   console.log('✅ §9 цэвэрлэх мөр: устгагдсан аккаунтын ✕ — мөр бүхэлдээ, эрх үүсэхгүй · super-ийн хуучин мөр — ✕ бүтнэ, шууд олгосон эрх хэвээр');
 }
@@ -936,7 +935,9 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
 
   /* (1) super мөр МӨР БҮРЭЭР: админы нэрээр тарьсан хоёр дахь мөр хаягдана, админы өөрийн мөр хэвээр */
   eq(P.roleOf(adm2), 'super', `${tag}: итгэмжлэгдсэн админ хэвээр`);
-  eq(P.resolveBaseAccess(adm2)?.views, ['gdash'], `${tag}: админы нэрээр тарьсан мөр түүний харагдацыг дарах ёсгүй`);
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — хадгалсан мөрийн харагдац super-т үл тооцогдоно; тарьсан мөр
+     хаягдсаныг доорх «итгэмжлэгдээгүй» жагсаалт баталгаажуулна */
+  eq(P.resolveBaseAccess(adm2)?.views, 'all', `${tag}: итгэмжлэгдсэн админ бүх харагдацтай`);
   ok(P.remoteMalformed().some((m) => m.key === adm2 && m.reason === 'untrusted'), `${tag}: тарьсан давхар super мөр итгэмжлэгдээгүй жагсаалтад`);
   /* тарьсан super мөр: хүчинтэй мөртэй хүнд — тэр мөр нь хэвээр (түгжигдэхгүй); мөргүй хүнд — эрхгүй */
   ok(P.roleOf(vUser) !== 'super' && P.roleOf(vLock) !== 'super' && P.roleOf(vGhost) !== 'super', `${tag}: тарьсан super мөр админ болгох ёсгүй`);
@@ -1078,8 +1079,8 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
     eq(FL.stageOfUser(T), 'manager', `${tag} ${w}: шат`);
     eq(SV.roleForUser(T), 'super', `${tag} ${w}: super хэвээр (grantFlowAccess мөрийг хөндөхгүй)`);
     ok((fake.json('__cap__:', T) ?? []).includes('plan'), `${tag} ${w}: __cap__ мөр синклэгдсэн`);
-    /* 2026-11-20: super ч бусдын адил — хүрээ нь хуваарилалтаас (хязгааргүй биш) */
-    eq(sorted(HV.huvaariScope(T, 'author') ?? []), sorted([p1, p2]), `${tag} ${w}: super-ийн хүрээ хуваарилалтаар`);
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх багц — хуваарилалтаас үл хамаарна */
+    eq(HV.huvaariScope(T, 'author'), null, `${tag} ${w}: super байхад хүрээ хязгааргүй`);
   });
   /* ✕ нэг багц — мөр бүхэлдээ арилахгүй (цэвэрлэх мөр биш), асуухгүй */
   r = await run(OPS.scopedCellOp('huvaari', T, 'author', p1, false));
@@ -1097,7 +1098,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await both((w) => {
     eq(FL.stageOfUser(T), null, `${tag} ${w}: урсгалгүй`);
     eq(SV.roleForUser(T), 'super', `${tag} ${w}: super хэвээр (revokeFlowAccess мөрийг арчихгүй)`);
-    ok(CAPS.capsOf(T).includes('plan') && !CAPS.capsOf(T).includes('finEdit'), `${tag} ${w}: super — зөвхөн хуваарилалтаас гарсан эрх (${CAPS.capsOf(T)})`);
+    ok(Object.keys(CAPS.CAP_HOST_VIEW).every((c) => CAPS.capsOf(T).includes(c)), `${tag} ${w}: super байхад бүх эрх`);
   });
   /* доошлуулах — үлдсэн хуваарилалт хэвээр, эрх нь хуваарилалтаас */
   res = await RTA.applyType(T, 'gazar'); await settle();
@@ -1123,7 +1124,7 @@ console.log(`✅ §1 үүрэгтэй 5 систем × ${s1} үүрэг: «бү
   await roundTrip();
   eq(SV.tableSuperUsers(), [], `${tag}: super мөргүй хүснэгт`);
   eq(SV.roleForUser(boot), 'super', `${tag}: анхны админ super`);
-  ok(P.listUsers().some((x) => x.username === boot && x.role === 'super' && Array.isArray(x.views) && x.views.includes('gdash') && !x.overridden), `${tag}: анхны админ самбарт (синтетик мөр)`);
+  ok(P.listUsers().some((x) => x.username === boot && x.role === 'super' && x.views === 'all' && !x.overridden), `${tag}: анхны админ самбарт (синтетик мөр)`);
   const B = mkUser();
   WHO12.setCurrentUser(boot);
   let res = await RTA.applyType(B, 'super'); await settle();

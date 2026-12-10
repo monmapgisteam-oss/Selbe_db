@@ -311,7 +311,8 @@ function job(key: Role, o: Partial<Omit<JobDef, 'key' | 'label'>> = {}): JobDef 
  *   · «Чанар» — өнөөдрийн төрлийн загвар хэвээр; чанарын баримтын үүрэг (ТУХ · Чанар · ХАБЭА …) хүн бүрд ялгаатай тул
  *     «нэмсэн» ялгаагаар.
  *   · Ерөнхий захирал — шатгүй, бүх багцыг зөвхөн харна (`guitsetgelAcl.resolveFlowStage`).
- *   · Админ (`super`) — зөвхөн эрх удирдана; ажлын эрхгүй (2026-11-20-ны шийдвэр).
+ *   · Админ (`super`) — эрх удирдана, мөн бүх харагдац, бүх засах эрх, бүх багцыг автоматаар авна (тодорхойлолтод ажлын эрх
+ *     бичихгүй). 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах.
  *   · Шинэ таван үүрэг (`guitshabea` · `habea` · `butets` · `zurag` · `sanhuu`) — «Хуваарь харах» = «Үгүй» (2026-11-23):
  *     `roleTypes.TYPE_ORDER`-т ороогүй үүрэгт ажиллах үед `typeHuvaariScope` ҮРГЭЛЖ `none` буцаадаг — загварт өөр утга бичвэл
  *     `canDo` худал хэлнэ.
@@ -356,7 +357,7 @@ export type JobOverride = Partial<Pick<JobDef,
  * Хүснэгтээс ирсэн (итгэлгүй) өөрчлөлтийг шүүнэ: танигдахгүй талбар · буруу утга хаягдана (суурь утга хэвээр),
  * жагсаалтаас танигдахгүй түлхүүр хасагдана.
  *   · хуваарилалтаас гардаг эрх `caps`-д орохгүй;
- *   · админы тодорхойлолтод шат · багцын үүрэг · эрх нэмэгдэхгүй (админ ажлын эрхгүй — зөвхөн хүн бүрийн «нэмсэн» ялгаагаар);
+ *   · админы тодорхойлолтод шат · багцын үүрэг · эрх нэмэгдэхгүй (2026-12-09: админ бүх эрхийг автоматаар авна — `caps.capsOf`);
  *   · Ерөнхий захиралд шат тавигдахгүй.
  */
 export function cleanOverride(base: JobDef, raw: unknown): JobOverride {
@@ -791,7 +792,11 @@ export function canDo(rights: RightsInput, defs: readonly JobDef[] = JOB_DEFS, c
   const r = normRights(rights, cat);
   const def = findDef(defs, r.role);
   const out: string[] = [];
-  if (def?.admin) out.push(tr('Хэрэглэгчийн эрх удирдах (админ самбар)'));
+  if (def?.admin) {
+    out.push(tr('Хэрэглэгчийн эрх удирдах (админ самбар)'));
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+    out.push(tr('Бүх хуудас, бүх засах эрх, бүх багц — бусдын оронд ч, өөрийн илгээлтийг ч батална'));
+  }
   for (const f of r.flows) out.push(`${pkgText('flow', f.bagts, ix)}: ${stageText(f.stage, f.viewOnly || r.role === 'zahiral')}`);
   if (!r.flows.length && r.role === 'zahiral') out.push(`${bagtsText(null)}: ${tr('гүйцэтгэлийг зөвхөн харна ({0})', typeLabel('zahiral'))}`);
   for (const sys of SCOPED_SYSTEMS) {
@@ -813,7 +818,8 @@ export function canDo(rights: RightsInput, defs: readonly JobDef[] = JOB_DEFS, c
  *   · нэг аккаунт олон шатанд томилогдож болно (2026-11-30) — шатны тоонд хязгаар үгүй
  *   · Ерөнхий захирал шат барихгүй (`guitsetgelAcl` — `ZAHIRAL_NO_FLOW`)
  *   · хуваарилалтаас гардаг эрхийг шууд нэмэхгүй/хасахгүй (`aclRoleCaps.isDerivedCap`)
- *   · админ ажлын эрхгүй — зөвхөн хүн бүрийн ИЛ «нэмсэн» ялгаагаар (тодорхойлолтод байж болохгүй)
+ *   · админы тодорхойлолтод ажлын эрх байж болохгүй — 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх
+ *     багц, бусдын оронд батлах (автоматаар)
  */
 export function validate(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Catalog = CATALOG): Problem[] {
   const ix = indexOf(cat);
@@ -835,7 +841,7 @@ export function validate(p: Person, defs: readonly JobDef[] = JOB_DEFS, cat: Cat
       push('bagtsIgnored', 'warn', tr('«{0}» албан үүрэг багцын жагсаалт хэрэглэхгүй — сонгосон багц тооцогдохгүй.', def.label));
     }
     if (def.admin && (def.stage || def.pkgRoles.length || def.caps.length)) {
-      push('adminWork', 'error', tr('Админы тодорхойлолтод ажлын эрх байж болохгүй — зөвхөн тухайн хүнд «нэмсэн» ялгаагаар олгоно.'));
+      push('adminWork', 'error', tr('Админы тодорхойлолтод ажлын эрх оруулахгүй — админ бүх эрхийг автоматаар авна.'));
     }
     for (const c of def.caps) {
       if (isDerivedCap(c)) push('derivedCap', 'error', tr('«{0}» эрх хуваарилалтаас гардаг — шууд олгохгүй, багцын үүргээр олгоно.', capLabel(c)));

@@ -457,12 +457,13 @@ async function readLegacy(url: string, legacyKey: string): Promise<{ at: number;
 async function perfWriteDenied(pkgKey: string): Promise<string | null> {
   if (typeof window === 'undefined') return null;
   try {
-    const [{ AUTH }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }, { STAGE_ORDER }, { PKGS }] = await Promise.all([
+    const [{ AUTH, roleForUser }, { currentUser }, { bagtsFor, isViewOnly }, { scopeHas }, { STAGE_ORDER }, { PKGS }] = await Promise.all([
       import('./services'), import('./who'), import('./guitsetgelAcl'), import('./scopedAcl'), import('./hyanalt'), import('@/modules/sheet/bagts.pkg'),
     ]);
     if (!AUTH.appId) return null;
     const me = currentUser();
     if (!me) return tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.');
+    if (roleForUser(me) === 'super') return null; // 2026-12-09 (хэрэглэгч): админ бүх багцыг бөглөнө
     const group = PKGS.find((p) => p.key === pkgKey)?.group ?? pkgKey;
     if (STAGE_ORDER.some((st) => scopeHas(bagtsFor(me, st), group) && !isViewOnly(me, st))) return null;
     return tr('Та «{0}» багцын гүйцэтгэлийг бөглөх эрхгүй — ноорог зөвхөн энэ хөтчид үлдэнэ.', group);

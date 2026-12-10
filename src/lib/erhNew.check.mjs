@@ -44,7 +44,8 @@ const SNAP = {
     { user: 'eng1', role: 'injener', views: compile({ user: '', job: 'injener', bagts: [], add: [], remove: [] }).views, docs: false },
     { user: 'boss1', role: 'eronhii', views: compile({ user: '', job: 'eronhii', bagts: [], add: [], remove: [] }).views, docs: true },
     { user: 'fin1', role: 'taniltsah', views: ['gdash'], docs: false },
-    { user: 'admin1', role: 'super', views: ['gdash'], docs: false },
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац — super олгоход мөр «бүгд» бичигдэнэ (`roleTypeApply`) */
+    { user: 'admin1', role: 'super', views: 'all', docs: true },
   ],
   flow: [
     { user: 'contractor1', stage: 'company', bagts: [B1] },

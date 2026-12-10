@@ -10,7 +10,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { Section, Empty, Loading, Data, friendlyError, userError } from '@/components/ui';
 import { useAuth } from '@/components/AuthGate';
-import { hasPlanRole, huvaariAclReady, huvaariScope, planApproversOf, requirePlanWrite, subscribeHuvaariAcl } from '@/lib/huvaariAcl';
+import { hasPlanRole, huvaariAclReady, huvaariScope, planAdminCanApprove, planApproversOf, requirePlanWrite, subscribeHuvaariAcl } from '@/lib/huvaariAcl';
 import { ensureKomissRow, findKomissRow } from '@/lib/ulsiinKomiss';
 import { roleForUser } from '@/lib/services';
 import { dayKey, fixCyr, num } from '@/lib/format';
@@ -418,6 +418,8 @@ export function Huvaari({
     const me = (user?.username ?? '').trim().toLowerCase();
     return !!pending && !!me && me === pending.author.trim().toLowerCase();
   }, [pending, user]);
+  /* 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална — татах боломж хэвээр (`isOwnSubmission`) */
+  const ownBlock = isOwnSubmission && roleForUser(user?.username) !== 'super';
   const [clock, setClock] = useState(() => serverNow());
   const pendingHolder = useMemo(() => (pending ? claimHolderOf(pending, clock) : null), [pending, clock]);
   const pendingPartial = useMemo(() => (pending ? partialBy(pending.status, pending.reason) : null), [pending]);
@@ -3405,7 +3407,7 @@ export function Huvaari({
           return;
         }
         const me = (user?.username ?? '').trim().toLowerCase();
-        if (me && me === fresh.author.trim().toLowerCase()) {
+        if (me && me === fresh.author.trim().toLowerCase() && roleForUser(user?.username) !== 'super') {
           setErr(tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.'));
           setFlowBox(null);
           return;
@@ -3734,7 +3736,7 @@ export function Huvaari({
     () => backMarkMapOf({ backOn, backMarks, rows, plan, byCode, reviewSet, n, obDraft, obPlan, obResDraft, obRes }),
     [backOn, backMarks, rows, plan, byCode, reviewSet, n, obDraft, obPlan, obResDraft, obRes],
   );
-  const marking = !!review || (previewing && pending != null && canApprove && !isOwnSubmission);
+  const marking = !!review || (previewing && pending != null && canApprove && !ownBlock);
   /**
    * ӨМНӨХ ЗӨВШӨӨРЛИЙГ ҮРГЭЛЖЛҮҮЛЭХ (2026-11-23): буцаагдаад дахин ирсэн хуваарьт өмнөх буцаалтад зөвшөөрсөн БА
    * агуулга нь өөрчлөгдөөгүй мөрүүд автоматаар ногоон — батлагч зөвхөн засагдсан/шинэ мөрийг шалгана
@@ -4276,7 +4278,7 @@ export function Huvaari({
        байв — `self` асуухгүй, зөвхөн тэмдэглэнэ. (4) хугацаа нь өнгөрсөн мөрийг устгах зам байгаагүй тул санамж сесс бүрд
        гарч жагсаалт уртасдаг байв — батлагчид «Цэвэрлэх» асуулга (`clearWeekPend`, батлагчийн хамгаалалттай). */
     const { live, self, old } = weekPendSplit((wkPend.get(des)?.get(blok) ?? []).filter((x) => !asked.has(kOf(x))),
-      today, user?.username ?? '');
+      today, roleForUser(user?.username) === 'super' ? '' : (user?.username ?? '')); // 2026-12-09: админ өөрийн обьёмыг ч батална
     if (!live.length && !self.length && !old.length) return;
     for (const x of [...live, ...self, ...old]) asked.add(kOf(x));
     const meta = { bagts: pkg.key, bagtsNer: pkg.name, des, ajilNo: modalRow.no, ajilNer: modalRow.work, negj: negjOf(modalRow.work) ?? '', niit: modalRow.vol };
@@ -5082,14 +5084,14 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
             {tr('Сарын обьём дахин ачаалах')}
           </button>
         )}
-        {!review && pending && canApprove && !isOwnSubmission && !previewing && (
+        {!review && pending && canApprove && !ownBlock && !previewing && (
           <button type="button" className={h.discard} disabled={busy}
             title={tr('Саналыг хуанли дээр буулгаж харна — эх хуудсанд бичигдэхгүй')}
             onClick={() => void preview()}>
             {tr('Урьдчилан харах')}
           </button>
         )}
-        {!review && pending && canApprove && !isOwnSubmission && previewing && (
+        {!review && pending && canApprove && !ownBlock && previewing && (
           <button type="button" className={h.discard} disabled={busy}
             title={tr('Урьдчилан харахыг болино')}
             onClick={clearPreview}>
@@ -5097,15 +5099,15 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
           </button>
         )}
         {!review && pending && canApprove && (
-          <button type="button" className={h.save} disabled={busy || isOwnSubmission}
-            title={isOwnSubmission
+          <button type="button" className={h.save} disabled={busy || ownBlock}
+            title={ownBlock
               ? tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.')
               : undefined}
             onClick={() => { setErr(''); setFlowBox('decide'); }}>
             {tr('Шийдвэрлэх')} ({num(pending.rowCount)})
           </button>
         )}
-        {pending && canApprove && isOwnSubmission && (
+        {pending && canApprove && ownBlock && (
           <span className={h.muted} role="status">
             {tr('Энэ илгээлтийг та өөрөө хийсэн тул өөрөө батлах боломжгүй. Өөр батлагч шийдвэрлэнэ — багцад батлагч томилоогүй бол админ «Хуваарийн эрх» хэсгээс нэмнэ.')}
           </span>
@@ -5155,13 +5157,13 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
               {allOk ? tr('Бүгдийг болих') : tr('Бүгдийг зөвшөөрөх')}
             </button>
             <button type="button" className={h.discard}
-              disabled={busy || approving != null || !(reviewLive || reviewConflict) || !canApprove || isOwnSubmission}
+              disabled={busy || approving != null || !(reviewLive || reviewConflict) || !canApprove || ownBlock}
               onClick={() => { setErr(''); setFlowBox('reject'); }}>
               {tr('Буцаах')}
             </button>
             <button type="button" className={h.save}
-              disabled={busy || approving != null || !reviewLive || !canApprove || isOwnSubmission || (reviewOids.length > 0 && !allOk) || obOut.bad > 0 || !!frameOld}
-              title={isOwnSubmission
+              disabled={busy || approving != null || !reviewLive || !canApprove || ownBlock || (reviewOids.length > 0 && !allOk) || obOut.bad > 0 || !!frameOld}
+              title={ownBlock
                 ? tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.')
                 : !canApprove
                   ? tr('Энэ багцын хуваарийг батлах эрхгүй.')
@@ -5186,7 +5188,7 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
               ✕ {tr('Хаах')}
             </button>
             {(() => {
-              if (busy || approving != null || isOwnSubmission) return null;
+              if (busy || approving != null || ownBlock) return null;
               const why = !canApprove
                 ? tr('Энэ багцын хуваарийг батлах эрхгүй.')
                 : reviewConflict
@@ -5483,6 +5485,8 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
             const auth0 = pending.author.trim().toLowerCase();
             const appr = planApproversOf(pkg.group).filter((u) => u.trim().toLowerCase() !== auth0);
             if (appr.length) parts.push(tr('батлагч: {0}', appr.slice(0, 5).join(', ') + (appr.length > 5 ? ` (+${num(appr.length - 5)})` : '')));
+            /* 2026-12-09 (хэрэглэгч): админ (super) дахин бусдын оронд батална */
+            else if (huvaariAclReady() && planAdminCanApprove(pending.author)) parts.push(tr('админ батлах боломжтой'));
             else if (huvaariAclReady()) parts.push(tr('батлагч томилоогүй — админ «Хуваарийн эрх» хэсгээс нэмнэ'));
             return parts.length ? ` ${parts.join(' · ')}.` : '';
           })()}
@@ -5491,7 +5495,7 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
             ? tr('Энэ нь ТӨЛӨВЛӨГӨӨНИЙ илгээлт — «Гэрээ» таб засагдана.')
             : tr('Энэ нь ГЭРЭЭНИЙ илгээлт — «Төлөвлөгөө» таб засагдана.')}
           {!canApprove && ` ${tr('Батлагч шийдвэрлэсний дараа энэ хуудас дахин нээгдэнэ.')}`}
-          {canApprove && isOwnSubmission
+          {canApprove && ownBlock
             && ` ${tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.')}`}
           {isOwnSubmission && pendingPartial != null && ` ${tr('Батлагч ({0}) хэсэгчлэн бичсэн — татах боломжгүй.', pendingPartial || '—')}`}
           {isOwnSubmission && pendingPartial == null && pendingHolder
@@ -6363,7 +6367,7 @@ ${tr('Нийт {0} · хоцорч буй {1}', String(msList.length), String(ms
           onPreview={previewing || previewBad === pending.oid ? undefined : () => void preview()}
           onClose={() => setFlowBox(null)}
           progress={progress}
-          okDisabled={isOwnSubmission
+          okDisabled={ownBlock
             ? tr('Өөрийн илгээсэн хуваарийг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.')
             : previewBad === pending.oid
               ? tr('Санал одоогийн хуваарьтай зөрчилдсөн эсвэл агуулга нь уншигдсангүй тул зөвхөн буцаах боломжтой.')

@@ -17,7 +17,7 @@ import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { useAuth } from '@/components/AuthGate';
 import { ajilScope, hasAjilRole, subscribeAjilAcl } from '@/lib/ajilAcl';
-import { sameBagts } from '@/lib/services';
+import { roleForUser, sameBagts } from '@/lib/services';
 import { date, dayKey, fixCyr, num } from '@/lib/format';
 import { PKGS, type Pkg } from '@/modules/sheet/bagts.pkg';
 import {
@@ -101,6 +101,8 @@ export function AjilBatlah() {
   const [grp, setGrp] = useState(ALL);
 
   const me = (user?.username ?? '').trim().toLowerCase();
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  const isSuper = roleForUser(user?.username) === 'super';
 
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -170,7 +172,7 @@ export function AjilBatlah() {
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, status, user?.username]);
+  }, [tick, status, isSuper, user?.username]);
 
   /* ══════════════════════ ХАМРАХ ХҮРЭЭ ══════════════════════ */
   /**
@@ -182,16 +184,16 @@ export function AjilBatlah() {
    *     `[]`       → ХООСОН + «админаас багц гуй»
    */
   const scope = useMemo(
-    /* 2026-11-20: админ (super) бусдын адил хуваарилалтаар — бүх дараалал автоматаар биш */
-    () => (status === 'off' ? null : ajilScope(user?.username, 'approver')),
+    /* 2026-12-09 (хэрэглэгч): админ (super) — бүх багцын дараалал (бусдын оронд ч, өөрийн илгээлтийг ч батална) */
+    () => (status === 'off' || isSuper ? null : ajilScope(user?.username, 'approver')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.username, status, aclN],
+    [user?.username, status, isSuper, aclN],
   );
   /** Нэг ч багц хуваарилагдаагүй — дараалал хоосон байгаагийн ШАЛТГААН */
   const noScope = Array.isArray(scope) && scope.length === 0;
   /** Батлагчийн үүрэг ОГТ байхгүй — өөр шалтгаан, өөр мессеж */
-  const noRole = status !== 'off' && !hasAjilRole(user?.username, 'approver');
-  const panelSuper = status !== 'off' && roleOf(user?.username) === 'super';
+  const noRole = status !== 'off' && !isSuper && !hasAjilRole(user?.username, 'approver');
+  const panelSuper = status !== 'off' && !isSuper && roleOf(user?.username) === 'super';
 
   const all = useMemo(() => (st.k === 'ready' ? st.rows : []), [st]);
   const mine = useMemo(
@@ -211,9 +213,9 @@ export function AjilBatlah() {
    * «Дахин буулгах» эрх — батлагч ЭСВЭЛ админ (`mayReapply`; lib-д ч ижил шалгуур).
    */
   const canReapply = useMemo(
-    () => mayReapply({ authOff: status === 'off', hasApprove: hasCap(user?.username, 'ajilApprove') }),
+    () => mayReapply({ authOff: status === 'off', isSuper, hasApprove: hasCap(user?.username, 'ajilApprove') }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, user?.username, aclN],
+    [status, isSuper, user?.username, aclN],
   );
   const nextReady = useMemo(
     () => stuck.reduce((t, x) => (x.kind === 'fresh' && x.readyAt != null && x.readyAt < t ? x.readyAt : t), Infinity),
@@ -247,10 +249,13 @@ export function AjilBatlah() {
 
   /* ── Гурван хэсэг: шийдвэрлэх · өөрийн · бүртгэлгүй багц ── */
   const known = (x: AjilSubmission) => PKG_BY_KEY.has(x.pkgKey);
-  const isOwn = useCallback(
+  /* Өөрөө илгээсэн эсэх — буцаагдсан жагсаалт ба «Татах»-д */
+  const authored = useCallback(
     (x: AjilSubmission) => !!me && me === x.author.trim().toLowerCase(),
     [me],
   );
+  /* Шийдвэрлэх боломжгүй өөрийн илгээлт — 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална */
+  const isOwn = useCallback((x: AjilSubmission) => !isSuper && authored(x), [isSuper, authored]);
   const returned = useMemo(() => {
     if (st.k !== 'ready') return [];
     const needle = q.trim().toLowerCase();
@@ -552,7 +557,7 @@ export function AjilBatlah() {
                           num(Math.max(1, Math.ceil(((readyAt ?? st.at) - st.at) / 60_000))))
                         : canReapply
                           ? undefined
-                          : tr('Дахин буулгах эрхгүй — нэмэлт ажлын батлагч буулгана.')}
+                          : tr('Дахин буулгах эрхгүй — нэмэлт ажлын батлагч эсвэл админ буулгана.')}
                   />
                 ))}
               </div>
@@ -621,7 +626,7 @@ export function AjilBatlah() {
                     reason={reason.get(x.oid) ?? ''}
                     onReason={(v) => setReason((m) => new Map(m).set(x.oid, v))}
                     onReject={isOwn(x) ? undefined : () => void reject(x)}
-                    onWithdraw={isOwn(x) ? () => void withdraw(x) : undefined}
+                    onWithdraw={authored(x) ? () => void withdraw(x) : undefined}
                     ownWhy={tr('Энэ багцын түлхүүр бүртгэлд алга — батлах боломжгүй. Буцаавал нэмэгч зөв багцаар дахин илгээнэ.')}
                   />
                 ))}

@@ -19,7 +19,7 @@ import { ajilScope } from './ajilAcl';
 import { obyemScope } from './obyemAcl';
 import { butetsScope } from './butetsAcl';
 import { bagtsScope } from './guitsetgelAcl';
-import { bagtsKey } from './services';
+import { bagtsKey, roleForUser } from './services';
 import { scopeHas } from './scopedAcl';
 
 /** `null` = бүх багц; `[]` = юу ч биш; бусад — `PKG_GROUPS`-ийн дэд олонлог */
@@ -56,7 +56,8 @@ export function ownPkgScope(user: string): Scope {
  */
 export function huvaariViewScope(user: string | null | undefined): Scope {
   if (!user) return [];
-  /* 2026-11-20: админ (super) бүх багцыг автоматаар харахаа больсон — төрөл ба хуваарилалтаар */
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  if (roleForUser(user) === 'super') return null;
   const t: HvScope = typeHuvaariScope(roleOf(user));
   if (t === 'all') return null;
   const explicit = union([huvaariScope(user, 'author'), huvaariScope(user, 'approver')]);

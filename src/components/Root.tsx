@@ -29,6 +29,7 @@ import {
   ALL_MODE_HIDE,
   DEFAULT_VIEW,
   HOME_SECTIONS,
+  ROLE_ACCESS,
   VIEWS,
   VIEW_BY_KEY,
   roleForUser,
@@ -149,8 +150,8 @@ export default function Root() {
    *    `status === 'off'` (dev, нэвтрэлт унтраалттай) үед дээрх `access` нь
    *    аль хэдийн `{ views: 'all' }` болдог тул энэ өөрчлөлт dev-д нөлөөгүй.
    */
-  /* 2026-11-20: админ (super) ч бусдын адил өөрийн эрхийн харагдацаар (`resolveAccess` — хадгалсан + эрх удирдлагын) */
-  const allowed: ViewKey[] | 'all' = access?.views ?? [];
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах */
+  const allowed: ViewKey[] | 'all' = hardSuper ? 'all' : (access?.views ?? []);
 
   /** Дурын хүрээг зөвшөөрсөн харагдацуудаар хайчилна */
   const clamp = (sc: NavScope): NavScope => {
@@ -188,6 +189,8 @@ export default function Root() {
    * харагдац (эрхэд нь байвал), эс бөгөөс эхний зөвшөөрөгдсөн харагдац.
    */
   const openEntry = () => {
+    /* 2026-12-09 (хэрэглэгч): админ (super) нэвтэрмэгц газрын зураг («Ерөнхий төлөвлөгөө») */
+    if (hardSuper) { openView(ROLE_ACCESS.super.home); return; }
     if (allowed === 'all') { openAll(); return; }
     if (!allowed.length) { openAll(); return; }
     const role = roleOf(user?.username);
@@ -310,14 +313,14 @@ export default function Root() {
   useEffect(() => {
     if (!onHome) return;
     const list: 'all' | ViewKey[] = allowedSig === 'all' ? 'all' : (allowedSig ? (allowedSig.split(',') as ViewKey[]) : []);
-    const v = list === 'all'
+    const v = hardSuper ? ROLE_ACCESS.super.home : list === 'all'
       ? lastOrDefaultView()
       : list.length ? (roleHome && list.includes(roleHome) ? roleHome : list[0]) : null;
     if (!v) return;
     return whenIdle(() => {
       import('./viewRegistry').then((r) => r.prefetchView(v)).catch(() => { /* жинхэнэ нээлтэд дахин оролдоно */ });
     });
-  }, [onHome, allowedSig, roleHome]);
+  }, [onHome, allowedSig, roleHome, hardSuper]);
   const noViews = Array.isArray(allowed) && !allowed.length;
   const permsDown = status === 'signed-in' && !remoteReady();
   const [rechecking, setRechecking] = useState(false);
@@ -420,7 +423,7 @@ export default function Root() {
           /* Порталын хажуугийн цэстэй ЯГ ижил эх сурвалж (мөр 291) — нэг
              хэрэглэгчийн эрх хоёр газарт өөрөөр тайлбарлагдахаас сэргийлнэ. */
           docsAllowed={!!access}
-          boardAllowed={boardAllowedFor(allowed, status === 'off', roleOf(user?.username))}
+          boardAllowed={boardAllowedFor(allowed, isSuper, roleOf(user?.username))}
           homeView={roleHome}
           permsDown={permsDown}
           onRetryPerms={() => { void recheckPerms(); }}

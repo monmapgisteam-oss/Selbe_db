@@ -392,7 +392,7 @@ console.log('✅ FIC · М-акт — мөр · бүлэглэх · шат · б
       /* MA-гийн хавсралтын уншилт (геопортал) — стуб: `state.missingDocs` = дутуу PDF-ийн төрлүүд */
       '@/lib/ma': { ...ma, loadMa: async () => [rowOf(attrs({ resp_no: 'M1' }))], maDocsMissingNow: async () => state.missingDocs },
       '@/lib/mir': { ...mir, loadMir: async () => [{ oid: 1, maNo: 'M1', verdict: 'A' }] },
-      '@/lib/chanarAcl': {}, '@/lib/who': { currentUser: () => user, requireCap: () => {} },
+      '@/lib/chanarAcl': {}, '@/lib/who': { currentUser: () => user, requireCap: () => {}, superSelfOk: () => false },
       '@/lib/services': { AUTH: { appId: '' } }, '@/modules/sheet/bagts.pkg': { PKGS },
       '@/modules/chanar/chanarUi': { fromDateInput: () => null },
     };

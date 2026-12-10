@@ -130,7 +130,7 @@ import {
 import { appendHistory, type HistEntry } from './hyanaltHistory';
 import { encodeOkCells } from './hyanaltOkCells';
 import type { ArchivingMark, StagedSubmission, SubmissionPayload } from './submission';
-import { AUTH, bagtsKey, canonPkg, canonPkgText, sameBagts } from './services';
+import { AUTH, bagtsKey, canonPkg, canonPkgText, roleForUser, sameBagts } from './services';
 import { roleOf } from './permissions';
 import { currentUser } from './who';
 import { arcgisPost } from './query';
@@ -204,11 +204,14 @@ function authz(
     if (AUTH.appId && passed && passed !== u) {
       return tr('Дамжуулсан хэрэглэгч нэвтэрсэн хэрэглэгчтэй таарахгүй — шийдвэр бүртгэгдэхгүй.');
     }
-    /* 2026-11-20: админ (super) шатыг тойрохоо больсон — шийдвэрийг тэр шатанд томилогдсон хүн л гаргана */
     by = bypass && !AUTH.appId;
   }
   if (by) return null;
   if (!u) return tr('Нэвтрээгүй байна — шийдвэр бүртгэгдэхгүй.');
+  /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — дурын шат, дурын
+     багцад томилгоогүй ч шийдвэр гаргана. Өөрийгөө батлах дүрэм (өөрийн илгээлт · нэг тойргийн өөр шат · дараалсан шат)
+     админд ҮЙЛЧЛЭХГҮЙ — бусад хэрэглэгчид л үйлчилнэ */
+  if (roleForUser(u) === 'super') return null; /* 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална */
   if (isViewOnly(u, stage)) return tr('Танд зөвхөн ХАРАХ эрх олгогдсон — шийдвэр гаргах боломжгүй.');
   if (roleOf(u) === 'zahiral') return tr('Ерөнхий захирал гүйцэтгэлийг зөвхөн ХАРНА — шийдвэр гаргах боломжгүй.');
   /* 2026-11-30: аккаунт олон шатанд томилогдож болно — энэ шат нь тэдгээрийн нэг бол хангалттай */
@@ -279,7 +282,7 @@ async function submittersFor(
   row: Row, me: string | undefined,
 ): Promise<{ ok: true; list?: string[] } | { ok: false; error: string }> {
   if (typeof window === 'undefined' || !AUTH.appId || !meOf(me)) return { ok: true };
-  /* 2026-11-20: админы (super) «өөрийн илгээлт» чөлөөлөлт хасагдсан */
+  /* Админ (super) энд хүрэхгүй — `authz` түүнийг өмнө нь зөвшөөрнө (2026-12-09: өөрийн илгээснийг ч батална) */
   const so = Number(row[F.sheetOid]);
   if (!Number.isInteger(so) || so <= 0) return { ok: true };
   return submittersOfRow(so, row[F.bagts]);
@@ -630,13 +633,15 @@ export async function countReviewPending(username: string | null | undefined): P
     const me = (username ?? '').trim().toLowerCase();
     if (!me || !flowAclReady()) return null;
     /* 2026-11-30: аккаунт олон шатанд байж болно — шийдвэрлэх шат бүрийн хүлээлтийг нэмнэ */
-    const stages = stagesOfUser(me);
+    /* 2026-12-09 (хэрэглэгч): админ (super) томилгоогүй ч бүх шат, бүх багцын хүлээлтийг тоолно */
+    const sup = roleForUser(me) === 'super';
+    const stages: Stage[] = sup ? [...REVIEW_STAGES] : stagesOfUser(me);
     if (!stages.length) return null;
     const role = roleOf(me);
-    if (role === 'zahiral') return 0;
+    if (!sup && role === 'zahiral') return 0;
     const live = stages
-      .filter((st) => !isViewOnly(me, st))
-      .map((st) => ({ st, sc: bagtsFor(me, st) }))
+      .filter((st) => sup || !isViewOnly(me, st))
+      .map((st) => ({ st, sc: sup ? null : bagtsFor(me, st) }))
       .filter((x) => !(Array.isArray(x.sc) && x.sc.length === 0));
     if (!live.length) return 0;
     let rows: Row[];
@@ -664,7 +669,8 @@ export async function selfBlocks(
   const out = new Map<string, string>();
   const me = (username ?? '').trim().toLowerCase();
   if (!me || stage === 'company') return out;
-  /* 2026-11-20: өөрийгөө батлах дүрэм админд (super) ч үйлчилнэ */
+  if (roleForUser(me) === 'super') return out; /* 2026-12-09 (хэрэглэгч): админ (super) өөрийн илгээснийг ч батална */
+  /* Өөрийгөө батлах дүрэм админд (super) ч үйлчилнэ (2026-11-20; 2026-12-09-нд бусдын оронд батлах сэргэсэн ч хэвээр) */
   const st = stage as ReviewStage;
   const pv = prevReview(st);
   const rest: Work[] = [];

@@ -102,7 +102,7 @@ export function ErhCellEditor({
         <span className={s.aclMarkTag} title={tr('Enterprise порталд алга — нэвтэрч чадахгүй; ✕-ээр хасаад өөр аккаунт томилно уу')}>{tr('порталд алга')}</span>
       )}
       {known.has(u.toLowerCase()) && roleForUser(u) === 'super' && (
-        <span className={s.aclMarkTag} title={tr('админ (super) — эрх удирдана; энэ томилгоо түүнд бусдын адил үйлчилнэ (багцын хязгаар, өөрийгөө батлах дүрэм ч)')}>{tr('админ')}</span>
+        <span className={s.aclMarkTag} title={tr('админ (super) — бүх багц, бүх эрхтэй; энэ томилгоо түүнийг хязгаарлахгүй (өөрийн илгээлтийг ч батална)')}>{tr('админ')}</span>
       )}
       <button
         type="button"

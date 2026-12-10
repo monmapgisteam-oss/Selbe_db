@@ -11,7 +11,7 @@ import { capsRemoteReady, hasCap } from './caps';
 import { t as tr } from '@/lib/i18nCore';
 import { scopeHas } from '@/lib/scopedAcl';
 import { arcgisPost } from '@/lib/authToken';
-import { currentUser, requireCap, writeGuardsOn } from './who';
+import { currentUser, requireCap, superSelfOk, writeGuardsOn } from './who';
 import { requireSelf } from './writeGuard';
 import type { NewRow } from './submission';
 import { invalidate } from './dataBus';
@@ -772,7 +772,7 @@ export async function decideAjil(args: {
   if (own) return own;
   const me = args.approver.trim().toLowerCase();
   const claimed = (args.author ?? '').trim().toLowerCase();
-  if (me && claimed && me === claimed) {
+  if (me && claimed && me === claimed && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн нэмэлт ажлыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   if (!args.approve && !args.reason?.trim()) {
@@ -794,7 +794,7 @@ export async function decideAjil(args: {
       return { ok: false, error: tr('Энэ багцын нэмэлт ажлыг батлах эрхгүй.') };
   }
   const author = s(cur[0][F.author])?.trim().toLowerCase() ?? '';
-  if (me && author && me === author) {
+  if (me && author && me === author && !superSelfOk()) {
     return { ok: false, error: tr('Өөрийн илгээсэн нэмэлт ажлыг өөрөө батлах боломжгүй — өөр батлагч шийдвэрлэнэ.') };
   }
   const curStatus = s(cur[0][F.status]);
@@ -997,9 +997,10 @@ export async function returnStuckAjil(args: { oid: number; me: string; reason?: 
     if (!meNow) return { ok: false, error: tr('Нэвтэрсэн хэрэглэгч тодорхойгүй — дахин нэвтэрнэ үү.') };
     const own = sameAsLogin(args.me);
     if (own) return own;
+    /* 2026-12-09 (хэрэглэгч): админ (super) дахин бүх харагдац, бүх эрх, бүх багц, бусдын оронд батлах — админ `caps.capsOf`-оор
+       `ajilApprove`-тэй, `ajilScope` нь түүнд бүх багц */
     if (!hasCap(meNow, 'ajilApprove')) {
-      /* 2026-11-23 (засвар): «эсвэл админ» гэдэг байв — админы чөлөөлөлт хасагдсан (админ ажлын эрхгүй) тул бичвэрээс авав */
-      return { ok: false, error: tr('Энэ үйлдэлд эрхгүй — нэмэлт ажлын батлагч буцаана.') };
+      return { ok: false, error: tr('Энэ үйлдэлд эрхгүй — нэмэлт ажлын батлагч эсвэл админ буцаана.') };
     }
   }
   const me = args.me.trim().toLowerCase();
@@ -1148,7 +1149,7 @@ export async function countAjilPending(username: string | null | undefined): Pro
     const sc = AUTH.appId ? ajilScope(me, 'approver') : null;
     if (Array.isArray(sc) && sc.length === 0) return 0;
     const rows = await loadBadgePending();
-    return rows.filter((x) => scopeHas(sc, x.pkgGroup) && x.author !== me).length;
+    return rows.filter((x) => scopeHas(sc, x.pkgGroup) && (x.author !== me || superSelfOk())).length;
   } catch {
     return null;
   }
